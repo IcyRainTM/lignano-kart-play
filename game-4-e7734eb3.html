@@ -743,6 +743,13 @@
   #gfxlost { position: fixed; z-index: 9; left: 50%; top: 18%; transform: translateX(-50%); width: min(27.5rem, calc(100vw - 1.5rem)); padding: 1rem 1.25rem;
     background: var(--panel-solid); border: 1px solid var(--accent-2); border-radius: var(--radius); box-shadow: 0 1.25rem 3.75rem rgba(0,0,0,.6); }
   #gfxlost p { margin: .375rem 0 .75rem; font-size: .875rem; color: #d9d6cc; }
+  /* full screen and quit (js/windowbar.js): on the landing page and in the pause menu */
+  #winbar { position: fixed; z-index: 6; right: var(--edge); top: var(--top); display: none; gap: .3rem; }
+  body:not(.replay):has(#start[data-section="home"]:not([hidden])) #winbar, body:not(.replay):has(#pause:not([hidden])) #winbar { display: flex; }
+  body:has(#records:not([hidden])) #winbar { display: none !important; }
+  #winbar button { appearance: none; border: 0; width: 2.3rem; height: 2.3rem; padding: .55rem; border-radius: .2rem; background: rgba(16,17,18,.45); color: var(--text); opacity: .62; cursor: pointer; transition: opacity .15s, background .15s; }
+  #winbar button:hover, #winbar button:focus-visible { opacity: 1; background: rgba(16,17,18,.85); } #winbar .quit:hover { background: #d8301f; }
+  #winbar svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: square; }
   /* the opening: his helmet turns until the menu is complete, every kart on its place (main.js opening) */
   #opening { position: fixed; inset: 0; z-index: 8; display: grid; place-items: center; background: #101112; pointer-events: none; transition: opacity .45s ease; }
   #opening.gone { opacity: 0; }
@@ -843,6 +850,7 @@
 </style>
 </head>
 <body>
+<div id="winbar"></div>
 <div id="opening" role="status" aria-label="Loading"><i></i></div>
 <canvas id="view" aria-label="3D view"></canvas>
 
@@ -82514,8 +82522,8 @@ const { DEFAULT_WEATHER, lapConditionId, lapConditionLabel } = __mod_weather;
 const REPLAY_SPEEDS = [0.1, 0.25, 0.5, 1, 2, 4];
 const PREROLL_MAX_S = 3;      // a whole-lap replay starts at most this long before the start line
 const RUNUP_S = 2.5;          // a segment replay starts this long before the segment
-const BUILTIN_CAMS = ['chase', 'cockpit', 'tv', 'top'];
-const ALL_CAMS = ['chase', 'cockpit', 'tv', 'top', 'follow', 'free', 'cinematic', 'battle'];   // keys 1..7 (battle: races only)
+const BUILTIN_CAMS = ['cockpit', 'chase', 'tv', 'top'];      // every replay opens in the first one
+const ALL_CAMS = ['cockpit', 'chase', 'tv', 'top', 'follow', 'free', 'cinematic', 'battle'];   // keys 1..7 (battle: races only)
 const REPLAY_CAM_NAMES = { chase: 'Chase', cockpit: 'Cockpit', tv: 'TV', top: 'Top-down', follow: 'Follow', free: 'Free', cinematic: 'Cinematic', battle: 'Battle' };
 const OPTIMAL_COLOUR = '#ffc21a';      // the delta against the optimal line, as in js/graphs.js
 
@@ -82832,7 +82840,7 @@ function createReplayPlayer({ THREE, rootEl, viewEl, hud, graphs, cams, trails =
     p.scrubbing = false;
     p.disc = true;
     p.frameDt = 0;
-    if (!p.cam || !cameraList().includes(p.cam)) p.cam = 'chase';
+    cameraList(); p.cam = BUILTIN_CAMS[0];
     rootEl.hidden = false;
     setHelp(false);
     if (refLabelEl) refLabelEl.hidden = cmp;   // compare: the set is the reference
@@ -82860,8 +82868,7 @@ function createReplayPlayer({ THREE, rootEl, viewEl, hud, graphs, cams, trails =
     p.laps = race.karts.map((k, i) => ({ id: race.id + ':' + k.id, rec: k.rec, entry: { segs: [], t: null, complete: false }, col: 0, colour: '', state: raceStates[i], segEnd: [], segCls: [], lapT: race.end, gap: null, segFast: null }));
     p.range[0] = race.t0; p.range[1] = race.end;
     p.speedI = REPLAY_SPEEDS.indexOf(1); p.time = race.t0; p.playing = true; p.scrubbing = false; p.disc = true; p.frameDt = 0;
-    p.lapCam = p.cam;                     // (the director changes cameras all the time: the next lap replay gets the player's back)
-    if (!cameraList().includes(p.cam)) p.cam = 'chase';
+    cameraList(); p.cam = BUILTIN_CAMS[0];
     rootEl.hidden = false;
     rootEl.classList.add('rp-race');
     fillKeys(race.keys);
@@ -82951,7 +82958,6 @@ function createReplayPlayer({ THREE, rootEl, viewEl, hud, graphs, cams, trails =
     if (graphs && graphs.clear) { try { graphs.clear(); } catch (e) { /* ignore */ } }
     if (trails) { try { trails.clear(); } catch (e) { console.error('trails dispose failed', e); } }
     p.trailMode = null;
-    if (p.race) p.cam = p.lapCam;
     p.race = null; rootEl.classList.remove('rp-race');
     p.rec = null; p.ref = null; p.entry = null; p.frames = null;
     p.laps = []; p.ghostLaps.length = 0; p.compare = false; p.mainI = 0;
@@ -102248,7 +102254,7 @@ const CSS = `
   #practiceCard th, #practiceCard td { text-align: right; padding: .14rem .8rem .14rem 0; font-weight: 500; }
   #practiceCard th { color: var(--muted); } #practiceCard th:first-child, #practiceCard td:first-child { text-align: left; }
   #practiceCard td.top { color: var(--best); font-weight: 700; }
-  #practiceOffer { position: absolute; top: 1.6rem; right: max(1.6rem, env(safe-area-inset-right)); z-index: 3; width: 19rem; padding: .8rem 1rem .9rem; background: var(--panel); border-left: .4rem solid var(--accent-2); border-radius: .35rem; }
+  #practiceOffer { position: absolute; top: calc(var(--top) + 3.1rem); right: max(1.6rem, env(safe-area-inset-right)); z-index: 3; width: 19rem; padding: .8rem 1rem .9rem; background: var(--panel); border-left: .4rem solid var(--accent-2); border-radius: .35rem; }
   #practiceOffer b { display: block; font: 750 1.1rem/1.25 var(--font); } #practiceOffer p { margin: .25rem 0 .6rem; color: #d9d6cc; }
   #practiceOffer div { display: flex; gap: .4rem; } #practiceOffer .btn { padding: .45rem .9rem; font-size: .95rem; }
   #start:not([data-section="home"]) #practiceOffer { display: none; }
@@ -109165,6 +109171,39 @@ function createDuel(env) {
 return { createDuelSession, createDuel };
 })();
 
+const __mod_windowbar = (() => {
+
+// js/windowbar.js - full screen and quit, two quiet buttons at the top right of the landing page and the pause menu (dev.html #winbar shows
+// them there only). Quit is for the game on the desktop: a browser does not let a page close its own tab.
+//
+//   createWindowBar({ mayLeave() -> Promise<bool>, said(text) })
+
+function createWindowBar({ mayLeave, said }) {
+  const bar = document.getElementById('winbar');
+  if (!bar) return;
+  const root = document.documentElement, onDesktop = ['standalone', 'minimal-ui', 'window-controls-overlay'].some((m) => matchMedia('(display-mode: ' + m + ')').matches);
+  const sign = (d) => '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const button = (name, d, go) => { const b = document.createElement('button'); b.type = 'button'; b.title = name; b.setAttribute('aria-label', name); b.innerHTML = sign(d); b.addEventListener('click', () => { b.blur(); go(); }); bar.append(b); return b; };
+  const WIDE = 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5', SMALL = 'M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5';
+  const full = root.requestFullscreen && button('Full screen', WIDE, () => {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    // (Esc stays the game's own key: holding it down still leaves full screen)
+    root.requestFullscreen({ navigationUI: 'hide' }).then(() => navigator.keyboard && navigator.keyboard.lock && navigator.keyboard.lock(['Escape'])).catch((e) => console.warn('full screen', e));
+  });
+  if (full) document.addEventListener('fullscreenchange', () => {
+    const on = !!document.fullscreenElement;
+    full.innerHTML = sign(on ? SMALL : WIDE); full.title = on ? 'Window' : 'Full screen'; full.setAttribute('aria-label', full.title);
+  });
+  if (onDesktop) button('Quit', 'M6 6l12 12M18 6L6 18', async () => {
+    if (!await mayLeave()) return;
+    window.close();
+    setTimeout(() => said('Alt+F4 closes the game'), 600);      // (still here: this browser wants it done by hand)
+  }).classList.add('quit');
+}
+
+return { createWindowBar };
+})();
+
 const __mod_pagestore = (() => {
 
 // js/pagestore.js - the versions of the game that the web page keeps on this PC. Used in three places with the same code: the
@@ -109396,7 +109435,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 3, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 4, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -110869,6 +110908,7 @@ const { createBoard, createEndCard } = __mod_challengeboard;
 const { createChallenges } = __mod_challengerunner;
 const { createTitleMoment } = __mod_challengemoment;
 const { createProgress } = __mod_progress;
+const { createWindowBar } = __mod_windowbar;
 const { badge } = __mod_badges;
 const { getReferenceLap } = __mod_referencelap;
 const { createPractice } = __mod_practice;
@@ -110954,6 +110994,7 @@ if (window.__exposeGame && window.__sectorsOverride) {
 
 // <<< player-profiles
 // (challenges: imports here)
+
 
 
 
@@ -115065,6 +115106,7 @@ if (window.__exposeGame) window.__update = update;    // (tests/page_update.py)
 }
 // <<< player-profiles
 
+createWindowBar({ mayLeave: () => (running ? menu.mayLeave() : Promise.resolve(true)), said: (t) => hud.toast(t, 4000) });
 // ---------------------------------------------------------------- boot
 for (const sel of document.querySelectorAll('[data-ghost-select]')) addGhostSelect(sel);
 for (const sel of document.querySelectorAll('[data-tyre-select]')) addTyreSelect(sel);

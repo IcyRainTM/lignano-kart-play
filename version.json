@@ -1,13 +1,12 @@
 {
-  "build": 3,
+  "build": 4,
   "date": "2026-12-26",
-  "title": "1.85",
+  "title": "1.86",
   "news": [
-    "+ Turning helmet while loading",
-    "+ Shorter patch notes",
-    "- Karts popping into the menu"
+    "+ Replays start in the cockpit",
+    "+ Full screen and quit buttons"
   ],
-  "file": "game-3-416766e4.html",
-  "size": 26071267,
-  "hash": "416766e432a9ffbcb83d123c831ec359587f17cf132a7d59cb82d4e0eae25730"
+  "file": "game-4-e7734eb3.html",
+  "size": 26074377,
+  "hash": "e7734eb3fe6c840e70da97ffbbf9d71bcfc6c1d6624911c7cae14b39bf472563"
 }
