@@ -110233,7 +110233,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 6, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 7, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -113670,12 +113670,12 @@ function processInput(dt) {
     analog = mouse.fullThrottle ? 1 : Math.sign(a) * Math.max(0, (Math.abs(a) - LIFT_COAST) / (1 - LIFT_COAST));
   }
   _pedalBtn.throttle = !!(keys.has('KeyW') || keys.has('ArrowUp') || touch.throttle || pad.gas || (mousePedals && mouse.left));
-  const spaceBrake = settings.steerMode === 'mouseKeys';
+  const spaceBrake = settings.steerMode === 'mouseKeys' || settings.steerMode === 'keyboard';      // Space brakes like S (elsewhere it is a full stomp)
   _pedalBtn.brake = !!((spaceBrake && keys.has('Space')) || keys.has('KeyS') || keys.has('ArrowDown') || touch.brake || pad.stop || (mousePedals && mouse.right));
   _pedalBtn.stomp = !spaceBrake && keys.has('Space');
   _pedalBtn.analog = analog;
   _pedalCfg.assist = !!settings.brakeAssist;
-  _pedalCfg.dial = settings.steerMode === 'keyboard' ? Math.min(settings.brakeDial, settings.padBrakeMax) : settings.brakeDial;
+  _pedalCfg.dial = heldBrake();
   const p = pedals.update(dt, _pedalBtn, pf, _pedalCfg);
   // gamepad triggers stay analog and raw, but the guard cap applies to the brake trigger when assist is on
   const padBrake = settings.brakeAssist ? Math.min(pad.brake, p.cap) : pad.brake;
@@ -113717,6 +113717,9 @@ function processInput(dt) {
   steerCmd = approach(steerCmd, target, rate, dt);
   input.steer = clamp(steerCmd, -1, 1);
 }
+
+/** How far a held brake key goes: the notch on the brake bar. */
+function heldBrake() { return settings.steerMode === 'keyboard' ? Math.min(settings.brakeDial, settings.padBrakeMax) : settings.brakeDial; }
 
 /** Mouse steering command in [-1, 1] from the cursor's horizontal position. */
 function mouseSteerTarget() {
@@ -115646,7 +115649,7 @@ function buildHudState(g) {
     brake: input.brake,
     brakeRequest: pedalState.request,
     brakeCap: pedalState.cap,
-    brakeDial: settings.brakeDial,
+    brakeDial: heldBrake(),
     guard: pedalState.guard,
     locked: pedalState.locked,
     tyres: _hudTyres,
@@ -115826,13 +115829,13 @@ function menuFrame(dt) {
     if (menuScene.dock(dt, right, open)) { const { x, y, s } = menuScene.box; hudRoot.style.transform = s === 1 ? '' : 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')'; }
   }
   if (preview.on !== open) { preview.on = open; preview.steer = 0; }
-  if (open !== preview.hud && !running) { preview.hud = open; hud.show(open); if (open) { applyBarStyle(); DEMO.brakeDial = settings.brakeDial; } }
+  if (open !== preview.hud && !running) { preview.hud = open; hud.show(open); if (open) { applyBarStyle(); DEMO.brakeDial = heldBrake(); } }
   if (!open) return;
   const { x, s } = menuScene.box, right = panel.getBoundingClientRect().right;
   const px = usesVirtualWheel() && mouse.x != null && mouse.x > right ? (mouse.x - (x + s * window.innerWidth / 2)) / s : null;
   settingsPanel.pointer(px);
   preview.steer += (settingsPanel.steer(px || 0) - preview.steer) * (px == null ? dampK(6, dt) : settings.mouseSmooth > 0 ? 1 - Math.exp(-dt / settings.mouseSmooth) : 1);
-  if (!running) { DEMO.player = drawn; DEMO.brakeDial = settings.brakeDial; showOnKart(performance.now()); for (const k of DEMO_AUTO) hud.hold(k, 1); hud.update(DEMO); }
+  if (!running) { DEMO.player = drawn; DEMO.brakeDial = heldBrake(); showOnKart(performance.now()); for (const k of DEMO_AUTO) hud.hold(k, 1); hud.update(DEMO); }
 }
 /** The display on the kart, ten times a second: speed and revs; delta and lap, in a race place and lap. */
 const _onKart = { speedKmh: 0, rpm: 0, rpmMax: KART.rpm_max, lastLamp: 0, top: '', bottom: '', state: '' };

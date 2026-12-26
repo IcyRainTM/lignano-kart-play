@@ -1,11 +1,12 @@
 {
-  "build": 6,
+  "build": 7,
   "date": "2026-12-26",
-  "title": "1.88",
+  "title": "1.89",
   "news": [
-    "+ Verstappen's entrance, before your first challenge against him"
+    "+ Space brakes like S on the keyboard",
+    "+ Brake limit works for every key"
   ],
-  "file": "game-6-0d9c4c9d.html",
-  "size": 26179633,
-  "hash": "0d9c4c9df03cb918c3edc63db5ac85a3ec5ea6cf50e950a4aa8ad1a68adb8978"
+  "file": "game-7-d7c507fd.html",
+  "size": 26179820,
+  "hash": "d7c507fdbdf4b30fe42ebf4583287f9a3d0f5a61810b1521b0af96d2d5c3233c"
 }
