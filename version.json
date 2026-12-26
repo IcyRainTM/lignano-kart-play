@@ -1,11 +1,14 @@
 {
-  "build": 9,
+  "build": 10,
   "date": "2026-12-26",
-  "title": "1.91",
+  "title": "1.92",
   "news": [
-    "- Garage word in the wrong place"
+    "+ Challenges open one stage after the other",
+    "- Too many open at the start",
+    "+ Titles in the points list",
+    "- Cut-off picture in the points list"
   ],
-  "file": "game-9-f4dcfdf5.html",
-  "size": 31416890,
-  "hash": "f4dcfdf5f3393479b37dabece449b335b6ff54e7fb55617cafac09bed92faf60"
+  "file": "game-10-392a9d4a.html",
+  "size": 31419687,
+  "hash": "392a9d4a79b3a3ce2305cc50064a79af679560d0d5a0b78fc43467db36c93db0"
 }

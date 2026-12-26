@@ -104019,11 +104019,13 @@ const { LAP_CONDITIONS } = __mod_weather;
 //   lap:d2:dry:51.0:rental      the same on one tyre set (js/tyreset.js)
 // A lap need that was met stays met, also when the lap is deleted later: the challenge store keeps it (state.met).
 //
-// THE LOCKS. Stages 1 and 2 are always open. 3: title Bad, or two medals in stages 1 and 2. 4: title Slow, or two medals in stage 3.
-// 5: title Fast, or two silvers in stage 4; its card FIRST already with the title Average. A card that has been tried stays open for
-// ever. Everything here only ever grows (best scores, medals, the title), so nothing that is open closes again.
-// Why medals and not silvers for 3 and 4: with silvers a driver of the strength Bad or Slow never got past stage 2, and the points
-// there do not carry him to the next title (node tools/challenges/path.mjs).
+// THE LOCKS. Stage 1 is always open. 2: two medals in stage 1. 3: title Bad, or five medals in stages 1 and 2. 4: title Slow, or
+// three medals in stage 3. 5: title Fast, or three silvers in stage 4; its card FIRST already with the title Average. A card that has
+// been tried stays open for ever. Everything here only ever grows (best scores, medals, the title), so nothing that is open closes again.
+// Why five medals of two stages and not three of stage 2: with those a driver of the strength Bad or Slow stays on ten cards, and the
+// points there do not carry him to the next title (node tools/challenges/path.mjs).
+// THE LOCKS BEFORE (until patch 1.90, softer): what they had opened for a player stays open. upgrade() writes it into his state (`had`)
+// when a state without the mark `rules` turns up: in the browser, in a backup, in the online profile.
 
 
 
@@ -104031,22 +104033,36 @@ const { LAP_CONDITIONS } = __mod_weather;
 
 const FIRST = 'he-starts-last';
 /** By stage: the title that opens it, or so many medals of that colour (or better) in the stages `from`. */
-const LOCKS = { 3: { title: 1, medals: 2, colour: 'bronze', from: [1, 2] }, 4: { title: 2, medals: 2, colour: 'bronze', from: [3] }, 5: { title: 4, medals: 2, colour: 'silver', from: [4] } };
+const LOCKS = { 2: { title: 1, medals: 2, colour: 'bronze', from: [1], byMedals: true }, 3: { title: 1, medals: 5, colour: 'bronze', from: [1, 2] }, 4: { title: 2, medals: 3, colour: 'bronze', from: [3] }, 5: { title: 4, medals: 3, colour: 'silver', from: [4] } };
+//                                                                                     (byMedals: stage 1 has too few points for a title, so the board shows only the medals)
+const BEFORE = { 3: { title: 1, medals: 2, colour: 'bronze', from: [1, 2] }, 4: { title: 2, medals: 2, colour: 'bronze', from: [3] }, 5: { title: 4, medals: 2, colour: 'silver', from: [4] } };
+const RULES = 2;
 const FIRST_TITLE = 3;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), pointsOf = (colour) => { const c = COLOURS.find((q) => q[1] === colour); return c ? c[0] : null; };
 
 /** The locks for any scores: best(id) -> score or null, tried(id) -> bool, title 0..6. */
-function locksOf({ best, tried = (id) => best(id) != null, title, cards = CARDS }) {
+function locksOf({ best, tried = (id) => best(id) != null, title, cards = CARDS, locks = LOCKS }) {
   const need = (n) => {
-    const L = LOCKS[n];
+    const L = locks[n];
     return L ? { ...L, from: [...L.from], have: cards.filter((c) => L.from.includes(c.level) && (best(c.id) || 0) >= pointsOf(L.colour)).length } : null;
   };
-  const stageOpen = (n) => { if (n === 1 || n === 2) return true; const q = need(n); return !!q && (title >= q.title || q.have >= q.medals); };
+  const stageOpen = (n) => { const q = need(n); return !q ? cards.some((c) => c.level === n) : (title >= q.title || q.have >= q.medals); };
   const cardOpen = (id) => { const c = cards.find((x) => x.id === id); return !!c && (stageOpen(c.level) || (id === FIRST && title >= FIRST_TITLE) || !!tried(id)); };
   return { need, stageOpen, cardOpen };
 }
 /** The title a locked card waits for. */
 const titleFor = (card) => (card.id === FIRST ? FIRST_TITLE : LOCKS[card.level] ? LOCKS[card.level].title : 0);
+
+/** A stored state of the challenges (js/challengestore.js) with the mark of these locks; one from before keeps in `had` what was open in it.
+ *  value(id, best): what a best is worth today. A state in which nothing was ever driven or seen has nothing to keep. */
+function upgrade(state, value = (id, best) => best.score) {
+  if (!state || state.rules >= RULES) return state;
+  const cards = state.cards || {}, words = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
+  if (!Object.keys(cards).length && !state.shown && !state.title) return { ...state, rules: RULES };
+  const best = (id) => { const e = own(cards, id) ? cards[id] : null, b = e && e.best; return b && Number.isFinite(b.score) ? value(id, b) : null; };
+  const L = locksOf({ best, title: standing(CARDS, best, Number.isInteger(state.title) ? Math.max(0, Math.min(6, state.title)) : 0).title, locks: BEFORE });
+  return { ...state, rules: RULES, had: [...new Set([...words(state.had), ...CARDS.filter((c) => L.cardOpen(c.id)).map((c) => c.id)])].sort() };
+}
 
 /** A need in its parts, or null. */
 function read(need) {
@@ -104061,7 +104077,7 @@ function read(need) {
 }
 
 function createProgress({ challenges, laps = null }) {
-  const best = (id) => challenges.best(id), now = () => standing(CARDS, best, challenges.title), tried = (id) => { const e = challenges.entry(id), s = challenges.shown; return (!!e && (e.tries > 0 || !!e.best)) || (!!s && s.open.includes(id)); };      // (a card he has once seen open stays open, whatever becomes of the rules)
+  const best = (id) => challenges.best(id), now = () => standing(CARDS, best, challenges.title), tried = (id) => { const e = challenges.entry(id), s = challenges.shown; return (!!e && (e.tries > 0 || !!e.best)) || (!!s && s.open.includes(id)) || (!!challenges.had && challenges.had(id)); };      // (a card he has once seen open stays open, whatever becomes of the rules)
   const locks = () => locksOf({ best, tried, title: now().title });
   const listeners = new Set(), known = new Map();                    // need -> was it met when we last looked
   function met(need) {
@@ -104118,7 +104134,7 @@ function createProgress({ challenges, laps = null }) {
   };
 }
 
-return { FIRST, LOCKS, locksOf, titleFor, createProgress };
+return { FIRST, LOCKS, BEFORE, RULES, locksOf, titleFor, upgrade, createProgress };
 })();
 
 const __mod_stagehelmets = (() => {
@@ -105344,6 +105360,7 @@ return { FAIR, createChallengeJudge, HOLD_RULES, FOUL, createRaceJudge };
 
 const __mod_challengestore = (() => {
 const { DIRT, scoreOf, resultPoints } = __mod_challengescore;
+const { RULES, upgrade } = __mod_progress;
 // js/challengestore.js - the scores of the challenges in the browser: a key of its own and a second copy of the last good state.
 // Nothing here throws; where nothing can be stored, the scores live until the page is closed.
 //
@@ -105357,12 +105374,14 @@ const { DIRT, scoreOf, resultPoints } = __mod_challengescore;
 //   s.met(need), s.keepMet([..])  lap needs that were met once (js/progress.js): they stay met when the lap is deleted
 //   s.shown, s.show({ title, open })      what the player has SEEN happen: the last title of the title moment, the cards seen open.
 //                                 null: never written (a store of before the path, or a new player)
+//   s.had(id)                     open before the locks became harder (js/progress.js upgrade()): it stays open
 //   s.film, s.seeFilm()           his entrance (js/entrance.js) has been shown, or skipped: it comes once
 //   s.part                        for store.addBackupPart('challenges', s.part) (js/store.js)
 //
 // Stored: { v: 1, cards: { id: entry }, ...whatever later versions add, sum }. The facts are kept so that points can be made of
 // them again (entry.clean: the best attempt if dirt counted, js/challengescore.js DIRT, so that the switch can be turned later): a card whose version has risen is judged by the new curve too, and the better of the two numbers counts. Nobody
 // loses points by an update. sum only finds damage; it is no lock, and none is possible in the player's own browser.
+
 
 
 const KEY = 'lignanoKartSim.challenges', BAK = KEY + '.bak';
@@ -105402,7 +105421,8 @@ function merge(a, b, value = (id, best) => best.score) {
   }
   const title = Math.max(titleIn(a), titleIn(b));
   const met = [...new Set([...metIn(a), ...metIn(b)])], x = shownIn(a), y = shownIn(b), shown = x && y ? { ...y, ...x, title: Math.max(x.title, y.title), open: [...new Set([...x.open, ...y.open])] } : x || y;
-  return { ...b, ...a, ...(title ? { title } : null), ...(met.length ? { met } : null), ...(shown ? { shown } : null), ...(a.film === true || b.film === true ? { film: true } : null), cards };
+  const had = [...new Set([...words(a.had), ...words(b.had)])].sort(), rules = Math.max(a.rules || 0, b.rules || 0);
+  return { ...b, ...a, ...(rules ? { rules } : null), ...(had.length ? { had } : null), ...(title ? { title } : null), ...(met.length ? { met } : null), ...(shown ? { shown } : null), ...(a.film === true || b.film === true ? { film: true } : null), cards };
 }
 
 function createChallengeStore({ cards, phys = 1, storage = null, now = () => new Date().toISOString() }) {
@@ -105421,11 +105441,11 @@ function createChallengeStore({ cards, phys = 1, storage = null, now = () => new
       if (o.v > VERSION) frozen = true;
       const c = {};
       for (const id of Object.keys(o.cards)) { const e = tidy(o.cards[id]); if (e) c[id] = e; }
-      return { ...o, cards: c };
+      return upgrade({ ...o, cards: c }, value);
     }
     return null;
   }
-  let state = read() || { v: VERSION, cards: {} };
+  let state = read() || { v: VERSION, rules: RULES, cards: {} };
   const listeners = new Set(), changed = () => { for (const fn of [...listeners]) { try { fn(); } catch (e) { console.error('challenges', e); } } };
 
   function save() {
@@ -105441,7 +105461,7 @@ function createChallengeStore({ cards, phys = 1, storage = null, now = () => new
     return ok;
   }
   /** What a stored attempt is worth on the card as it is today: never less than it was. */
-  const value = (id, b) => { const c = cardOf(id); return c && b.facts && b.cardV !== c.v ? Math.max(b.score, scoreOf(c, b.facts)) : b.score; };
+  function value(id, b) { const c = cardOf(id); return c && b.facts && b.cardV !== c.v ? Math.max(b.score, scoreOf(c, b.facts)) : b.score; }
   const worth = (id) => {
     const e = state.cards[id];
     if (!e || !e.best) return null;
@@ -105481,6 +105501,7 @@ function createChallengeStore({ cards, phys = 1, storage = null, now = () => new
       if (was && was.title === top && was.open.length === all.length) return;
       state.shown = { ...(was || {}), title: top, open: all }; save();
     },
+    had: (id) => words(state.had).includes(id),
     get film() { return state.film === true; },
     seeFilm() { if (state.film === true) return; state.film = true; save(); },
     part: {
@@ -105490,7 +105511,7 @@ function createChallengeStore({ cards, phys = 1, storage = null, now = () => new
       write(given) {
         if (!isObj(given) || !isObj(given.cards)) return 0;
         const was = Object.fromEntries(Object.keys(given.cards).map((id) => [id, worth(id) || 0]));
-        state = merge(state, { ...given, v: state.v }, value);
+        state = merge(state, upgrade({ ...given, v: state.v }, value), value);
         const kept = save();
         changed();
         if (!kept) throw new Error('the challenge scores could not be stored');       // (js/store.js says so to the player)
@@ -105601,7 +105622,7 @@ const CSS = `
   .ch-body { flex: 1; min-height: 0; background: #0e0f10; padding: .45rem .4rem .5rem; display: flex; flex-direction: column; gap: .35rem; }
   .ch-stage.shut .ch-kerb { opacity: .38; } .ch-stage.shut .ch-top > .ch-svg { opacity: .7; } .ch-stage:last-child .ch-top > .ch-svg:first-child { opacity: 1; } .ch-stage.shut .ch-top > .ch-steps-sign { color: var(--muted); }
   .ch-key { margin-left: auto; display: flex; align-items: center; gap: .18rem; font-size: 1.75rem; color: #c9c7be; } .ch-key .ch-or { font: 650 .8rem/1 var(--font); color: var(--muted); }
-  .ch-key .ch-svg:first-child { font-size: 1.6rem; } .ch-key .ch-todo { opacity: .38; }
+  .ch-key > .ch-svg:first-child { font-size: 1.6rem; } .ch-key .ch-todo { opacity: .38; } .ch-row { display: flex; gap: .18rem; } /* above a stage: the badge, and the medals in a row of their own under it */ .ch-top .ch-key { display: grid; grid-template-columns: auto auto 1fr; gap: .1rem .25rem; font-size: 1.5rem; } .ch-top .ch-key > .ch-svg:first-child, .ch-top .ch-key > .ch-row:nth-child(2) { grid-row: 1 / span 2; } .ch-top .ch-row { grid-column: 2 / span 2; font-size: 1.4rem; gap: .08rem; }
   .ch-card { position: relative; appearance: none; border: 0; text-align: left; color: var(--text); background: #2a2d2e; border-radius: .2rem; padding: .3rem .5rem; flex: 0 1 4.6rem; min-height: 3.2rem; display: grid; grid-template-columns: 2.1rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; cursor: pointer; font: 500 .84rem/1.2 var(--font); }
   .ch-card > .ch-svg { font-size: 2.1rem; } .ch-card b { display: block; font: 720 .98rem/1.12 var(--font); font-stretch: 84%; } .ch-card .ch-steps-sign { font-size: .72rem; margin-top: .25rem; color: var(--accent-2); }
   .ch-card.draft .ch-steps-sign { opacity: .3; filter: grayscale(1); }
@@ -105695,7 +105716,7 @@ function titleBar(S, size) {
   return { el: box, set(p, f = 0, g = 0) { const a = share(p), b = share(p - f), c = share(p + g); full.style.width = a + '%'; fresh.style.left = b + '%'; fresh.style.width = a - b + '%'; gain.style.left = a + '%'; gain.style.width = c - a + '%'; } };
 }
 /** What opens a stage or a card: the padlock, the badge, or the medals (dim: still to win). */
-const keyOf = (k) => el('span', 'ch-key', draw(lockSign()), badge(k.title, '1em'), ...(k.medals ? [el('span', 'ch-or', 'or'), ...Array.from({ length: k.medals }, (_, i) => draw(medalSign(k.colour), i < k.have ? '' : 'ch-todo'))] : []));
+const keyOf = (k) => el('span', 'ch-key', draw(lockSign()), ...(k.byMedals ? [] : [badge(k.title, '1em')]), ...(k.medals ? [k.byMedals ? '' : el('span', 'ch-or', 'or'), el('span', 'ch-row', ...Array.from({ length: k.medals }, (_, i) => draw(medalSign(k.colour), i < k.have ? '' : 'ch-todo')))] : []));
 const ROW = { N: 1, B: 1, S: 2, A: 2, F: 3, P: 4, V: 5 };             // the helmets of the rivals
 
 function createBoard({ formatTime: ft, start, home, film = null }) {
@@ -105713,7 +105734,7 @@ function createBoard({ formatTime: ft, start, home, film = null }) {
   /** '3 Pro, 2 Fast' */
   const field = (bots) => Object.keys(RIVAL).map((c) => [c, [...bots].filter((x) => x === c).length]).filter(([, n]) => n).map(([c, n]) => (c === 'V' ? RIVAL[c] : n + ' ' + RIVAL[c] + (n > 1 && 'PN'.includes(c) ? 's' : ''))).join(', ');
   /** What opens it, in words. */
-  const opens = (k) => 'Opens with the title ' + STRENGTHS[k.title] + (k.medals ? ' or ' + ['no', 'one', 'two', 'three'][k.medals] + (k.colour === 'bronze' ? ' medals in stage' : ' ' + k.colour + ' medals in stage') + (k.from.length > 1 ? 's ' : ' ') + k.from.join(' and ') : '') + '.';
+  const opens = (k) => 'Opens with ' + (k.byMedals ? '' : 'the title ' + STRENGTHS[k.title]) + (k.medals ? (k.byMedals ? '' : ' or ') + ['no', 'one', 'two', 'three', 'four', 'five'][k.medals] + (k.colour === 'bronze' ? ' medals in stage' : ' ' + k.colour + ' medals in stage') + (k.from.length > 1 ? 's ' : ' ') + k.from.join(' and ') : '') + '.';
   /** Everything about the card under the pointer or in focus. */
   function tell(id) {
     const c = all.get(id);
@@ -110254,7 +110275,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 9, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 10, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -110418,7 +110439,7 @@ return { PROFILE_CONFIG, MAIL_END };
 })();
 
 const __mod_profilejoin = (() => {
-
+const { upgrade } = __mod_progress;
 // js/profilejoin.js - two copies of a driver's profile in one. Pure: no DOM, no storage, no network, no clock.
 //
 //   join(a, b, { lift }) -> parts      a, b: { [key]: value } as the parts of a profile hold them (docs/profiles.md)
@@ -110431,6 +110452,8 @@ const __mod_profilejoin = (() => {
 // join is commutative and associative, and joining twice changes nothing: every rule below is "the greatest of a fixed order"
 // or "the union of a set". So it does not matter which PC writes first, how often, or in which order, and nothing gets worse.
 //   lift(id, best) -> best             what a best of a challenge is worth on today's card: never less than it was
+
+
 
 /** The highest version of every part that is understood here. Parts that are not named: any. */
 const VERSIONS = { laps: 1, shared: 1, settings: 1, challenges: 1, career: 1, friends: 1, stats: 1 };
@@ -110544,6 +110567,9 @@ const fastest = (value) => Object.fromEntries(Object.entries((isObj(value) && is
 const bestOk = (b) => (isObj(b) && fin(b.score) ? b : null);
 const bestRank = (b) => [b.score, num(b.result), -num(b.dirt)];
 function challenges(a, b, { lift = (id, best) => best } = {}) {
+  // (a copy from before the harder locks first notes what was open in it: js/progress.js)
+  const worth = (id, p) => { const q = lift(id, p); return q && fin(q.score) ? q.score : p.score; };
+  a = upgrade(a, worth); b = upgrade(b, worth);
   const card = (id) => (x, y) => fields(x, y, {
     best: (p, q) => greater(bestOk(p) && lift(id, p), bestOk(q) && lift(id, q), bestRank) ?? null,
     clean: (p, q) => greater(bestOk(p), bestOk(q), bestRank) ?? undefined,
@@ -111675,8 +111701,7 @@ const __mod_profilepanel = (() => {
 // menu): logged out, name and password; logged in, the friends. DOM only; js/profilesync.js does the work.
 //
 //   The friends have two pages: the laps (a board per layout, tyres and weather; every lap can be watched and raced) and the points.
-//   const p = createProfilePanel({ sync, lapsOf: { kind() -> the kind last driven, label(kind), version(layout), load(card, row) -> Promise<lap>, watch(lap), race(lap), cards: { get(), keep(list) } }, standing() -> { title, points }, best() -> s | null, names, badge(title, px) -> element, gear, formatTime, ask, reads(card), CARDS, COLOURS })
-//     gear: null | { unpackLook(text), picture(look, px) -> Promise<canvas | url | null> }: the friends' looks, once there are any
+//   const p = createProfilePanel({ sync, lapsOf: { kind() -> the kind last driven, label(kind), version(layout), load(card, row) -> Promise<lap>, watch(lap), race(lap), cards: { get(), keep(list) } }, standing() -> { title, points }, best() -> s | null, names, badge(title, px) -> element, formatTime, ask, reads(card), CARDS, COLOURS })
 //     online, calls: js/profileonline.js and how an invitation gets into the 1v1 (js/main.js). topsOf(cards, kind), idealOf(list, n): js/profilestats.js
 //   p.mode    for menu.addMode(): it stands in no spot on the road, but in the corner
 // Names and everything else of others is only ever set as text.
@@ -111703,7 +111728,7 @@ const CSS = `
   .pf-head { display: grid; grid-template-columns: 3.4rem minmax(0, 1fr) auto 4.9rem 4.9rem; gap: .7rem; padding: 0 .7rem .3rem; color: var(--muted); font-size: .88rem; } .pf-head span { grid-column: 4; text-align: right; } .pf-head span + span { grid-column: 5; }
   .pf-medals { display: flex; gap: .55rem; height: 1.3rem; margin-top: .15rem; color: var(--muted); font: 650 .9rem/1.3rem var(--font); } .pf-medals:empty { display: none; } .pf-medals span { display: inline-flex; align-items: center; gap: .25rem; }
   .pf-medals i { width: .72rem; height: .72rem; border-radius: 50%; background: #d9935a; } .pf-medals .silver i { background: #d3dae0; box-shadow: inset 0 0 0 .13rem #7e878d; } .pf-medals .gold i { background: radial-gradient(circle, #14130d 0 .12rem, #ffd21a .13rem); } .pf-medals .diamond i { background: #8fe6ff; border-radius: 0; transform: rotate(45deg) scale(.86); }
-  .pf-look { width: 4.3rem; height: 3.2rem; display: grid; place-items: center; } .pf-look > * { max-width: 100%; max-height: 100%; } .pf-look:empty { width: 0; }
+  .pf-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .8rem; min-width: 0; } .pf-title { font: 700 .98rem/1.3rem var(--font); color: var(--text); } #profile .pf-me .pf-title { font-size: 1.15rem; }
   #profile .pf-foot { flex: none; display: flex; flex-wrap: wrap; gap: .5rem; padding: .8rem 1.6rem 1.1rem; } #profile .pf-foot .pf-undo { margin-left: auto; background: none; color: var(--muted); } #profile .pf-foot .pf-undo:hover { color: var(--text); }
   #profile { width: min(40rem, 100vw); }
   .pf-tabs { display: flex; gap: .3rem; margin-bottom: .7rem; } .pf-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: .6rem; padding: .6rem; border: 0; border-bottom: .22rem solid transparent; background: var(--tile); color: var(--muted); font: 750 1.05rem/1.1 var(--font); cursor: pointer; } .pf-tabs button[aria-selected=true] { color: var(--text); border-color: var(--accent-2); } .pf-tabs button:hover { color: var(--text); }
@@ -111726,7 +111751,7 @@ const CSS = `
   #pfCall .pf-left { height: .25rem; margin-top: .8rem; background: var(--bg-2); } #pfCall .pf-left i { display: block; height: 100%; background: var(--accent-2); transform-origin: left; animation: pfLeft linear both; } @keyframes pfLeft { to { transform: scaleX(0); } }
   #profile > #pfCall { position: static; transform: none; width: auto; margin: 0 1.2rem .8rem; flex: none; }
   .pf-old { color: var(--muted); margin-left: .45rem; display: inline-flex; vertical-align: -.22rem; } .pf-old .pf-ic { width: 1.1rem; height: 1.1rem; }
-  .pf-points li { grid-template-columns: 3.4rem minmax(0, 1fr) auto auto; } .pf-points .pf-t { font-size: 1.5rem; }
+  .pf-points li { grid-template-columns: 3.4rem minmax(0, 1fr) auto; } .pf-points .pf-t { font-size: 1.5rem; }
   @media (max-width: 900px) { #start > #pfCall { top: calc(var(--top) + 4rem); } }
   @media (max-width: 560px) { .pf-line { grid-template-columns: 1.3rem 2.4rem minmax(0, 1fr) auto 5.4rem; gap: .35rem; } .pf-line .pf-gap { display: none; } .pf-more li { padding-left: 1rem; } .pf-secs { padding-left: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)) 5.4rem; } }
 `;
@@ -111754,8 +111779,9 @@ const WRONG = {
   closed: 'No new drivers now. Ask whoever runs the game.', name: 'Type a name.', room: 'This browser is full. Nothing was changed.', copy: 'No safety copy possible here. Nothing was changed.', other: 'That did not work.',
 };
 
-function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null, gear = null, formatTime: ft, ask, readCard, medalsOf, nameOk, boardOf, kindsOf, online, calls, topsOf, idealOf, nSectors }) {
+function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null, formatTime: ft, ask, readCard, medalsOf, nameOk, boardOf, kindsOf, online, calls, topsOf, idealOf, nSectors }) {
   if (!document.getElementById('profileCss')) { const s = el('style', '', CSS); s.id = 'profileCss'; document.head.append(s); }
+  const titleOf = (title) => el('span', 'pf-title', names[title] || '');
   const sign = (title, px) => { const b = el('span', 'pf-badge', badge ? badge(title, px) : plate(title)); b.title = names[title] || ''; return b; };
   const who = el('button', ''), close = el('button', 'close', '×'), body = el('div', 'scroll'), foot = el('div', 'pf-foot'), box = el('section', 'dock', el('header', '', el('h2', '', 'Drivers'), close), body, foot);
   who.id = 'who'; box.id = 'profile'; box.hidden = true; box.setAttribute('aria-label', 'Drivers'); close.setAttribute('aria-label', 'Back to the menu');
@@ -111815,10 +111841,9 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
   // ------------------------------------------------------------------ logged in
   function points(all) {
     return el('ul', 'pf-list pf-points', ...[...all].sort((a, b) => b.points - a.points || b.title - a.title || (a.name < b.name ? -1 : 1)).slice(0, 60).map((c) => {
-      const me = sync.me, m = medalsOf(c.medals), pic = el('span', 'pf-look');
-      if (gear && c.look) { try { Promise.resolve(gear.picture(gear.unpackLook(c.look), 96)).then((p) => { if (typeof p === 'string') { const i = el('img'); i.alt = ''; i.src = p; pic.append(i); } else if (p) pic.append(p); }, () => {}); } catch (e) { /* no picture */ } }
+      const me = sync.me, m = medalsOf(c.medals);
       const medals = el('span', 'pf-medals', ...['diamond', 'gold', 'silver', 'bronze'].filter((k) => m[k]).map((k) => { const s = el('span', k, el('i'), String(m[k])); s.title = m[k] + ' ' + k; return s; }));
-      const li = el('li', me && c.id === me.id ? 'me' : '', sign(c.title, 46), el('span', '', el('b', '', c.name), medals), pic, el('span', 'pf-t', String(c.points)));
+      const li = el('li', me && c.id === me.id ? 'me' : '', sign(c.title, 46), el('span', '', el('b', '', c.name), el('span', 'pf-under', titleOf(c.title), medals)), el('span', 'pf-t', String(c.points)));
       li.dataset.id = c.id;
       return li;
     }));
@@ -111954,7 +111979,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     st.setAttribute('role', 'status');
     const said = el('p', 'pf-bad pf-said'), tabs = el('div', 'pf-tabs', ...[['laps', 'Laps'], ['points', 'Points'], ['friends', 'Friends']].map(([id, text]) => { const b = el('button', '', icon(id), text); b.dataset.tab = id; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tab = id; tell(''); people(); if (id === 'friends') online.refresh(); }); return b; }));
     said.hidden = true; said.setAttribute('role', 'alert'); tabs.setAttribute('role', 'tablist');
-    body.replaceChildren(el('div', 'pf-me', sign(s.title, 78), el('b', '', me.name), st, el('span', 'pf-mine')), tabs, said, ul);
+    body.replaceChildren(el('div', 'pf-me', sign(s.title, 78), el('b', '', me.name), el('span', 'pf-under', titleOf(s.title), st), el('span', 'pf-mine')), tabs, said, ul);
     foot.replaceChildren(button('Another driver', '', () => { want = 'other'; typed = ''; form(); }), button('Log out', '', () => { list = null; asking++; sync.leave(); show(); }));
     if (sync.canUndo) { const u = button('Undo the first login', 'pf-undo', undo); u.title = 'These scores were not yours after all'; foot.append(u); }
     state(); people(); ask_(); online.refresh();
@@ -118110,7 +118135,7 @@ if (window.__exposeGame) Object.assign(window, { __garage: garage, __ownLook: ow
 {
   const T = window.__exposeGame ? window.__profileTwin : null, config = T ? T.config : PROFILE_CONFIG;
   if (config && config.apiKey && config.projectId) {
-    const BADGE = badge, GEAR = { unpackLook, picture: portrait };      // (js/gear/)
+    const BADGE = badge;      // (js/gear/)
     const packed = () => ownLook.packed;
     const notes = {
       get() { try { return JSON.parse(disk.get('lkProfiles')).spaces[SPACE].notes; } catch (e) { return null; } },
@@ -118190,7 +118215,7 @@ if (window.__exposeGame) Object.assign(window, { __garage: garage, __ownLook: ow
       offerOf: duel.offerOf, update: () => update.offer(),
     };
     const panel = createProfilePanel({
-      sync, online, calls, nSectors: (kind) => (TRACKS[kind.split('|')[0]].sectors || []).length + 1, topsOf: topSectors, idealOf: idealLap, lapsOf, boardOf: lapBoard, kindsOf: lapKinds, standing: mine, names: STRENGTHS, badge: BADGE, gear: GEAR, formatTime: formatSector, ask: (...a) => menu.ask(...a), nameOk: (n) => !!loginOf(n), readCard: (c) => readCard(c, loginOf),
+      sync, online, calls, nSectors: (kind) => (TRACKS[kind.split('|')[0]].sectors || []).length + 1, topsOf: topSectors, idealOf: idealLap, lapsOf, boardOf: lapBoard, kindsOf: lapKinds, standing: mine, names: STRENGTHS, badge: BADGE, formatTime: formatSector, ask: (...a) => menu.ask(...a), nameOk: (n) => !!loginOf(n), readCard: (c) => readCard(c, loginOf),
       best: () => { const l = Object.values(store.bests()).map((e) => e.t); return l.length ? Math.min(...l) : null; },
       medalsOf(points) { const out = {}; for (const c of CARDS) { let m = ''; for (const [from, name] of COLOURS) if (points[c.id] >= from) m = name; if (m) out[m] = (out[m] || 0) + 1; } return out; },
     });
