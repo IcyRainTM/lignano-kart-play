@@ -1,15 +1,11 @@
 {
-  "build": 5,
+  "build": 6,
   "date": "2026-12-26",
-  "title": "1.87",
+  "title": "1.88",
   "news": [
-    "+ Friends: see who is online",
-    "+ 1v1 invite with one click",
-    "+ Total laps and best sectors",
-    "+ Calmer beginners",
-    "- Karts running wide at turn one"
+    "+ Verstappen's entrance, before your first challenge against him"
   ],
-  "file": "game-5-19fc6e52.html",
-  "size": 26117069,
-  "hash": "19fc6e5211c52a9ca693466394eebb463cb3b0c2d3b888e626a2ac5dbeddd616"
+  "file": "game-6-0d9c4c9d.html",
+  "size": 26179633,
+  "hash": "0d9c4c9df03cb918c3edc63db5ac85a3ec5ea6cf50e950a4aa8ad1a68adb8978"
 }

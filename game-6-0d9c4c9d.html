@@ -58645,6 +58645,17 @@ function createAudio({ muted = false } = {}) {
       return stop;
     },
     // <<< challenge-path
+    /** His entrance (js/entrance.js): lay(ctx, out, t0) lays its sounds down from second t0 on and returns what stops them. As loud as the kart is, silent when it is. -> stop() */
+    stage(lay) {
+      if (sink || !graph || ctx.state !== 'running' || blocked() || !volume) return null;
+      const out = ctx.createGain(), limit = ctx.createDynamicsCompressor();
+      out.gain.value = 1.9 * volume; limit.threshold.value = -8; limit.ratio.value = 12; limit.attack.value = 0.002; limit.release.value = 0.12;
+      out.connect(limit).connect(ctx.destination);
+      const end = lay(ctx, out, ctx.currentTime + 0.03);
+      const stop = () => { out.gain.setTargetAtTime(0, ctx.currentTime, 0.04); if (bells === stop) bells = null; setTimeout(() => { end(); limit.disconnect(); }, 400); };
+      bells = stop;
+      return stop;
+    },
     impact(strength) {
       if (sink) { sink.impact(strength); return; }
       const k = clamp(num(strength), 0, 1);
@@ -68314,14 +68325,11 @@ function gantry(T, ctx, side, G, lamps, fence) {
     for (const y of [BOT, TOP]) bar([-HW * f, y, S(k)], [HW * f, y, S(k + 1)], 0.04);
     for (const x of [-HW, HW]) bar([x, k & 1 ? BOT : TOP, S(k)], [x, k & 1 ? TOP : BOT, S(k + 1)], 0.04);
   }
-  // the banner hangs on the side of the grid; from behind one sees the bare truss and the back of the cloth between its bars
+  // the banner hangs on the side of the grid; from behind one sees the bare truss and between its bars the back of the cloth, printed as well: it can be read
   const facing = (x, y, s, west) => M.clone().multiply(new T.Matrix4().makeRotationY(west ? -Math.PI / 2 : Math.PI / 2).setPosition(x, y, s));
   {
     const a = s0 + 0.04, half = (s1 - s0 - 0.08) / 2, h = TOP - BOT + 0.06, y = (TOP + BOT) / 2, x = HW + 0.10;
-    for (const [name, s] of [['bannerA', a + half / 2], ['bannerB', a + half * 1.5]]) {
-      side.sign(name, half, h, facing(-x, y, s, true));
-      side.sign(name, half, h, facing(-x + 0.02, y, s, false), { mirrored: true });
-    }
+    [['bannerA', 'bannerB', a + half / 2], ['bannerB', 'bannerA', a + half * 1.5]].forEach(([front, back, s]) => { side.sign(front, half, h, facing(-x, y, s, true)); side.sign(back, half, h, facing(-x + 0.02, y, s, false)); });
   }
   // south column: a tall concrete block on a slab, wrapped in dirty tarpaulin, white and a faded pink, tied round with black straps
   box(2.8, 0.09, 3.3, 0.1, -0.02, L, 0xffffff, m.concrete);
@@ -96721,6 +96729,7 @@ function onFootAt(way, t, o) {
 /**
  * createDriverOnFoot(T, { scene, figure, marshal, rand }) -> { update(dt, walk, clock, kart), leave() }
  *   scene: his model, a child of the kart's group.  figure: its joints, seated.  marshal: the figure of a marshal (standing).
+ *   walk.at (js/entrance.js): fn(t, o) says where he is instead of the way, forwards or backwards in time (getting in is getting out, backwards).
  *   update: call it instead of the seated movement from walk.t on; before that `sit` keeps what he looked like.
  */
 function createDriverOnFoot(T, { scene, seated, marshal, id = 0 }) {
@@ -96762,15 +96771,15 @@ function createDriverOnFoot(T, { scene, seated, marshal, id = 0 }) {
     update(dt, walk, clock, kart) {
       const t = clock - walk.t;
       if (t < 0) { t0 = -1; was.on = false; scene.visible = true; return false; }
-      onFootAt(walk.way, t, at);
+      if (walk.at) walk.at(t, at); else onFootAt(walk.way, t, at);
       scene.visible = !at.gone;
       if (at.gone) return true;
-      const jump = t0 < 0 || t < t0 || t - t0 > 0.5;
-      if (t0 < 0 || t < t0) seated.snapshot(sat);                       // (how he sat)
+      const back = t < t0 && !walk.at, jump = t0 < 0 || back || t - t0 > 0.5;
+      if (t0 < 0 || back) seated.snapshot(sat);                       // (how he sat)
       t0 = t;
       // ---- the unseen one, on his feet beside the kart or on his way
       if (jump) { motion.place(); motion.setState('IDLE'); was.on = false; }
-      if (at.speed > 0.05 && motion.state !== 'RUN') motion.setState('RUN');
+      if (at.speed > 0.05 && motion.state !== 'RUN') motion.setState('RUN'); else if (walk.at && at.speed <= 0.05 && motion.state !== 'IDLE') motion.setState('IDLE');
       const c = Math.cos(was.psi), s = Math.sin(was.psi), dx = at.x - was.x, dz = at.z - was.z;
       motion.update(dt, { aim: [0, -6], watch: [0, -4], near: 0, watching: false, flagPost: false, step: was.on ? [(dx * c + dz * s) / size, (dz * c - dx * s) / size, wrapAngle(was.psi - at.psi)] : [0, 0, 0] });
       Object.assign(was, { x: at.x, z: at.z, psi: at.psi, on: true });
@@ -97238,7 +97247,7 @@ function createOpponent(T, ctx, spec, bind) {
   const wheels = [], clothes = new Map();
   const visual = {
     object, spec, skillTier: spec.skillTier,
-    get motion() { return motion; },
+    get motion() { return motion; }, get rider() { return rider; },
     update(pose, dt) {
       if (!kart) {
         // The race reuses its pose object across bots, so snapshot it while fetching in dev.
@@ -104347,6 +104356,692 @@ function createTitleMoment({ parent, chime = () => {} }) {
 return { createTitleMoment };
 })();
 
+const __mod_boarding = (() => {
+
+// js/boarding.js - a driver walks up to his kart and gets in: from the last strides on the floor until he sits with his hands on the
+// wheel and his feet on the pedals. No scene, no DOM; it runs in Node too (tests/boarding.mjs).
+//
+// Made of contacts and weight, not of poses. A foot that stands is fixed to the ground or to the kart and rolls over heel and ball, a
+// hand that holds is fixed to the rim or to the side pod, and arms and legs follow by inverse kinematics. The hips are carried
+// on one smooth curve (its second derivative has no jumps) from foot to foot, over the side of the kart, back and down into the seat;
+// chest and head have curves of their own that begin earlier or end later. Everything is a function of the time t alone.
+//
+//   const b = createBoarding(T, figure, { floor }) figure: a driver's, seated (js/race/figure.js)
+//   b.seconds, b.seated                           until all is done; from when on he sits (his weight is in the seat)
+//   b.pose(t)                                     writes the joints, in the kart's axes (x ahead, y up, z right, the floor at y = 0) as the kart
+//                                                 stands when nobody is in it; returns { wheel, load } : rad the wheel is turned, what the kart carries
+//   b.kart(t, o)                                  how the kart gives under him: { heave, roll, pitch }
+//   clock(s), when(t)                             he knows the way: over the side and down goes quicker than it was drawn. t for the real second s, and back; the same at 0
+//
+// THE CONTACTS (s)   floor: L -0.16  R 0.34  L 0.84  R 1.34..1.92  L 1.84..2.72      seat pan: R 2.44..3.20      left channel: L 3.15..3.54
+//                    rim: right hand from 2.62 on, left hand 2.72..3.07      side pod: left hand 3.46..3.74      pedals: R 3.76, L 3.94      rim: left hand 4.00
+
+const DEG = Math.PI / 180, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), lerp = (a, b, t) => a + (b - a) * t;
+const soft = (x) => { const t = clamp(x, 0, 1); return t * t * t * (t * (6 * t - 15) + 10); };
+
+/** A smooth curve through [t, v] (natural cubic: value, speed and acceleration without jumps; at rest outside if `still`). */
+function curveOf(keys) {
+  const n = keys.length, x = keys.map((k) => k[0]), y = keys.map((k) => k[1]), a = new Float64Array(n), c = new Float64Array(n), d = new Float64Array(n), m = new Float64Array(n);
+  // (clamped ends: the speed is 0 there)
+  const b = new Float64Array(n);
+  b[0] = 2 * (x[1] - x[0]); c[0] = x[1] - x[0]; d[0] = 6 * (y[1] - y[0]) / (x[1] - x[0]);
+  for (let i = 1; i < n - 1; i++) { a[i] = x[i] - x[i - 1]; b[i] = 2 * (x[i + 1] - x[i - 1]); c[i] = x[i + 1] - x[i]; d[i] = 6 * ((y[i + 1] - y[i]) / (x[i + 1] - x[i]) - (y[i] - y[i - 1]) / (x[i] - x[i - 1])); }
+  a[n - 1] = x[n - 1] - x[n - 2]; b[n - 1] = 2 * a[n - 1]; d[n - 1] = -6 * (y[n - 1] - y[n - 2]) / a[n - 1];
+  for (let i = 1; i < n; i++) { const w = a[i] / b[i - 1]; b[i] -= w * c[i - 1]; d[i] -= w * d[i - 1]; }
+  m[n - 1] = d[n - 1] / b[n - 1]; for (let i = n - 2; i >= 0; i--) m[i] = (d[i] - c[i] * m[i + 1]) / b[i];
+  return (t) => {
+    if (t <= x[0]) return y[0]; if (t >= x[n - 1]) return y[n - 1];
+    let i = 0; while (t > x[i + 1]) i++;
+    const h = x[i + 1] - x[i], u = (x[i + 1] - t) / h, v = (t - x[i]) / h;
+    return u * y[i] + v * y[i + 1] + ((u * u * u - u) * m[i] + (v * v * v - v) * m[i + 1]) * h * h / 6;
+  };
+}
+/** From 0 to 1 at x = 1, gathering speed: a heel that comes up. */
+const ramp = (x) => { const t = Math.max(0, x); return t * t * (1.5 - 0.5 * t); };
+/** Several numbers at once: [[t, a, b, c], ..] -> (t) => [a, b, c] */
+const curves = (keys) => { const f = keys[0].slice(1).map((_, k) => curveOf(keys.map((q) => [q[0], q[k + 1]]))); return (t) => f.map((g) => g(t)); };
+
+// ------------------------------------------------------------------------------------------------ the feet
+const SOLE = 0.096, HEEL = -0.060, BALL = 0.125, TOE = 0.200, BEND = 38 * DEG;      // m from the ankle: the sole below it, heel, ball and tip of the toes along it
+/** Where the ankle is when the foot is tipped by `tip` (+: heel up, over the ball; -: toes up, on the heel) and what stands has its flat ankle at (0, SOLE). */
+function rolled(tip, o) {
+  const c = Math.cos(tip), s = Math.sin(tip);
+  if (tip >= BEND) {                                                 // the toes have bent as far as they do: the foot goes on over their tip
+    const c1 = Math.cos(BEND), s1 = Math.sin(BEND), c2 = Math.cos(tip - BEND), s2 = Math.sin(tip - BEND), x = BALL - BALL * c1 + SOLE * s1 - TOE, y = BALL * s1 + SOLE * c1;
+    o[0] = TOE + x * c2 + y * s2; o[1] = -x * s2 + y * c2;
+  } else if (tip >= 0) { o[0] = BALL - BALL * c + SOLE * s; o[1] = BALL * s + SOLE * c; } else { o[0] = HEEL - HEEL * c + SOLE * s; o[1] = HEEL * s + SOLE * c; }
+  return o;
+}
+// ------------------------------------------------------------------------------------------------ the walk
+// How people walk, by the share of a cycle that has passed since this foot's heel came down (it leaves the ground at 0.62): the angles of hip and knee are the
+// published ones for walking at about 1.4 m/s (Winter; Perry), 120 steps a minute. THIGH: from the vertical, + forward. KNEE: bent by. TIP: the sole against the
+// floor, + heel up. Standing, the foot is fixed to the ground and the leg follows; swinging, the leg moves like this and the foot follows.
+const round = (keys) => { const f = curveOf([-1, 0, 1].flatMap((k) => keys.map(([p, v]) => [p + k, v]))); return (p) => f(p); };
+const THIGH = round([[0, 25], [0.10, 21], [0.20, 11], [0.30, 1], [0.40, -8], [0.50, -15], [0.56, -15], [0.62, -10], [0.70, 7], [0.80, 22], [0.88, 27], [0.94, 26.5]]);
+const KNEE = round([[0, 5], [0.07, 13], [0.15, 18], [0.24, 14], [0.32, 8], [0.40, 5], [0.48, 11], [0.55, 24], [0.62, 42], [0.72, 66], [0.80, 54], [0.88, 26], [0.94, 9]]);
+const TIP = round([[0, -22], [0.045, -12], [0.09, -1.5], [0.12, 0], [0.20, 0], [0.30, 0], [0.36, 1.5], [0.42, 7], [0.50, 21], [0.56, 42], [0.62, 62], [0.68, 66], [0.74, 49], [0.80, 24], [0.86, 5], [0.92, -11], [0.96, -19]]);
+const TOE_OFF = 0.62, STEP = 0.50, WIDE = 0.066;                     // STEP: s; WIDE: half the distance between the two tracks
+// He comes from behind on the left, along a bend that ends beside the seat. Backwards from the last footfall: [how long the step to it was, heading of the way there]
+const STRIDES = (() => {
+  const o = [], last = { x: -0.17, z: -0.82, t: 1.84 }; let x = last.x - WIDE * Math.sin(15 * DEG), z = last.z + WIDE * Math.cos(15 * DEG), t = last.t, left = true;
+  // (nobody walks like a clock: no two steps are quite as long or take quite as long)
+  for (const [long, way, takes] of [[0.590, 15, 0.500], [0.680, 17, 0.495], [0.695, 20, 0.503], [0.680, 23, 0.497], [0.690, 25, 0.502], [0.685, 26, 0.5], [0.685, 26, 0.5], [0.685, 26, 0.5]]) {
+    const k = left ? -1 : 1, c = Math.cos(way * DEG), n = Math.sin(way * DEG);
+    o.unshift({ s: left ? 'L' : 'R', t, x: x - k * WIDE * n, z: z + k * WIDE * c, yaw: way + k * 6, way, cx: x, cz: z });
+    x -= long * c; z -= long * n; t -= takes; left = !left;
+  }
+  return o;
+})();
+/** When his heels come down, the last one beside the kart. */
+const STEPS = STRIDES.map((a) => a.t);
+const OFF = STRIDES.map((a, i) => (i === STRIDES.length - 1 ? 2.72 : i === STRIDES.length - 2 ? 1.92 : a.t + 2 * STEP * TOE_OFF));             // when each of them leaves the floor
+
+/** How much quicker than drawn, by t. */
+const PACE = curveOf([[-1, 1], [1.9, 1.0], [2.5, 1.32], [3.4, 1.36], [3.9, 1.12], [4.45, 1]]);
+/** The real second of every t, in steps of 1/200, from t = -1 on; 0 at 0. */
+const REAL = (() => { const o = [0], n = 1200; for (let i = 1; i <= n; i++) o.push(o[i - 1] + 1 / 200 / clamp(PACE(-1 + (i - 0.5) / 200), 0.9, 1.5)); const zero = o[200]; return o.map((x) => x - zero); })();
+const when = (t) => { const u = clamp((t + 1) * 200, 0, 1199.999), i = Math.floor(u); return REAL[i] + (REAL[i + 1] - REAL[i]) * (u - i); };
+const clock = (s) => { let a = 0, b = 1200; while (b - a > 1) { const m = (a + b) >> 1; if (REAL[m] <= s) a = m; else b = m; } return -1 + (a + clamp((s - REAL[a]) / (REAL[b] - REAL[a]), 0, 1)) / 200; };
+
+/** floor: the height he walks on, in the axes of his model (its zero is not quite the kart's: js/race/raceModels.js lifts it) */
+function createBoarding(T, f, { floor = 0 } = {}) {
+  const V = () => new T.Vector3(), Q = () => new T.Quaternion(), Z = new T.Vector3(0, 0, 1), Y = new T.Vector3(0, 1, 0), eul = new T.Euler();
+  const v = V(), w = V(), q = Q(), q2 = Q(), pole = V(), two = [0, 0];
+  f.reset();
+  const rest = {};
+  for (const s of ['L', 'R']) {
+    const at = (n) => f.position(n + s, V());
+    rest[s] = { foot: at('foot'), hand: at('hand'), knee: at('shin').sub(at('thigh').lerp(at('foot'), 0.5)).normalize(), elbow: at('elbow').sub(at('upper').lerp(at('hand'), 0.5)).normalize(), arm: f.rest['elbow' + s].length() + f.rest['hand' + s].length() };
+  }
+  const SEAT = f.position('hips', V()), LEG = 0.992 * (f.rest.shinR.length() + f.rest.footR.length());
+
+  // ---- one foot: strides, then its way into the kart: [t, x, y of the ankle, z, tip, yaw], fixed where two lines are the same
+  const FLOOR = SOLE;
+  const INTO = {
+    R: [[2.44, -0.115, 0.222, 0.050, 0, 14], [3.20, -0.115, 0.222, 0.050, 0, 14], [3.40, 0.040, 0.300, 0.130, 8, 12], [3.58, 0.290, 0.245, 0.212, -14, 6], [3.76, rest.R.foot.x, rest.R.foot.y, rest.R.foot.z, -66, 0]],
+    L: [[3.15, 0.200, 0.172, -0.182, 0, -5], [3.54, 0.200, 0.172, -0.182, 0, -5], [3.74, 0.340, 0.192, -0.206, -24, -2], [3.94, rest.L.foot.x, rest.L.foot.y, rest.L.foot.z, -66, 0]],
+  };
+  /** Over the side of the kart, up to 0.38 m high there. */
+  const OVER = {
+    R: curves([[1.92, 0, 0, 0, 0, 0], [2.04, 0.16, 0.66, 0.02, 0.6, 0.1], [2.18, 0.64, 1, 0.42, 1, 0.5], [2.32, 0.92, 0.74, 0.87, 0.5, 0.9], [2.44, 1, 0, 1, 0, 1]]),
+    L: curves([[2.72, 0, 0, 0, 0, 0], [2.82, 0.14, 0.44, 0.07, 0.6, 0.1], [2.93, 0.52, 1.0, 0.50, 1, 0.5], [3.05, 0.87, 0.72, 0.93, 0.5, 0.9], [3.15, 1, 0, 1, 0, 1]]),
+  };
+  const strideOf = { L: STRIDES.map((a, i) => ({ ...a, off: OFF[i] })).filter((a) => a.s === 'L'), R: STRIDES.map((a, i) => ({ ...a, off: OFF[i] })).filter((a) => a.s === 'R') };
+  /** The foot that stands at stride a, at time t. */
+  function standing(a, t, last, o) {
+    const p = (t - a.t) / (2 * STEP), rise = last ? 40 * ramp((t - (a.off - 0.28)) / 0.28) : 0, tip = (last ? rise || (p < 0.12 ? Math.min(0, TIP(p)) : 0) : p > 0.12 && p < 0.30 ? 0 : TIP(p)) * DEG;
+    rolled(tip, two);
+    const c = Math.cos(a.yaw * DEG), n = Math.sin(a.yaw * DEG);
+    o.x = a.x + two[0] * c; o.z = a.z + two[0] * n; o.y = two[1] + floor; o.tip = tip; o.yaw = a.yaw * DEG; o.on = 1; return o;
+  }
+  const A = {}, B = {}, A2 = {}, B2 = {}, C0 = {}, C1 = {}, D0 = {}, D1 = {}, H = 1 / 240, HIP = SEAT.y - f.position('thighR', V()).y, UPPER = f.rest.shinR.length(), LOWER = f.rest.footR.length();
+  /** Where the ankle of a leg would be that swings from stride a to stride b as THIGH and KNEE say, under the hips as they are at t. */
+  function swung(s, a, b, t, o) {
+    const p = (t - a.t) / (b.t - a.t), u = THIGH(p) * DEG, g = u - KNEE(p) * DEG, ahead = UPPER * Math.sin(u) + LOWER * Math.sin(g), way = lerp(a.way, b.way, clamp(p, 0, 1)) * DEG, h = hipsXZ(t), k = s === 'R' ? WIDE : -WIDE;
+    o.x = h[0] + ahead * Math.cos(way) - k * Math.sin(way); o.z = h[1] + ahead * Math.sin(way) + k * Math.cos(way); o.y = hipsY(t) + floor - HIP - UPPER * Math.cos(u) - LOWER * Math.cos(g); o.tip = TIP(p) * DEG; return o;
+  }
+  const inKart = { L: curves(INTO.L.slice(1)), R: curves(INTO.R.slice(1)) };      // (from where it stood, out of rest)
+  function foot(s, t, o) {
+    const list = strideOf[s], first = INTO[s][0], N = list.length;
+    if (t >= first[0]) {                                                   // in the kart
+      const hold = INTO[s][1][0];
+      const k = inKart[s](t);
+      Object.assign(o, { x: k[0], y: k[1], z: k[2], tip: k[3] * DEG, yaw: k[4] * DEG, on: t <= hold ? 2 : t >= INTO[s][INTO[s].length - 1][0] ? 3 : 0 }); return o;
+    }
+    let i = 0; while (i + 1 < N && t >= list[i + 1].t) i++;
+    const a = list[i], b = list[i + 1];
+    if (t < a.t) return standing(a, a.t, false, o);
+    if (t <= a.off) return standing(a, t, i === N - 1, o);
+    standing(a, a.off, i === N - 1, A);
+    if (b) {                                                               // the next stride: leaves and lands with the speed it has there
+      standing(a, a.off - H, false, A2); standing(b, b.t, false, B); standing(b, b.t + H, false, B2);
+      // the leg swings as legs do; what is missing at its two ends is made up on the way, so that it leaves and lands exactly there and without a jerk
+      const L = b.t - a.off, u = (t - a.off) / L, h0 = 1 - soft(u / 0.42), h1 = soft((u - 0.4) / 0.6), g = u * (1 - u) ** 5 * L, e = (u - 1) * u ** 5 * L;
+      swung(s, a, b, a.off, C0); swung(s, a, b, a.off + H, C1); swung(s, a, b, b.t - H, D0); swung(s, a, b, b.t, D1); swung(s, a, b, t, o);
+      for (const k of ['x', 'y', 'z', 'tip']) { const p0 = A[k] - C0[k], p1 = B[k] - D1[k], v0 = (A[k] - A2[k] - C1[k] + C0[k]) / H, v1 = (B2[k] - B[k] - D1[k] + D0[k]) / H; o[k] += p0 * h0 + p1 * h1 + v0 * g + v1 * e; }
+      o.yaw = lerp(A.yaw, B.yaw, soft(u)); o.on = 0; o.toe = Math.min(BEND, Math.max(0, A.tip)) * (1 - soft(u / 0.3)); return o;
+    }
+    standing(a, a.off - H, true, A2);
+    const k = OVER[s](t), fly = 0.24, g = (t - a.off) / fly, on = g < 1 ? fly * g * (1 - g) ** 3 * (1 + 3 * g) : 0, go = (c) => on * (A[c] - A2[c]) / H, top = s === 'R' ? 0.315 : 0.32;
+    o.x = lerp(A.x, first[1], k[0]) + go('x'); o.z = lerp(A.z, first[3], k[2]) + go('z'); o.y = lerp(A.y, first[2], k[0]) + top * k[1] + 0.5 * go('y'); o.tip = lerp(A.tip, first[4] * DEG, soft((t - a.off) / 0.24)) + 10 * DEG * k[3] + go('tip'); o.yaw = lerp(A.yaw, first[5] * DEG, k[4]); o.on = 0;
+    return o;
+  }
+
+  // ---- the hips: along the strides, highest over the leg that stands, a little towards it; then over the side, back and down
+  const way = [], up = [], turn = [], tilt = [];
+  STRIDES.forEach((a, i) => {
+    // over the foot 0.3 s after the heel, highest there; lowest just after the other heel has come down
+    const side = a.s === 'L' ? -1 : 1, w = a.way * DEG, last = i === STRIDES.length - 1;
+    turn.push([a.t + 0.01, -a.way + side * 5]);
+    if (last) return;
+    way.push([a.t + 0.30, a.cx + 0.084 * Math.cos(w) - side * 0.036 * Math.sin(w), a.cz + 0.084 * Math.sin(w) + side * 0.036 * Math.cos(w)]);
+    up.push([a.t + 0.08, 0.975], [a.t + 0.295, 1.001]);
+    tilt.push([a.t + 0.17, side * -4]);
+  });
+  const hipsXZ = curves([...way, [1.84, -0.497, -0.850], [2.05, -0.255, -0.842], [2.20, -0.15, -0.725], [2.38, -0.105, -0.50], [2.56, -0.085, -0.285], [2.72, -0.070, -0.145], [2.88, -0.055, -0.065], [3.04, -0.050, -0.025], [3.20, -0.072, -0.005], [3.38, -0.130, 0.006], [3.52, -0.185, 0.006], [3.64, -0.222, 0.002], [3.78, -0.215, -0.004], [3.94, -0.186, 0.004], [4.10, -0.180, 0], [4.26, SEAT.x, 0], [4.5, SEAT.x, 0]]);
+  const hipsY = curveOf([...up, [1.90, 0.973], [2.10, 0.984], [2.25, 0.945], [2.42, 0.864], [2.58, 0.805], [2.74, 0.785], [2.90, 0.782], [3.05, 0.745], [3.20, 0.660], [3.38, 0.505], [3.50, 0.355], [3.58, 0.232], [3.64, 0.170], [3.71, 0.172], [3.82, 0.199], [3.95, 0.194], [4.10, 0.182], [4.26, SEAT.y], [4.5, SEAT.y]]);
+  const hipsYaw = curveOf([...turn, [2.08, -30], [2.30, -32], [2.50, -22], [2.88, -10], [3.10, -3], [3.34, 1], [3.58, 0], [4.38, 0]]);
+  // (the side of the lifted leg comes up)
+  const hipsRoll = curveOf([...tilt, [1.92, -1], [2.08, -6], [2.24, -6], [2.42, 0], [2.69, 4], [2.98, 9], [3.16, 4], [3.34, -2], [3.54, -1], [3.72, 2], [3.88, -1.8], [4.04, 0.6], [4.20, 0], [4.38, 0]]);
+  // how far the trunk leans forward from upright (degrees), all of it: over the wheel, on his arms; back only when he is down already
+  const lean = curveOf([[-1.2, 4], [1.40, 4], [1.74, 10], [1.98, 23], [2.18, 39], [2.38, 51], [2.66, 58], [2.98, 60], [3.16, 57], [3.34, 47], [3.50, 32], [3.64, 15], [3.78, -1], [3.94, -12], [4.10, -16], [4.26, -15], [4.48, -15]]);
+  const share = (l) => 0.55 + 0.08 * soft((l + 5) / 40), chestYaw = curveOf([[-0.9, 0], [1.6, 0], [1.95, 3], [2.25, 6], [2.5, 2], [2.93, -3], [3.13, -4], [3.33, 6], [3.56, 10], [3.74, 5], [3.94, -2], [4.13, 0], [4.48, 0]]);
+  // where he looks: ahead, at the place for his foot, at the wheel, and up again before he sits [t, to the left, up]
+  const look = curves([[-1.2, -25, -5], [0.9, -27, -7], [1.35, -30, -15], [1.62, -32, -30], [1.9, -32, -46], [2.3, -22, -52], [2.78, -8, -54], [3.13, -2, -50], [3.40, 2, -34], [3.68, 0, -16], [3.98, 0, -7], [4.48, 0, -7]]);
+
+  // ---- the hands. The rim: its middle, its axis; the right hand comes to it from above and slides down to where it belongs
+  const HUB = new T.Vector3(0.250, 0.455, 0), AXIS = new T.Vector3(-0.430, 0.395, 0).normalize(), up0 = new T.Vector3().crossVectors(AXIS, Z);
+  const rimAngle = { R: curveOf([[2.4, 50], [3.23, 50], [3.58, 26], [3.88, 0], [4.48, 0]]), L: curveOf([[2.4, 58], [3.28, 58], [3.63, 0], [4.48, 0]]) };
+  const EDGE = { p: new T.Vector3(-0.150, 0.415, -0.345), dir: new T.Vector3(0.90, -0.16, -0.38), palm: new T.Vector3(-0.12, -0.98, 0.12) };
+  const holdQ = {};
+  f.reset();
+  holdQ.edge = f.hold('L', EDGE.dir, EDGE.palm, Q()).clone();
+  const grasp = {}; for (const s of ['L', 'R']) { f.reset(); const z = s === 'R' ? 1 : -1; grasp[s] = f.grasp(s, HUB.clone().addScaledVector(Z, z * 0.1545).addScaledVector(up0, 0.004), up0, 0.0265); for (const k of ['index', 'middle', 'ring', 'pinky']) grasp[s][k + s + 1] = Math.max(0.35, grasp[s][k + s + 1]); [0.2, 1, 1.1].forEach((a, i) => { grasp[s]['thumb' + s + (i + 1)] = a; }); }
+  f.reset();
+  const LOOSE = { thumb: 0.36, index: 0.42, middle: 0.50, ring: 0.56, pinky: 0.60 }, OPEN = { thumb: 0.05, rest: 0.10, spread: 0.10 }, curl = {};
+  const mixed = (a, share, s) => { curl.thumb = a.thumb; for (const k of ['index', 'middle', 'ring', 'pinky']) curl[k] = a[k] ?? a.rest; curl.spread = a.spread || 0; curl.joints = grasp[s]; curl.share = share; return curl; };
+  // where a free hand is, from the shoulder in the axes of the chest's heading: it swings against the leg
+  const phase = curveOf([...STRIDES.map((a) => [a.t, a.s === 'L' ? 1 : -1]), [2.25, 0.1], [4.3, 0.1]]);      // (+1: the left foot is in front, the right arm too)
+  const sh = { L: V(), R: V() }, free = { L: V(), R: V() }, qFree = { L: Q(), R: Q() }, wrist = V(), qHand = Q(), head = { y: 0 };
+  function swing(s, t, yaw) {
+    // (the forearm comes a little after the upper arm, the left arm swings a little less)
+    const z = s === 'R' ? 1 : -1, big = s === 'R' ? 1 : 0.9, a = phase(t - 0.02) * z, late = phase(t - 0.09) * z, up = (v) => (Math.sqrt(v * v + 0.03) + v) / 2 - 0.0866, ahead = up(a), back = up(-a), ang = (21 * ahead - 25 * back) * big + 0.5, bent = 11 + 16 * up(late) * big, l1 = 0.27, l2 = 0.293;
+    const u = ang * DEG, g = (ang + bent) * DEG, x = l1 * Math.sin(u) + l2 * Math.sin(g), y = -l1 * Math.cos(u) - l2 * Math.cos(g), out = 0.052 - 0.032 * ahead, c = Math.cos(yaw), n = Math.sin(yaw);
+    free[s].set(x * c + out * z * n, y, -x * n + out * z * c).add(sh[s]);
+    v.set(Math.sin(g + 0.12) * c, -Math.cos(g + 0.12), -Math.sin(g + 0.12) * n); w.set(-n * z * 1 - 0.2 * c, 0.05, -c * z + 0.2 * n);
+    f.hold(s, v, w, qFree[s]);
+  }
+
+  const out = { wheel: 0, load: 0, feet: { L: {}, R: {} }, hands: { L: 0, R: 0 } }, END = 4.45, FROM = -1;
+  const wheelTurn = curveOf([[2.50, 0], [2.84, 6], [3.02, -4], [3.20, 5], [3.43, 10], [3.66, -4], [3.86, 3], [4.06, -1], [4.23, 0], [4.48, 0]]);
+
+  function pose(t) {
+    t = now = clamp(t, FROM, END);
+    f.reset();
+    const [hx, hz] = hipsXZ(t), yaw = hipsYaw(t), l = lean(t), sit = soft((t - 3.2) / 0.8), walk = 1 - soft((t - 1.7) / 0.4);
+    f.joints.hips.position.set(hx, hipsY(t) + floor * (1 - soft((t - 1.9) / 0.6)), hz);
+    // the trunk: from the seated shape to upright each joint has its part (13, 5, -5 degrees), then the lean
+    const s0 = share(l), counter = walk * phase(t - 0.02) * 9.5;
+    f.turn('hips', hipsRoll(t) * DEG, yaw * DEG, (-13 - (l + 0) * s0) * DEG);
+    f.turn('spine', -hipsRoll(t) * 0.45 * DEG, (chestYaw(t) * 0.45 + counter * 0.7) * DEG, (-5 - l * (1 - s0) * 0.5) * DEG);
+    f.turn('chest', -hipsRoll(t) * (0.45 + 0.6 * walk) * DEG, (chestYaw(t) * 0.55 + counter * 0.9) * DEG, (5 - l * (1 - s0) * 0.5) * DEG);
+    // the head keeps its own direction
+    const [ly0, lp0] = look(t), ly = ly0 + 2.2 * walk * Math.sin(2.9 * t + 0.6), lp = lp0 + 1.2 * walk * Math.sin(4.1 * t), trunkYaw = yaw + chestYaw(t) + counter * 1.6, hy = clamp(ly - trunkYaw, -60, 60), hp = clamp(lp + l, -48, 48);
+    f.turn('neck', 0, hy * 0.42 * DEG, (9 * (1 - sit) + hp * 0.42 - (1 - sit) * 0 - sit * 0) * DEG); f.turn('head', 0, hy * 0.58 * DEG, (5 * (1 - sit) + hp * 0.58) * DEG);
+    if (t > 3.0) { /* (at the end of it the neck is as it was modelled: 0 at a lean of -15 and a look of -7) */ }
+
+    // (no leg is asked for more than it has: the hips come down for it)
+    const late = soft((t - 1.6) / 0.5), long = lerp(LEG * 1.0055, LEG, late), near = lerp(0.003, 0.012, late); let over = 0;
+    for (const s of ['L', 'R']) { const o = foot(s, t, out.feet[s]); f.position('thigh' + s, v); const e = v.distanceTo(w.set(o.x, o.y, o.z)) - long; over += Math.exp(clamp(e / near, -30, 30)); }
+    over = near * Math.log(1 + over); f.joints.hips.position.y -= over * 1.12; out.sunk = over;
+    // ---- legs
+    for (const s of ['L', 'R']) {
+      const o = out.feet[s], z = s === 'R' ? 1 : -1, r = rest[s], k = soft((t - (s === 'R' ? 3.10 : 3.00)) / 0.50), h = -yaw * DEG;
+      pole.set(Math.cos(h) - 0.12 * z * Math.sin(h), 0.25, Math.sin(h) + 0.12 * z * Math.cos(h)).normalize();
+      if (o.on === 0 && t > 2) pole.addScaledVector(Y, (s === 'R' ? 0.25 : 0.20) * Math.sin(Math.PI * clamp((t - (s === 'R' ? 1.92 : 2.72)) / 0.48, 0, 1)) ** 2);
+      if (s === 'L') pole.z -= 0.55 * soft((t - 2.70) / 0.2);      // (his left knee opens outwards)
+      if (s === 'R') { const m = soft((t - 2.35) / 0.25); pole.x -= 0.25 * m; pole.z += 0.16 * m; pole.y += 0.35 * m; }      // (his knee stays clear of the wheel)
+      pole.lerp(r.knee, k);
+      v.set(o.x, o.y, o.z); f.position('thigh' + s, w); { const far = v.distanceTo(w), l = UPPER + LOWER, a = 0.985 * l, z = 0.0145 * l; if (far > a && far < a + 0.99 * z) v.sub(w).multiplyScalar((a - z * Math.log(1 - (far - a) / z)) / far).add(w); }      // (reach() goes easy on a leg that is nearly straight: taken back)
+      f.reach('leg' + s, v, pole);
+      // (flat on the ground the foot is turned 66 degrees from where it is on the pedal)
+      q.setFromAxisAngle(Y, -o.yaw).multiply(q2.setFromAxisAngle(Z, -66 * DEG - o.tip));
+      f.orient('foot' + s, q);
+      f.turn('toe' + s, 0, 0, o.on === 1 && o.tip > 0 ? Math.min(o.tip, BEND) : o.on === 0 && t < 1.8 ? o.toe || 0 : 0);
+    }
+
+    // ---- arms
+    // (arms that carry push the shoulders up)
+    const both = 13 * soft((t - 2.60) / 0.16) * (1 - soft((t - 3.02) / 0.2)), left = 15 * soft((t - 3.42) / 0.12) * (1 - soft((t - 3.60) / 0.16)), right = 9 * soft((t - 3.10) / 0.2) * (1 - soft((t - 3.58) / 0.2));
+    f.turn('clavicleR', -(both + right) * DEG, 0, 0); f.turn('clavicleL', (both + left) * DEG, 0, 0);
+    for (const s of ['L', 'R']) f.position('upper' + s, sh[s]);
+    const heading = (yaw + chestYaw(t) + counter) * DEG;
+    swing('R', t, heading); swing('L', t, heading);
+    {
+      // right: from the swing to the rim, before his weight is over the kart. The fist turns round the rim with the forearm
+      const g = soft((t - 2.12) / 0.48), on = soft((t - 2.52) / 0.10), arc = Math.sin(Math.PI * clamp((t - 2.12) / 0.48, 0, 1)) ** 2;
+      onRim('R', rimAngle.R(t) * DEG, wheelTurn(t) * DEG);
+      wrist.lerpVectors(free.R, w, g).addScaledVector(Y, 0.05 * arc); qHand.copy(qFree.R).slerp(q, g);
+      bendArm('R', wrist, qHand); f.fingers('R', mixed(LOOSE, on, 'R')); out.hands.R = on >= 1 ? 1 : 0;
+    }
+    {
+      // left: to the rim as well, then to the side pod, which carries him down, and back to the rim
+      const g = soft((t - 2.20) / 0.50), hold = soft((t - 2.60) / 0.12) * (1 - soft((t - 3.07) / 0.10)), over = soft((t - 3.10) / 0.36), carry = soft((t - 3.36) / 0.10), go = soft((t - 3.74) / 0.26), on = soft((t - 3.92) / 0.12);
+      const hop = Math.sin(Math.PI * clamp((t - 3.10) / 0.36, 0, 1)) ** 2, arc = Math.sin(Math.PI * clamp((t - 3.74) / 0.26, 0, 1)) ** 2, first = t < 3.5;
+      onRim('L', rimAngle.L(first ? 2.9 : 4.0) * DEG, wheelTurn(t) * DEG);
+      if (first) { wrist.lerpVectors(free.L, w, g).addScaledVector(Y, 0.05 * Math.sin(Math.PI * clamp((t - 2.20) / 0.50, 0, 1)) ** 2); qHand.copy(qFree.L).slerp(q, g); wrist.lerp(EDGE.p, over); wrist.y += 0.05 * hop; wrist.z -= 0.07 * hop; qHand.slerp(holdQ.edge, over); } else { wrist.copy(EDGE.p).lerp(w, go); wrist.y += 0.05 * arc; wrist.z -= 0.05 * arc; qHand.copy(holdQ.edge).slerp(q, go); }
+      bendArm('L', wrist, qHand); f.fingers('L', first && t < 3.14 ? mixed(LOOSE, hold, 'L') : on > 0 ? mixed(OPEN, on, 'L') : mixed(OPEN, 0, 'L')); out.hands.L = on >= 1 || hold >= 1 ? 1 : carry >= 1 && t <= 3.74 ? 2 : 0;
+    }
+    f.relax();
+    out.wheel = wheelTurn(t) * DEG; out.load = lerp(0, 0.75, soft((t - 2.44) / 0.18)) + 0.25 * soft((t - 2.62) / 0.4);
+    return out;
+  }
+  /** Wrist (w) and hand (q) on the rim, `a` round it from where the hand belongs, the wheel turned by `turned`. */
+  function onRim(s, a, turned) {
+    const z = s === 'R' ? 1 : -1; q2.setFromAxisAngle(AXIS, a * z - turned);
+    w.copy(rest[s].hand).sub(HUB).applyQuaternion(q2).add(HUB); q.copy(q2);
+    // round the rim itself, so that the forearm comes from the shoulder
+    const bar = v.copy(Z).multiplyScalar(z * 0.1545).addScaledVector(up0, 0.004).applyQuaternion(q2).add(HUB).clone(), tang = up0.clone().applyQuaternion(q2);
+    const from = w.clone().sub(bar), to = sh[s].clone().lerp(bar, 0.5); to.y -= 0.12; to.z += 0.06 * z; to.sub(bar);
+    from.addScaledVector(tang, -from.dot(tang)); to.addScaledVector(tang, -to.dot(tang));
+    let e = Math.atan2(v.crossVectors(from, to).dot(tang), from.dot(to)) - level[s]; e = Math.atan2(Math.sin(e), Math.cos(e)) * 0.8; e = 1.05 * Math.tanh(e / 1.05);
+    q2.setFromAxisAngle(tang, e); w.sub(bar).applyQuaternion(q2).add(bar); q.premultiply(q2);
+  }
+  let now = 0;
+  const eR = rest.R.elbow, eL = rest.L.elbow, ELBOW = {      // where the elbow points
+    R: curves([[-0.9, -0.80, -0.35, 0.40], [2.1, -0.80, -0.35, 0.40], [2.59, -0.45, -0.05, 0.90], [3.28, -0.45, -0.10, 0.90], [3.78, eR.x, eR.y, eR.z], [4.48, eR.x, eR.y, eR.z]]),
+    L: curves([[-0.9, -0.80, -0.35, -0.40], [2.1, -0.80, -0.35, -0.40], [2.70, -0.50, -0.10, -0.90], [3.05, -0.72, -0.30, -0.70], [3.36, -0.88, -0.25, -0.50], [3.62, -0.90, -0.05, -0.55], [3.86, -0.60, -0.35, -0.80], [4.10, eL.x, eL.y, eL.z], [4.6, eL.x, eL.y, eL.z]]),
+  };
+  const level = { L: 0, R: 0 };
+  for (const s of ['L', 'R']) { f.reset(); f.position('upper' + s, sh[s]); const z = s === 'R' ? 1 : -1, bar = HUB.clone().addScaledVector(Z, z * 0.1545).addScaledVector(up0, 0.004), a = rest[s].hand.clone().sub(bar), b = sh[s].clone().lerp(bar, 0.5); b.y -= 0.12; b.z += 0.06 * z; b.sub(bar); a.addScaledVector(up0, -a.dot(up0)); b.addScaledVector(up0, -b.dot(up0)); level[s] = Math.atan2(v.crossVectors(a, b).dot(up0), a.dot(b)); }
+  function bendArm(s, at, turned) {
+    const p = ELBOW[s](now); pole.set(p[0], p[1], p[2]);
+    out['short' + s] = f.reach('arm' + s, at, pole); f.orient('hand' + s, turned);
+  }
+  /** The kart gives under his foot, tips to his side, and swings out when he sits. */
+  function kart(t, o = {}) {
+    const hit = (at, size, hz, damp) => { const x = t - at; return x <= 0 ? 0 : size * Math.exp(-damp * x) * Math.sin(2 * Math.PI * hz * x); }, load = soft((t - 2.44) / 0.16);
+    o.heave = -0.013 * load - hit(2.44, 0.018, 4.2, 5) - hit(3.15, 0.009, 4.8, 7) - hit(3.58, 0.026, 4.0, 4.8);
+    o.roll = -(0.026 * load * (1 - soft((t - 2.6) / 0.4)) + hit(2.44, 0.026, 3.6, 5) - hit(2.72, 0.012, 3.6, 6)) + hit(3.78, 0.006, 3.6, 5);
+    o.pitch = 0.007 * soft((t - 3.4) / 0.3) + hit(3.58, 0.017, 3.9, 5);
+    return o;
+  }
+  return { from: FROM, seconds: END, seated: 3.62, pose, kart, foot, clock, when, hips: (t) => [hipsXZ(t)[0], hipsY(t), hipsXZ(t)[1]], EDGE };
+}
+
+return { curveOf, STEPS, when, clock, createBoarding };
+})();
+
+const __mod_hisdrive = (() => {
+
+// js/hisdrive.js - how he leaves: from standing under the portico, along the front of the pit building, thrown sideways through the gate
+// at its east end and down the lane onto the track. This is no path: it is the game's own kart (js/kart.js) on the game's own ground, driven by the
+// inputs below; tests/entrance.mjs runs the same thing in Node and measures it.
+//
+//   const d = createDrive({ Kart, KART, surfaceAt })      surfaceAt: the track's own (js/track3d.js)
+//   d.kart, d.input      the live kart; input { steer, throttle, brake }
+//   d.to(t)              goes on to t seconds after he has put his foot down (in steps of 1/240 s); only forwards
+//   d.reset()
+//   traceOf(d, seconds)  the whole drive beforehand, 60 times a second: (t) -> { x, z, psi, speed, rpm, slip (of the tyre that slides most) }; it is reset after it
+//
+// The inputs: LAUNCH is a curve of the steering while he pulls out between two pilasters. Then he keeps to a line along the front. SLIDE,
+// from a certain place on: a flick to the left, the brake for a fifth of a second (it works on the rear wheels alone, so the tail comes round), then
+// opposite lock. After it he drives down the middle of the lane.
+
+const DT = 1 / 240, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+// The front of the pit building (js/building.js): x along it from its west end, z out of it towards the track, 0 at the pilasters.
+const P = [65.04, 25.11], Q = [166.75, 24.77], LONG = Math.hypot(Q[0] - P[0], Q[1] - P[1]), UX = (Q[0] - P[0]) / LONG, UZ = (Q[1] - P[1]) / LONG;
+const BAY = (LONG - 1.16) / 17;
+/** The place in the building's own measures: out of them, into them; bay(k): where bay k begins; turn: its front's direction. */
+const FRONT = { P, Q, long: LONG, turn: Math.atan2(UZ, UX), out: (x, z) => [P[0] + UX * x - UZ * z, P[1] + UZ * x + UX * z], in: (x, z) => [(x - P[0]) * UX + (z - P[1]) * UZ, -(x - P[0]) * UZ + (z - P[1]) * UX], bay: (k) => 0.58 + k * BAY };
+/** Where his kart stands: eleventh bay, the nose to the track. */
+const START = (() => { const [x, z] = FRONT.out(FRONT.bay(11) + 3.9, -1.6); return { x, z, psi: Math.PI / 2 + FRONT.turn }; })();
+
+/** steer: -1..1, + to the right, knots over `long` seconds; brake: [after, for how long, how much] */
+const LAUNCH = { long: 3.4, steer: [0.108, 0.015, -0.05, -0.007, -0.766, -1.154, -0.865, -0.741, -1.022, 0.036, 0.016, 0.0] };
+const SLIDE = { from: 169.217, long: 2.6, steer: [0.743, -3.181, 0.513, 2.49, -2.481, 0.302, -1.43, 0.264], brake: [1.021, 0.201, 0.959] };
+const ALONG = 1.62;                                    // m in front of the pilasters: between them and the water barriers
+const LANE = [[180, 30.2], [186, 32.2], [192, 33.4], [198, 34.4], [204, 36.2], [209.5, 39.2], [214.3, 43], [217.9, 47.2], [220.3, 52], [221.5, 57], [222, 62], [222.3, 68], [222.4, 75], [222.2, 82], [221.4, 90], [220.4, 98]];
+/** The lane as a chain of points close together. */
+const CHAIN = (() => {
+  const o = [], at = (j) => LANE[clamp(j, 0, LANE.length - 1)];
+  for (let i = 0; i < LANE.length - 1; i++) { const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)]; for (let q = 0; q < 20; q++) { const u = q / 20, f = (k) => 0.5 * (2 * b[k] + (c[k] - a[k]) * u + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * u * u + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * u ** 3); o.push([f(0), f(1)]); } }
+  return o;
+})();
+/** A curve through knots at equal distances in time. */
+const curve = (k, long, t) => { const n = k.length, u = clamp(t / long * (n - 1), 0, n - 1.001), i = Math.floor(u), e = u - i; return k[i] + (k[i + 1] - k[i]) * e * e * (3 - 2 * e); };
+const during = (t, [from, long, much]) => (t > from && t < from + long ? much : 0);
+
+function createDrive({ Kart, KART, surfaceAt }) {
+  let kart = new Kart(KART); const input = { steer: 0, throttle: 0, brake: 0 };
+  // (the tiles of the portico: the track's own ground ends at its edge)
+  const tiles = { mu: 0.75, roll: 0, bump: 0, wall: false, kind: 'extra', h: 0, profile: null, zone: null, ribPitch: 0, blockLen: 0, open: false };
+  const ground = (x, z) => { const [a, b] = FRONT.in(x, z); return a > 0 && a < LONG && b < 0.05 && b > -5.6 ? tiles : surfaceAt(x, z); };
+  let n = 0, phase = 0, from = 0, held = 0;
+  function steer(t) {
+    const pace = kart.speed;
+    if (phase === 0 && t >= LAUNCH.long) phase = 1;
+    if (phase === 0) return curve(LAUNCH.steer, LAUNCH.long, t);
+    if (phase === 1) {
+      const z = FRONT.in(kart.x, kart.z)[1], s = wrap(Math.atan2(ALONG - z, 3 + 0.45 * pace) - (kart.psi - FRONT.turn)) * 2.6 - 0.12 * kart.r;
+      if (kart.x < SLIDE.from) return s;
+      phase = 2; from = t; held = s;
+    }
+    if (phase === 2) { if (t - from >= SLIDE.long) phase = 3; return curve([held, ...SLIDE.steer], SLIDE.long, t - from); }
+    let near = 0, best = 1e9; CHAIN.forEach(([x, z], j) => { const d = (x - kart.x) ** 2 + (z - kart.z) ** 2; if (d < best) { best = d; near = j; } });
+    let j = near; for (let s = 0; j < CHAIN.length - 1 && s < 2.5 + 0.38 * pace; j++) s += Math.hypot(CHAIN[j + 1][0] - CHAIN[j][0], CHAIN[j + 1][1] - CHAIN[j][1]);
+    const goes = kart.psi + Math.atan2(kart.v, kart.u);
+    return wrap(Math.atan2(CHAIN[j][1] - kart.z, CHAIN[j][0] - kart.x) - (0.55 * kart.psi + 0.45 * goes)) * 2.4 - 0.10 * kart.r;
+  }
+  function step() {
+    const t = n * DT, s = clamp(steer(t), -1, 1), u = t - from;
+    input.steer += clamp(s - input.steer, -9 * DT, 9 * DT);                 // (as fast as his hands are)
+    input.throttle = Math.min(1, t / 0.08);
+    input.brake = phase === 2 ? during(u, SLIDE.brake) : 0;
+    kart.step(DT, input, ground); n++;
+  }
+  const d = {
+    get kart() { return kart; }, input, ground,
+    get phase() { return phase; }, get time() { return n * DT; },
+    reset() { kart = new Kart(KART); kart.reset(START.x, START.z, START.psi); input.steer = input.throttle = input.brake = 0; n = phase = from = held = 0; },
+    to(t) { while (n < Math.round(t / DT)) step(); return kart; },
+  };
+  d.reset();
+  return d;
+}
+
+function traceOf(d, seconds) {
+  const HZ = 60, all = [], keys = ['x', 'z', 'psi', 'speed', 'rpm', 'slip'];
+  d.reset();
+  for (let i = 0; i <= seconds * HZ; i++) { const k = d.to(i / HZ); all.push([k.x, k.z, k.psi, k.speed, k.rpm, Math.max(...k.wheels.map((w) => (w.air ? 0 : w.rho || 0)))]); }
+  d.reset();
+  return (t, o = {}) => {
+    const u = clamp(t * HZ, 0, all.length - 1.001), i = Math.floor(u), a = all[i], b = all[i + 1];
+    keys.forEach((k, n) => { o[k] = a[n] + (b[n] - a[n]) * (u - i); });
+    return o;
+  };
+}
+
+return { FRONT, START, createDrive, traceOf };
+})();
+
+const __mod_entrance = (() => {
+const { createRaceVisuals } = __mod_raceVisualContract;
+const { DECAL, groundDecal } = __mod_ground;
+const { createBoarding, clock, when } = __mod_boarding;
+const { createDrive, traceOf, FRONT, START } = __mod_hisdrive;
+// js/entrance.js - his entrance: a short film before the first challenge in which he drives, once. Verstappen's kart is running under the
+// portico of the pit building; he walks up, gets in, puts his foot down, slides out through the gate and is on the track. Then the challenge.
+//
+// It happens in the game's own scene, in the light of the race that is about to start. Nothing in it is a path or a pose of its own:
+//   js/boarding.js   how he walks up and sits down: feet, hands, weight, over time
+//   js/hisdrive.js   how he drives out: the game's kart and ground, driven by recorded inputs
+//   js/race/         he, his kart and how he sits and moves in it: as in every race; js/fx.js: smoke and marks of the tyres
+// The race underneath has been built already and stands still: not one step of it, or of the player's kart, is taken while the film runs
+// (js/main.js frame()); its karts are not drawn meanwhile. Afterwards everything is as it was.
+//
+//   const film = createEntrance(env)    env: js/main.js
+//   film.play({ end, number })          number: on his kart, the one of the challenge that follows (none: 33). Black at once; it begins when everything is ready. end(): it is over or was skipped
+//   film.on, film.skip()    any key, click or button skips it, js/main.js asks film.takesPad() before it reads the gamepad
+//   film.load()             called while the game itself is not ready yet;  film.frame(dt): one picture
+//   film.shots, film.long   for pictures and tests
+
+
+
+
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const ease = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); }, soft = (x) => { const t = clamp(x, 0, 1); return t * t * t * (t * (6 * t - 15) + 10); };
+
+// ------------------------------------------------------------------------------------------------ when what happens
+/** Real seconds, 0 where js/boarding.js has its 0: the first picture; he puts his foot down, as soon as both hands are on the wheel. DRIVE: how much of the drive there is */
+const IN = 0.10, GO = when(4.02), DRIVE = 12;
+/** The shots: long; from: on the clock of the drive (0: his foot goes down). */
+const SHOTS = [
+  { name: 'in', long: GO - IN + 2.45, from: IN - GO },
+  { name: 'out', long: 4.95, from: 5.5 },
+];
+{ let at = 0; for (const s of SHOTS) { s.at = at; at += s.long; } }
+const LONG = SHOTS.reduce((a, s) => a + s.long, 0), DARK = 0.25;      // DARK: black before the challenge
+/** Second t of the film on the clock of the drive. */
+const clockAt = (t) => { const s = SHOTS.find((q) => t < q.at + q.long) || SHOTS[SHOTS.length - 1]; return s.from + t - s.at; };
+
+// ------------------------------------------------------------------------------------------------ the sound
+/** His tyres in the slide, from outside and nearer than the game's own voice for them, laid down at second t0 of ctx. Everything else one hears is the engine, and that
+ *  is the game's: over a kart that is running nobody hears steps, cloth or a seat. slips: [[second of the film, slip, how near]..] -> stop() */
+function scoreFilm(ctx, out, t0, slips = []) {
+  const rate = ctx.sampleRate, noise = ctx.createBuffer(1, rate * 2, rate), d = noise.getChannelData(0);
+  let seed = 91; const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2147483648 - 1;
+  for (let i = 0; i < d.length; i++) d[i] = rnd();
+  const all = [], begin = (n, t, end) => { n.start(Math.max(t, 0)); n.stop(end); all.push(n); };
+  // two notes that wander with the slip, and the rush under them
+  if (slips.length > 1) {
+    const from = t0 + slips[0][0], long = slips[slips.length - 1][0] - slips[0][0], n = slips.length, loud = new Float32Array(n), high = new Float32Array(n);
+    slips.forEach(([, slip, near], i) => { const k = ease((slip - 1.05) / 1.9); loud[i] = 0.75 * k * near; high[i] = 640 + 300 * k; }); loud[0] = loud[n - 1] = 0;
+    for (const [m, q, v] of [[1, 9, 1], [1.52, 12, 0.6], [0.6, 1.2, 0.55]]) { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noise; s.loop = true; f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueCurveAtTime(high.map((x) => x * m), from, long); g.gain.value = 0; g.gain.setValueCurveAtTime(loud.map((x) => x * v), from, long); s.connect(f).connect(g).connect(out); begin(s, from, from + long + 0.05); }
+  }
+  return () => { for (const n of all) { try { n.stop(); } catch (e) { /* over already */ } } };
+}
+
+// ------------------------------------------------------------------------------------------------ the film
+function createEntrance(env) {
+  const { THREE: T, renderer, audio, camera, scene } = env;
+  let S = null, el = null, state = '', t = 0, end = null, plate = 33, tries = 0, since = 0, still = 0, quit = null, holds = -1, wasDown = [], shotNow = null, staged = false;
+  const V = () => new T.Vector3(), eye = V(), to = V(), v1 = V(), q1 = new T.Quaternion(), now = {}, then = {}, bob = {}, mine = {};
+
+  // ------------------------------------------------------------------ he and his kart, as the race builds them
+  function build(number) {
+    const stage = new T.Group(); stage.name = 'entrance'; scene.add(stage);
+    const visuals = createRaceVisuals(T, stage, { buildKartMesh: env.buildKartMesh, tyreSet: env.tyreSet(), marshals: [] });
+    for (const v of [visuals.marshal, visuals.startingLights]) if (v && v.object) v.object.visible = false;
+    visuals.dress(0, [{ id: 1, tierId: 'verstappen', name: 'Verstappen', isPlayer: false }]);
+    const him = visuals.createBotKart({ id: 1, tierId: 'verstappen', name: 'Verstappen', number, colour: 0x1e2a5e });
+    const drive = createDrive({ Kart: env.Kart, KART: env.KART, surfaceAt: env.surfaceAt() });
+    // the shade right under the kart: no lamp or sky gets there (the parked ones have it too: js/building.js)
+    const m = new T.MeshBasicMaterial({ color: 0x000000 }), shade = new T.Mesh(new T.PlaneGeometry(2.1, 1.5).rotateX(-Math.PI / 2), m);
+    m.onBeforeCompile = (h) => { h.vertexShader = h.vertexShader.replace('void main() {', 'varying vec2 vAt;\nvoid main() { vAt = uv * 2.0 - 1.0;'); h.fragmentShader = h.fragmentShader.replace('void main() {', 'varying vec2 vAt;\nvoid main() {').replace('#include <color_fragment>', 'vec2 e = smoothstep(vec2(1.0), vec2(0.62), abs(vAt)); diffuseColor.a *= e.x * e.y;'); };
+    m.customProgramCacheKey = () => 'entrance shade'; stage.add(groundDecal(T, m, DECAL.shade, shade)); shade.receiveShadow = false;
+    const kit = { stage, visuals, him, drive, shade, trace: traceOf(drive, DRIVE), boarding: null, ready: false, dressed: false };
+    Promise.resolve(visuals.ready).then(() => { kit.ready = true; }, () => { kit.ready = true; });
+    return kit;
+  }
+  /** He walks far from where the race would look for him: always drawn, and always the finest shape. */
+  function dressed() {
+    S.him.object.traverse((o) => { if (o.isSkinnedMesh) o.frustumCulled = false; if (o.isLOD) { o.autoUpdate = false; o.levels.forEach((l, i) => { l.object.visible = !i; }); } });
+    const r = S.him.rider;
+    if (r) { S.lift = r.scene.position.y; S.boarding = createBoarding(T, r.seated, { floor: -S.lift }); }
+    S.dressed = true;
+  }
+
+  const mind = { yaw: 0, pitch: -7, speed: 0.16, bounce: -1, gesture: null };
+  const pose = { x: START.x, z: START.z, psi: START.psi, heave: 0, roll: 0, pitch: 0, delta: 0, omegaFront: 0, omegaRear: 0, throttle: 0, brake: 0, speed: 0, ax: 0, ay: 0, mind, win: -1, dirt: null, clock: 20, hits: null, walk: null, signs: { shake: 0, shake2: 0, crook: 0 } };
+  const lean = { pitch: 0, roll: 0 };
+  /** Everything as it is `s` seconds after his foot went down (before it: he is getting in). dt: since the last picture. */
+  function act(s, dt) {
+    const P = pose, b = clock(s + GO), k = S.drive.kart, r = S.him.rider, B = S.boarding;
+    if (s < S.drive.time - 1e-6) S.drive.reset();
+    S.drive.to(Math.max(0, s));
+    P.x = k.x; P.z = k.z; P.psi = k.psi; P.heave = k.heave || 0; P.roll = k.roll || 0; P.pitch = k.pitch || 0; P.delta = k.delta || 0; P.speed = k.speed || 0; P.ax = 1.3 * (k.ax || 0); P.ay = 1.4 * (k.ay || 0);
+    P.omegaFront = (k.u || 0) / env.KART.tyre_front_radius_m; P.omegaRear = Number.isFinite(k.omegaR) ? k.omegaR : 0; P.throttle = S.drive.input.throttle; P.brake = s < 0 ? 0 : S.drive.input.brake;
+    // ---- the engine on its mounts: the whole kart trembles while it stands, less when it rolls
+    const hard = env.shake() * (0.26 + 0.12 * revving(b)) * (1 - ease((P.speed - 1.5) / 5)), a = 73 * s;
+    P.signs.shake = hard * (0.62 * Math.sin(a) + 0.38 * Math.sin(1.13 * a + 1)); P.signs.shake2 = hard * (0.62 * Math.cos(1.13 * a) + 0.38 * Math.sin(a + 2));
+    // ---- where he looks: ahead at once, then to where he will be
+    S.trace(Math.max(0, s) + 0.75, then);
+    const off = s > 0.2 ? wrap(Math.atan2(then.z - k.z, then.x - k.x) - k.psi) * 57.3 : 0;
+    mind.yaw = s < 0 ? 0 : -clamp(off, -48, 48); mind.pitch = s < 0 ? -8 : -6;
+    // (tyres and frame give, as on the player's own kart: js/main.js updateKartMotion)
+    lean.pitch += (clamp((k.ax || 0) * 0.0022, -0.016, 0.016) - lean.pitch) * (1 - Math.exp(-dt / 0.12)); lean.roll += (clamp(-(k.ay || 0) * 0.0016, -0.0244, 0.0244) - lean.roll) * (1 - Math.exp(-dt / 0.12));
+    if (s <= 0) lean.pitch = lean.roll = 0;
+    P.pitch += lean.pitch; P.roll += lean.roll;
+    if (b < B.seconds + 0.6) {
+      const g = B.kart(b, bob);                                   // (the kart gives under him)
+      P.heave += g.heave * (1 - soft((b - B.seconds) / 0.6)); P.roll += g.roll * (1 - soft((b - B.seconds) / 0.6)); P.pitch += g.pitch * (1 - soft((b - B.seconds) / 0.6));
+    }
+    S.him.update(P, dt);
+    S.shade.position.set(P.x, 0.022, P.z); S.shade.rotation.y = -P.psi; S.shade.material.opacity = mix(0.72, 0.34, soft((s - 1.3) / 1.0));
+    if (!r) return;
+    const D = r.scene, sits = b >= B.seconds;
+    D.position.set(0, S.lift, 0); D.rotation.set(0, 0, 0);
+    if (sits) return;
+    // ---- getting in: his joints are js/boarding.js', at the end they go over into how he sits when he drives
+    const over = soft((b - 3.95) / (B.seconds - 3.95)), f = r.seated;
+    if (over > 0) f.snapshot(mine);
+    const hold = B.pose(b);
+    if (over > 0) for (const n of f.names) { const o = f.joints[n]; o.quaternion.slerp(mine[n].q, over); o.position.lerp(mine[n].p, over); }
+    f.relax();
+    // (the wheel turns a little under his hands)
+    if (S.wheel === undefined) S.wheel = S.him.object.getObjectByName('steering_wheel') || null;
+    if (S.wheel) S.wheel.rotation.z += hold.wheel * (1 - over);
+    // he stands on the floor, not on the kart, until his weight is in it
+    const free = 1 - soft((b - 2.5) / 0.9), O = S.him.object;
+    q1.setFromEuler(O.rotation); v1.set(0, 0, 0);
+    if (free > 0) { D.rotation.set(-O.rotation.x * free, 0, -O.rotation.z * free); D.position.y = S.lift - O.position.y * free; }
+  }
+  /** How far he has the engine up, 0..1: his foot finds the pedal and goes down. */
+  const revving = (b) => ease((b - 3.90) / 0.14);
+
+  // At walking pace under full lock his front tyres scrub: a wisp of smoke, not the cloud the same slip means at speed.
+  const calm = { wheels: [0, 1, 2, 3].map(() => ({})) };
+  function thin(s) {
+    const k = S.drive.kart; if (s > 3.2) return k;
+    for (const n of ['x', 'z', 'psi', 'u', 'v', 'r', 'speed', 'rearSlipMin', 'dirt']) calm[n] = k[n];
+    k.wheels.forEach((w, i) => { Object.assign(calm.wheels[i], w); if (w.rho > 1) calm.wheels[i].rho = Math.min(w.rho, 1.62); });
+    return calm;
+  }
+
+  // ------------------------------------------------------------------ whoever films it
+  /** The unrest of a hand: two slow waves and a quick small one, radians. */
+  const unrest = (s, k) => 0.0030 * Math.sin(1.7 * s + k) + 0.0022 * Math.sin(3.1 * s + 2.3 * k) + 0.0007 * Math.sin(9.7 * s + 4.1 * k);
+  /** Where the kart was, a moment ago: who follows it by hand is a little late, and smooth. */
+  function followed(s, late, o) { let x = 0, z = 0; for (let i = 0; i < 5; i++) { S.trace(Math.max(0, s - late * i / 2.5), now); x += now.x / 5; z += now.z / 5; } o.x = x; o.z = z; return o; }
+  const out3 = (x, y, z, o) => { const p = FRONT.out(x, z); return o.set(p[0], y, p[1]); };
+  const BEHIND = [191.5, 27.4];
+  const CAMS = {
+    // on the lane in front of the portico, low: he walks up behind his kart, gets in, comes straight at us and past, close
+    in(s) {
+      const b = clock(s + GO), h = S.boarding.hips(Math.min(b, S.boarding.seconds)), kx = FRONT.bay(11) + 3.9, near = mix(0.52, 1, soft((b - 0.6) / 2.0));
+      out3(FRONT.bay(12) - 1.5, 0.5, 3.05, eye);
+      out3(mix(kx - h[2], kx, near), mix(0.92, 0.60, soft((b - 1.7) / 1.7)), -1.6 + mix(h[0], 0, near), to);
+      if (s > 0) { followed(s, 0.05, v1); const a = ease(s / 0.5); to.x = mix(to.x, v1.x, a); to.z = mix(to.z, v1.z, a); to.y = mix(to.y, 0.42, a); }
+      return 32 + 20 * ease((s - 0.7) / 0.9) - 22 * ease((s - 2.05) / 0.6);
+    },
+    // on the grass behind the gate, a long lens: he comes at it along the front, throws the kart round right before us and is gone.
+    // It zooms less than he comes nearer, and is a little late: he grows, and moves about in the picture
+    out(s) {
+      eye.set(BEHIND[0], 0.55, BEHIND[1]);
+      followed(s, 0.10, to); to.y = 0.5;
+      return clamp(9.5 * (33 / Math.max(3, Math.hypot(to.x - eye.x, to.z - eye.z))) ** 0.72, 8, 46);
+    },
+  };
+  function show(time, dt) {
+    const shot = SHOTS.find((s) => time < s.at + s.long) || SHOTS[SHOTS.length - 1], s = shot.from + clamp(time - shot.at, 0, shot.long);
+    if (shot !== shotNow) {
+      // (a cut: his body has been on its way for a while)
+      if (shot.from > 0) for (let q = 1.2; q > 0; q -= 1 / 60) act(shot.from - q, 1 / 60); else act(s, 0.001);
+      env.lift(); shotNow = shot; dt = 0;
+    }
+    act(s, dt);
+    const fov = CAMS[shot.name](s), C = camera;
+    C.up.set(0, 1, 0); C.position.copy(eye); C.lookAt(to); C.rotateY(unrest(time, 0)); C.rotateX(unrest(time, 5)); C.rotateZ(0.4 * unrest(time, 9));
+    C.fov = C.aspect < 1.6 ? Math.atan(Math.tan(fov * Math.PI / 360) * Math.min(1.6, 1.6 / C.aspect)) * 360 / Math.PI : fov; C.near = 0.1; C.updateProjectionMatrix(); C.updateMatrixWorld();
+    env.draw(dt, thin(s));
+  }
+
+  // ------------------------------------------------------------------ the page round it
+  function dress() {
+    if (el) return;
+    const css = document.createElement('style');
+    css.textContent = `body.film-waits #preparing { z-index: 61; } body.film > *:not(#view):not(#film):not(#gfxlost):not(#ask) { visibility: hidden !important; } #film { position: fixed; inset: 0; z-index: 60; cursor: none; background: #000; } #film[hidden] { display: none; } #film.runs { background: none; } #film u { position: absolute; inset: 0; background: #000; opacity: 0; }`;
+    el = document.createElement('div'); el.id = 'film'; el.hidden = true; el.setAttribute('aria-hidden', 'true');
+    el.append(document.createElement('u'));
+    document.head.append(css); document.body.append(el);
+  }
+  const dark = (k) => { const v = k.toFixed(3), u = el.firstChild; if (u.style.opacity !== v) u.style.opacity = v; };
+
+  function away() {
+    if (quit) { quit(); quit = null; }
+    if (state === 'runs') audio.update({ active: false, volume: 0, rpm: 0, rpmMax: 1, throttle: 0, speed: 0, vTop: 1, wheels: null });
+    state = ''; shotNow = null;
+    if (staged) { staged = false; env.stage(false); }
+    if (el) { el.hidden = true; el.classList.remove('runs'); dark(0); } document.body.classList.remove('film', 'film-waits');
+    const was = S; S = null;
+    if (was) { was.stage.visible = false; scene.remove(was.stage); }
+    // (its shapes and pictures go a moment later: now the challenge wants to be on time)
+    if (was) setTimeout(() => { try { was.visuals.dispose(); was.shade.geometry.dispose(); was.shade.material.dispose(); } catch (e) { console.error('entrance dispose failed', e); } }, 400);
+  }
+  function over() {
+    if (!state) return;
+    const f = end; end = null;
+    away(); if (env.snap) env.snap();
+    if (f) f();
+  }
+  // ---- what one hears: the game's engine and tyres, from where the camera stands
+  const wheels = [0, 1, 2, 3].map(() => ({ rho: 0, load: 0, kind: 'asphalt', bump: 0, ribPitch: 0, blockLen: 0, wet: 0, dirt: 0 }));
+  const engine = { active: true, volume: 0, rpm: 0, rpmMax: env.KART.rpm_max, throttle: 0, speed: 0, vTop: env.KART.v_top_ms || 21, ay: 0, locked: false, wheels, place: null, dirt: null, signs: null, rivals: null, ear: null, weather: null };
+  /** How loud something is that far away. */
+  const nearness = (m) => 1 / (1 + (m / 9) ** 1.6);
+  function sound(s, dt) {
+    const k = S.drive.kart, b = clock(s + GO), far = Math.hypot(k.x - camera.position.x, k.z - camera.position.z), goes = dt > 0 && engine.far != null && Math.abs(far - engine.far) < 2 ? clamp((far - engine.far) / dt, -25, 25) : 0;
+    engine.far = far; engine.active = true;
+    engine.rpm = (s < 0 ? k.rpm + 45 * Math.sin(5.1 * s) + 25 * Math.sin(13 * s) + 700 * revving(b) : k.rpm) * (1 - goes / 340);
+    engine.throttle = s < 0 ? 0.16 + 0.6 * revving(b) : P01(S.drive.input.throttle); engine.speed = s < 0 ? 0 : k.speed; engine.ay = k.ay || 0;
+    k.wheels.forEach((w, i) => { wheels[i].rho = w.air ? 0 : w.rho || 0; wheels[i].load = w.load || 0; wheels[i].bump = w.surface ? w.surface.bump || 0 : 0; });
+    // (right beside the kart it is as loud as one's own is in the game; it grows a little while he, and we, come closer)
+    engine.volume = Math.min(1, env.volume() * Math.min(1.1, 0.50 + 0.64 * nearness(far)) * (s < 0 ? mix(0.80, 1, soft((b + 0.4) / 2.4)) : 1));
+    audio.update(engine);
+  }
+  const P01 = (x) => clamp(x || 0, 0, 1);
+  function slips() {
+    const o = [];
+    for (let time = GO - IN + 0.05; time < LONG; time += 1 / 40) { const s = clockAt(time); S.trace(s, now); o.push([time, now.speed > 1 ? now.slip * ease((now.speed - 2) / 6) : 0, time < SHOTS[1].at ? 0.5 : nearness(Math.hypot(now.x - BEHIND[0], now.z - BEHIND[1]))]); }
+    return o;
+  }
+
+  const film = {
+    shots: SHOTS, long: LONG, clockAt, cams: CAMS, get lens() { return { eye, to, trace: S.trace, followed, out3 }; },
+    get on() { return !!state; }, get state() { return state; }, get time() { return t; }, get kit() { return S; },
+    play({ end: f = null, number = 33 } = {}) {
+      if (state) return false;
+      dress(); end = f; t = 0; state = 'waits'; tries = 0; plate = number; shotNow = null; since = performance.now(); still = env.reduced() ? 2 : 0; holds = -1; wasDown = [];
+      el.hidden = false; dark(0); document.body.classList.add('film-waits');
+      return true;
+    },
+    skip() { over(); },
+    /** Make ready what it needs, a little in every frame. True: it can begin. */
+    load() {
+      if (state !== 'waits') return state === 'runs';
+      try {
+        if (!S) { S = build(plate); return false; }
+        if (!S.ready) { if (performance.now() - since > 15000) over(); return false; }
+        if (!S.dressed) { dressed(); if (!S.boarding) { over(); return false; } staged = true; env.stage(true); act(IN - GO, 0.001); renderer.compile(scene, camera); return false; }
+        if (tries < 400 && !renderer.info.programs.every((p) => p.isReady())) { tries++; return false; }
+        if (tries < 1000) { tries = 1000; for (const s of SHOTS) for (const k of [0.02, 0.5, 0.98]) show(s.at + k * s.long, 0.02); shotNow = null; return false; }      // (everything drawn once, behind the black)
+      } catch (e) { console.error('entrance failed', e); over(); return false; }
+      return true;
+    },
+    begin() {
+      env.lift(true);
+      state = 'runs'; t = 0; engine.far = null; el.classList.add('runs'); document.body.classList.remove('film-waits'); document.body.classList.add('film');
+      if (still) t = GO - IN - 0.05;
+    },
+    /** One picture. False: it is over. */
+    frame(dt) {
+      if (state === 'waits') { if (film.load()) film.begin(); else return !!state; }
+      if (state !== 'runs') return false;
+      try {
+        if (still) { show(t, 0.001); still -= dt; if (still <= 0) over(); return !!state; }
+        if (!quit && t < 1) quit = audio.stage((ctx, out, at) => scoreFilm(ctx, out, at - t, slips()));      // (the game is silent for a moment after a start: then a little later)
+        if (t < LONG) { show(t, dt); sound(clockAt(t), dt); }
+        dark(t < 0.25 ? 1 - ease(t / 0.25) : t > LONG - 0.22 ? ease((t - LONG + 0.22) / 0.20) : 0);
+        t += dt;
+        if (t > LONG + DARK) over();
+      } catch (e) { console.error('entrance failed', e); over(); }
+      return !!state;
+    },
+    /** The gamepad belongs to the film: a button skips it, and does nothing else until it is let go. */
+    takesPad() {
+      if (!state && holds < 0) return false;
+      const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], down = pads.flatMap((p) => p.buttons.map((b) => b.pressed));
+      if (!state) { if (!down[holds]) holds = -1; return holds >= 0; }
+      const k = down.findIndex((d, i) => d && wasDown.length && !wasDown[i]);
+      wasDown = down;
+      if (k >= 0) { holds = k % 17 === 6 || k % 17 === 7 ? -1 : k; over(); }
+      return true;
+    },
+  };
+  const swallow = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+  window.addEventListener('keydown', (e) => { if (!state || e.code === 'Tab' && e.altKey) return; swallow(e); if (!e.repeat && !['Alt', 'Control', 'Shift', 'Meta'].includes(e.key) && performance.now() - since > 250) over(); }, true);
+  for (const type of ['mousedown', 'touchstart']) window.addEventListener(type, (e) => { if (!state) return; if (type === 'mousedown') swallow(e); if (performance.now() - since > 250) over(); }, { capture: true, passive: false });
+  window.addEventListener('click', (e) => { if (state) swallow(e); }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state) over(); });
+  return film;
+}
+
+return { SHOTS, LONG, scoreFilm, createEntrance };
+})();
+
 const __mod_challengejudge = (() => {
 const { MARGIN } = __mod_challengecards;
 const { RULES, createReferee } = __mod_referee;
@@ -104644,6 +105339,7 @@ const { DIRT, scoreOf, resultPoints } = __mod_challengescore;
 //   s.met(need), s.keepMet([..])  lap needs that were met once (js/progress.js): they stay met when the lap is deleted
 //   s.shown, s.show({ title, open })      what the player has SEEN happen: the last title of the title moment, the cards seen open.
 //                                 null: never written (a store of before the path, or a new player)
+//   s.film, s.seeFilm()           his entrance (js/entrance.js) has been shown, or skipped: it comes once
 //   s.part                        for store.addBackupPart('challenges', s.part) (js/store.js)
 //
 // Stored: { v: 1, cards: { id: entry }, ...whatever later versions add, sum }. The facts are kept so that points can be made of
@@ -104688,7 +105384,7 @@ function merge(a, b, value = (id, best) => best.score) {
   }
   const title = Math.max(titleIn(a), titleIn(b));
   const met = [...new Set([...metIn(a), ...metIn(b)])], x = shownIn(a), y = shownIn(b), shown = x && y ? { ...y, ...x, title: Math.max(x.title, y.title), open: [...new Set([...x.open, ...y.open])] } : x || y;
-  return { ...b, ...a, ...(title ? { title } : null), ...(met.length ? { met } : null), ...(shown ? { shown } : null), cards };
+  return { ...b, ...a, ...(title ? { title } : null), ...(met.length ? { met } : null), ...(shown ? { shown } : null), ...(a.film === true || b.film === true ? { film: true } : null), cards };
 }
 
 function createChallengeStore({ cards, phys = 1, storage = null, now = () => new Date().toISOString() }) {
@@ -104767,6 +105463,8 @@ function createChallengeStore({ cards, phys = 1, storage = null, now = () => new
       if (was && was.title === top && was.open.length === all.length) return;
       state.shown = { ...(was || {}), title: top, open: all }; save();
     },
+    get film() { return state.film === true; },
+    seeFilm() { if (state.film === true) return; state.film = true; save(); },
     part: {
       label: ['challenge score', 'challenge scores'],
       read: () => (metIn(state).length || Object.values(state.cards).some((e) => e.best) ? { ...state } : null),
@@ -104880,6 +105578,7 @@ const CSS = `
   .ch-stage { padding-top: calc(var(--rise) * var(--down)); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .ch-top { display: flex; align-items: flex-end; gap: .45rem; height: 4.1rem; padding: 0 .3rem .25rem; font-size: 3.6rem; }
   .ch-top .ch-steps-sign { font-size: 1.35rem; color: var(--accent-2); padding-bottom: .15rem; box-sizing: content-box; }
+  .ch-film { appearance: none; border: 0; background: none; padding: 0; margin: 0; color: inherit; font: inherit; line-height: 0; cursor: pointer; transition: transform .15s; } .ch-film:hover, .ch-film:focus-visible { transform: translateY(-.12em) scale(1.08); } @media (prefers-reduced-motion: reduce) { .ch-film { transition: none; } }
   .ch-kerb { height: calc(.2rem + .16rem * var(--level)); background: var(--kerb); }
   .ch-body { flex: 1; min-height: 0; background: #0e0f10; padding: .45rem .4rem .5rem; display: flex; flex-direction: column; gap: .35rem; }
   .ch-stage.shut .ch-kerb { opacity: .38; } .ch-stage.shut .ch-top > .ch-svg { opacity: .7; } .ch-stage:last-child .ch-top > .ch-svg:first-child { opacity: 1; } .ch-stage.shut .ch-top > .ch-steps-sign { color: var(--muted); }
@@ -104981,7 +105680,7 @@ function titleBar(S, size) {
 const keyOf = (k) => el('span', 'ch-key', draw(lockSign()), badge(k.title, '1em'), ...(k.medals ? [el('span', 'ch-or', 'or'), ...Array.from({ length: k.medals }, (_, i) => draw(medalSign(k.colour), i < k.have ? '' : 'ch-todo'))] : []));
 const ROW = { N: 1, B: 1, S: 2, A: 2, F: 3, P: 4, V: 5 };             // the helmets of the rivals
 
-function createBoard({ formatTime: ft, start, home }) {
+function createBoard({ formatTime: ft, start, home, film = null }) {
   style();
   const close = el('button', 'close', '×'), way = el('div', 'ch-you'), list = el('div', 'scroll'), detail = el('div', 'ch-detail'), box = el('section', 'dock', el('header', '', el('h2', '', 'Challenges'), way, close), list, detail);
   box.id = 'challenges'; box.hidden = true; box.setAttribute('aria-label', 'Challenges'); close.setAttribute('aria-label', 'Back to the menu'); detail.setAttribute('aria-live', 'polite');
@@ -105022,6 +105721,13 @@ function createBoard({ formatTime: ft, start, home }) {
     if (code === 'ArrowUp' || code === 'ArrowDown') return wide() ? col[k + (code === 'ArrowDown' ? 1 : -1)] : (columns[at + (code === 'ArrowDown' ? 1 : -1)] || [])[k];
     const d = code === 'ArrowRight' ? 1 : -1;
     return wide() ? (columns[at + d] || [])[k] : col[k + d];
+  }
+  /** His helmet above the last stage: his entrance once more. */
+  function again() {
+    const b = el('button', 'ch-film', draw(helmet(LEVELS.length)));
+    b.setAttribute('aria-label', 'Watch his entrance again');
+    b.addEventListener('click', () => { b.blur(); film(); });
+    return b;
   }
   const wide = () => getComputedStyle(list.querySelector('.ch-body')).flexDirection === 'column';
   /** One step over the board as it is seen; at an edge nothing moves. */
@@ -105072,7 +105778,7 @@ function createBoard({ formatTime: ft, start, home }) {
           return b;
         });
         columns.push(col);
-        const top = el('div', 'ch-top', draw(helmet(q.id)), draw(stepsSign(q.id)), q.open ? null : keyOf(q.lock)), e = el('section', 'ch-stage' + (q.open ? '' : ' shut'), top, el('div', 'ch-kerb'), el('div', 'ch-body', ...col));
+        const top = el('div', 'ch-top', m.film && film && q.id === LEVELS.length ? again() : draw(helmet(q.id)), draw(stepsSign(q.id)), q.open ? null : keyOf(q.lock)), e = el('section', 'ch-stage' + (q.open ? '' : ' shut'), top, el('div', 'ch-kerb'), el('div', 'ch-body', ...col));
         e.setAttribute('aria-label', 'Stage ' + q.id + ' of ' + LEVELS.length); e.style.setProperty('--level', q.id); e.style.setProperty('--down', LEVELS.length - q.id);
         return e;
       }));
@@ -105250,6 +105956,7 @@ const { createProgress, titleFor } = __mod_progress;
 //     observe    race.observe     hud  js/hud.js     store  js/challengestore.js     formatTime
 //     board, end   functions that make the two views of js/challengeboard.js from their callbacks: (on) => createBoard({ formatTime, ...on }) })
 //     progress   js/progress.js (none: one of its own)      moment(on) => createTitleMoment(..) and chime(kind): the new title, both optional
+//     film(end, number) -> bool       his entrance (js/entrance.js), once before the first challenge in which he drives; optional
 //   menu.addMode(challenges.mode)
 //   challenges.gear = { gearFor, picture, openGarage }      js/gear/, set by the garage when it is there: shown on cards and at a new title
 //
@@ -105275,6 +105982,8 @@ const goalOf = (card) => { const n = (card.goal.rivals || []).length, him = n > 
 const OVER = { 'off the track': ['Off again', 'Off the track twice.'], 'put back': ['Put back', 'Put back on the track.'], 'in the way': ['Stood in his way', 'Stood in his way.'], weaving: ['Weaving again', 'Weaved in front of him twice.'], braking: ['Braked in his way again', 'Braked in front of him twice.'], 'too slow': ['Lap too slow', ''] };
 /** What was not right, and after it what it costs. */
 const TRICK = { weaving: 'Weaving', braking: 'Braked in his way' }, ONCE = ': once is free, then 3 s each', LAST = ': once more ends the hold';
+/** Does Verstappen drive in it? Then he comes out for it (js/entrance.js), once. */
+const withHim = (card) => !!card.race.bots && card.race.bots.includes('V');
 /** The verdicts of js/race/referee.js about the player, as he reads them. who: the other one. */
 const BLAME = { 'from behind': 'You ran into the back of WHO', 'dived in': 'You dived into WHO', 'cut across': 'You cut across WHO', 'moved across': 'You moved over into WHO', 'pushed wide': 'You pushed WHO off the road', 'shoved off': 'You shoved WHO off the road', 'braked in front': 'You braked in front of WHO',
   'drove into a standing kart': 'You drove into WHO, who was standing', 'drove back across the road': 'You drove back across the road into WHO', 'lost it and slid across the road': 'You lost it and slid into WHO', 'lost it right in front of him': 'You lost it right in front of WHO', 'braked too late for a slow kart': 'You braked too late for WHO', 'the one ahead was suddenly slow': 'WHO was suddenly slow and you hit him' };
@@ -105319,11 +106028,11 @@ function createChallenges(env) {
     const best = (id) => store.best(id), open = openNow(), seen = store.shown, free = CARDS.filter((c) => !c.draft && open.includes(c.id)), reach = Math.max(progress.title + 1, 1 + Math.min(LEVELS.length, ...free.filter((c) => !colourOf(best(c.id) || 0)).map((c) => c.level)));
     // the next one: the easiest points left, but climbing, not jumping: up to the stage of his title, or one above the lowest without all medals
     const near = free.filter((c) => c.level <= reach), weight = (l) => LEVELS[l - 1].weight, top = easiest(near, best, weight) || easiest(free, best, weight);
-    return { kept: store.kept, empty: store.empty, levels: LEVELS, standing: stand(), picture: gear ? gear.picture : null,
+    return { film: !!env.film && store.film, kept: store.kept, empty: store.empty, levels: LEVELS, standing: stand(), picture: gear ? gear.picture : null,
       stages: LEVELS.map((l) => ({ id: l.id, open: progress.stageOpen(l.id), lock: progress.stageNeed(l.id) })),
       cards: CARDS.map((c) => { const e = store.entry(c.id), b = best(c.id), n = step(c, b || 0), locked = !open.includes(c.id); return { locked, lock: locked ? { ...progress.stageNeed(c.level), title: titleFor(c) } : null, opening: !locked && !!seen && !seen.open.includes(c.id), gain: n && !c.draft ? profileOf(CARDS, (id) => (id === c.id ? n.points : best(id))) - profileOf(CARDS, best) : 0, gear: gearOf(c), card: c, best: b, colour: colourOf(b || 0), last: e ? e.last : [], tries: e ? e.tries : 0, older: store.older(c.id), next: n, tag: !top || c !== top ? '' : store.empty ? 'Start here' : 'Easiest points now' }; }) };
   }
-  const board = env.board({ start(id) { if (progress.cardOpen(id)) menu.enter('challenges', { card: id }); }, home() { menu.open('home'); } });
+  const board = env.board({ start(id) { if (progress.cardOpen(id)) menu.enter('challenges', { card: id }); }, home() { menu.open('home'); }, film: env.film ? () => env.film(() => board.look()) : null });
   const end = env.end({ again: () => launch(true), board: () => menu.leave('challenges') });
 
   // ------------------------------------------------------------------ an attempt
@@ -105468,6 +106177,8 @@ function createChallenges(env) {
     end(s, o) { if (mine(o) && s === session) settle(); },
   });
 
+  /** The number he has in the race that was just built: the film shows the same. */
+  const hisPlate = () => { const him = session && session.racers.find((r) => r.tierId === 'verstappen'); return him ? him.number : undefined; };
   const api = {
     board, end, store, model, progress, moment, cards: CARDS,
     get gear() { return gear; }, set gear(g) { gear = g || null; if (!board.el.hidden) api.refresh(); }, strengths: STRENGTHS,
@@ -105490,7 +106201,7 @@ function createChallenges(env) {
       closed() { if (moment) { moment.onEnd = null; moment.skip(); } },
       /** The d-pad on the board: true when it was used. */
       move: (code) => !(moment && moment.open) && !board.el.hidden && !!board.move && board.move(code),
-      start(o = {}) { card = cardOf(o.card) || card || CARDS[0]; on = true; launch(false); },
+      start(o = {}) { card = cardOf(o.card) || card || CARDS[0]; on = true; if (launch(false) && withHim(card) && !store.film && env.film && env.film(null, hisPlate())) store.seeFilm(); },
       restart() { launch(true); },
       /** Left in any way. The player's own tyres, weather and light come back by themselves (js/main.js quitToMenu). */
       stop() { settle(); on = false; opts = null; away(); },
@@ -109522,7 +110233,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 5, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 6, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -109822,6 +110533,7 @@ function challenges(a, b, { lift = (id, best) => best } = {}) {
   const row = (x, y) => greater({ at: typeof x.at === 'string' ? x.at : '', last: Array.isArray(x.last) ? x.last : [] }, { at: typeof y.at === 'string' ? y.at : '', last: Array.isArray(y.last) ? y.last : [] }, (r) => [r.at, r.last.length]);
   return fields(a, b, {
     title: highest,
+    film: (x, y) => x === true || y === true || undefined,          // (his entrance: seen anywhere is seen)
     cards: (x, y) => { const A = isObj(x) ? x : {}, B = isObj(y) ? y : {}, out = {}; for (const id of [...new Set([...Object.keys(A), ...Object.keys(B)])].sort()) { if (!safe(id)) continue; const p = own(A, id), q = own(B, id); if (isObj(p) || isObj(q)) out[id] = card(id)(isObj(p) ? p : q, isObj(q) ? q : p); } return out; },
   });
 }
@@ -111338,6 +112050,7 @@ const { createChallengeStore, KEY: CHALLENGES_KEY } = __mod_challengestore;
 const { createBoard, createEndCard } = __mod_challengeboard;
 const { createChallenges } = __mod_challengerunner;
 const { createTitleMoment } = __mod_challengemoment;
+const { createEntrance } = __mod_entrance;
 const { createProgress } = __mod_progress;
 const { createWindowBar } = __mod_windowbar;
 const { badge } = __mod_badges;
@@ -111427,6 +112140,7 @@ if (window.__exposeGame && window.__sectorsOverride) {
 
 // <<< player-profiles
 // (challenges: imports here)
+
 
 
 
@@ -112589,6 +113303,8 @@ function releaseMouse() {
 document.addEventListener('pointerlockchange', () => {
   resetMousePedal();
   look.release();
+  // (his entrance has the mouse free, so that Esc is a key like any other in it and does not pause what is underneath)
+  if (entrance.on) { if (pointerLocked()) releaseMouse(); return; }
   if (!pointerLocked()) {
     lastLockLoss = performance.now();
     mouse.left = false; mouse.right = false;
@@ -114793,9 +115509,13 @@ function frame(now) {
   const dt = Math.min(Math.max((now - lastFrame) / 1000, 0), MAX_FRAME_DT);
   lastFrame = now;
 
-  pollGamepad();
+  if (!entrance.takesPad()) pollGamepad();
   if (clips.on && clips.busy) return;            // a video is being made: it draws by itself (js/clipexport.js)
-  if (!contextLost && !pictureReady(now)) return;
+  if (!contextLost && !pictureReady(now)) { if (entrance.on) entrance.load(); return; }
+  if (entrance.on) {                             // his entrance (js/entrance.js): what is under it stands still, not a step is taken
+    if (contextLost) entrance.skip(); else { if (!pictured) { pictured = true; if (prepNote) prepNote.hidden = true; } entrance.frame(dt); }
+    return;
+  }
   const t0 = FRAME_STATS ? performance.now() : 0;
   if (realtimeLogic) logicFrame(dt, now);
   const t1 = FRAME_STATS ? performance.now() : 0;
@@ -115411,7 +116131,23 @@ window.addEventListener('storage', (e) => { if (e.key === RIVALS_KEY || e.key ==
 const challengeStore = createChallengeStore({ cards: CARDS, phys: PHYSICS_VERSION });
 const progress = createProgress({ challenges: challengeStore, laps: store });        // what is reached and what that opens: for everybody
 window.addEventListener('storage', (e) => { if (e.key === CHALLENGES_KEY || e.key === null) { challengeStore.refresh(); if (!challenges.board.el.hidden && !challenges.moment.open) challenges.refresh(); } });      // another tab drove
+const entrance = createEntrance({       // (his film before the first challenge in which he drives)
+  THREE, renderer, scene, camera, audio, Kart, KART, buildKartMesh, tyreSet: () => settings.tyreSet, surfaceAt: () => (x, z) => surfaceAt(x, z),
+  volume: () => settings.volume, shake: () => clamp(settings.cameraMotion, 0, 1), reduced: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches, snap: () => { camSnap = true; camFov = -1; lastFrame = performance.now(); },
+  // the race and the player's kart are not drawn while he is; afterwards they are, on a road without his marks
+  stage(on) { race.hide(on); kartMesh.visible = !on; if (on) mainMarker.visible = false; fx.lift(); if (!on) { fx.reset(); raceShot = false; } },
+  lift(clean) { if (clean) fx.reset(); else fx.lift(); },
+  /** A picture of the game as it stands, from where the camera is; shadows, smoke and birds where he is. */
+  draw(dt, him) {
+    raceShot = true; raceLook.set(him.x, 0, him.z); _filmed[0] = him;
+    const sky = weatherView.on && shownWeather(); _soaked.fill(sky ? Math.min(1, sky.now.film * 4 + 2 * sky.now.rain) : 0);
+    fx.update(dt, _filmed, () => _soaked); weatherFrame(dt, false); updateSun(); drawScene();
+  },
+});
+const _filmed = [null], _soaked = [0, 0, 0, 0];
 const challenges = createChallenges({
+  // (the page let the mouse go itself, so it may take it again without a click)
+  film: (end, number) => { audio.start(); const on = entrance.play({ end: () => { if (end) end(); captureMouse(); }, number }); if (on) releaseMouse(); return on; },
   drive, menu, hud, formatTime, observe: (o) => race.observe(o), store: challengeStore, progress,
   moment: (o) => createTitleMoment({ parent: document.body, ...o }), chime: (kind) => audio.chime(kind),
   board: (on) => createBoard({ formatTime, ...on }),
@@ -115644,7 +116380,7 @@ if (window.__exposeGame) {
     get simTime() { return simTime; },
     /** Race Mode (js/race/raceMode.js): race.session (state, racers, order), race.ui, race.visuals; startRace(tiers,
      *  config, seed) starts a session as the Start button does with Race selected; quitRace() returns to the menu. */
-    race, practice, trial, loan, drive, rivals, share, get lastOwn() { return lastOwn; }, challenges,
+    race, practice, trial, loan, drive, rivals, share, get lastOwn() { return lastOwn; }, challenges, entrance,
     startRace(tiers, config, seed) {
       race.ui.choose('race', tiers);
       if (running) restartRace({ bots: tiers, config, seed });
