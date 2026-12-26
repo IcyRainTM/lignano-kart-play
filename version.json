@@ -1,12 +1,15 @@
 {
-  "build": 4,
+  "build": 5,
   "date": "2026-12-26",
-  "title": "1.86",
+  "title": "1.87",
   "news": [
-    "+ Replays start in the cockpit",
-    "+ Full screen and quit buttons"
+    "+ Friends: see who is online",
+    "+ 1v1 invite with one click",
+    "+ Total laps and best sectors",
+    "+ Calmer beginners",
+    "- Karts running wide at turn one"
   ],
-  "file": "game-4-e7734eb3.html",
-  "size": 26074377,
-  "hash": "e7734eb3fe6c840e70da97ffbbf9d71bcfc6c1d6624911c7cae14b39bf472563"
+  "file": "game-5-19fc6e52.html",
+  "size": 26117069,
+  "hash": "19fc6e5211c52a9ca693466394eebb463cb3b0c2d3b888e626a2ac5dbeddd616"
 }

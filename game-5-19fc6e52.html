@@ -77986,6 +77986,23 @@ function createStore({ TRACKS, keep = null } = {}) {
     for (const k of Object.keys(out)) out[k] = out[k].sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1)).slice(0, n).map((e) => Object.assign({}, e));
     return out;
   };
+  /** The n best times in every sector of every kind, one per lap: { 'd2|fresh|standard|0': [{ id, t, alive? }] }. Also out of laps that were not
+   *  finished or not valid as a whole, as bestSegments() does. not(id, entry): leave this lap out. */
+  store.sectorBests = (n, not = () => false) => {
+    pull();
+    const out = {};
+    for (const e of log.laps) {
+      if (!TRACKS[e.layout] || !sameBounds(e.segBounds, TRACKS[e.layout].sectors || []) || !Array.isArray(e.segs) || not(e.id, e)) continue;
+      e.segs.slice(0, segCountOf(TRACKS, e.layout)).forEach((s, k) => {
+        if (!s || !s.valid || !fin(s.t) || !(s.t > 0)) return;
+        const l = (out[e.layout + '|' + (typeof e.tyre === 'string' ? e.tyre : DEFAULT_TYRE_SET) + '|' + (typeof e.cond === 'string' ? e.cond : DEFAULT_WEATHER) + '|' + k] ||= []);
+        if (l.length < n || s.t < l[l.length - 1].t) { l.push({ id: e.id, t: s.t, ...(e.alive ? { alive: e.alive } : null) }); l.sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1)); if (l.length > n) l.pop(); }
+      });
+    }
+    return out;
+  };
+  /** The ids of all laps driven to the line, by layout. */
+  store.driven = () => { pull(); const out = {}; for (const e of log.laps) if (e.complete) (out[e.layout] ||= []).push(e.id); return out; };
   /** A recording without a place in the cache: looking through many must not push out one that is only there. */
   store.peekRecording = async (id) => {
     if (cache.has(id)) return cache.get(id);
@@ -84790,7 +84807,7 @@ const SKILL_TIERS = {
   },
   average_consistent: {
     label: 'Average (mostly in control)', short: 'AVG', colour: 0x2fa8ff, target: [50.7, 52.4],
-    pace: 0.940, paceSigma: 0.006, cornerSigma: 0.012, brakeG: 0.42, brakeCap: 0.85, feedforward: false,
+    pace: 0.942, paceSigma: 0.006, cornerSigma: 0.012, brakeG: 0.42, brakeCap: 0.85, feedforward: false,
     lineBlend: 0.12, lineWander: 0.12, apexMiss: 0.08, thrGain: 1.0, brkGain: 0.45, thrRate: 6, maxThrottle: 1,
     steerNoise: 0.006, lookTight: 1.0, mistake: { chance: 0.018, size: 0.5 }, reaction: [0.28, 0.45], launchBounce: 0.05, aggression: 0.5, lockReact: 0.15,
     wet: { nerve: 1.7, delay: 4, err: 0.03, care: 0.08, line: 0.8, catch: 0.8, push: 0.8, brake: 1.4, slip: 1.41, lateral: 20, tight: 12, hand: { kPsi: 1.3, kR: 0.1, lcGain: 0.37 } },
@@ -84808,7 +84825,7 @@ const SKILL_TIERS = {
   },
   bad_inconsistent: {
     label: 'Bad (inconsistent)', short: 'BAD', colour: 0xffc21a, target: [52.2, 56.6],
-    pace: 0.889, paceSigma: 0.032, cornerSigma: 0.044, brakeG: 0.44, brakeCap: 1.02, feedforward: false,
+    pace: 0.884, paceSigma: 0.032, cornerSigma: 0.044, brakeG: 0.44, brakeCap: 1.02, feedforward: false,
     lineBlend: 0.2, lineWander: 0.45, apexMiss: 0.4, thrGain: 1.5, brkGain: 0.8, thrRate: 9, maxThrottle: 1,
     steerNoise: 0.02, lookTight: 0.85, mistake: { chance: 0.09, size: 1.5 }, reaction: [0.25, 0.7], launchBounce: 0, aggression: 0.7, lockReact: 0.3,
     wet: { nerve: 2.2, delay: 7, err: 0.13, care: 0.15, line: 0.4, catch: 0.5, push: 0.3, brake: 1.4, slip: 1.41, lateral: 20, tight: 12, hand: { kPsi: 1.3, kR: 0.1, lcGain: 0.37 } },
@@ -84817,7 +84834,7 @@ const SKILL_TIERS = {
   },
   complete_noob: {
     label: 'Complete noob', short: 'NOB', colour: 0xb86bff, target: [54.0, 60.5],
-    pace: 0.914, paceSigma: 0.052, cornerSigma: 0.055, brakeG: 0.5, brakeCap: 0.98, feedforward: false,
+    pace: 0.909, paceSigma: 0.052, cornerSigma: 0.055, brakeG: 0.5, brakeCap: 0.98, feedforward: false,
     lineBlend: 0.45, lineWander: 0.6, apexMiss: 0.55, thrGain: 0.9, brkGain: 1.1, thrRate: 2.2, maxThrottle: 0.94,
     steerNoise: 0.03, lookTight: 0.8, mistake: { chance: 0.12, size: 1.8 }, reaction: [0.4, 1.1], launchBounce: 0, aggression: 0.3, lockReact: 0.5,
     wet: { nerve: 0.8, delay: 9, err: 0.15, care: 0.26, line: 0.25, catch: 0.4, push: 0.4, brake: 1.4, slip: 1.3, lateral: 20, tight: 8, hand: { kPsi: 1.1, kR: 0.1, lcGain: 0.385 } },
@@ -85784,6 +85801,9 @@ const { getReferenceLap } = __mod_referencelap;
 
 // (cold, hot and changing weather)
 const OPEN = { ...VERSTAPPEN_REFERENCE };
+// The same lap for the Pro and the Fast ones, who drive it as it is recorded: at six apexes it has the inner wheels 5 to 30 cm in the earth
+// behind the kerb. (The others have wider lines of their own.)
+const CLEAN_DRY = { ...VERSTAPPEN_REFERENCE, ease: [[365, 28, 0.36], [447, 28, 0.3], [581, 28, 0.24], [648, 28, 0.3], [755, 28, 0.16], [843, 28, 0.14]] };
 // Where a record has wheels in the grass a race driver keeps a little further in: on the edge it ends in a spin now and then.
 const DRY = { ...RECORD_DRY, ease: [[600, 30, 0.25]], drives: 48.33 };
 // (no `wet` numbers here: see H below)
@@ -85806,7 +85826,7 @@ const WEATHERS = {
 };
 /** x pace: what brings a tier as near to the best lap there as he is on fresh tyres in the dry (tools/grip_pace.mjs). In the order of SKILL_TIERS, without Verstappen. */
 const EVEN = {
-  used: [1, 0.985, 0.972, 1, 0.967, 0.971], rental: [0.998, 0.96, 0.972, 1, 0.962, 0.958], worn: [1.003, 0.979, 0.998, 1, 0.968, 0.974],
+  used: [1, 0.985, 0.972, 1, 0.967, 0.971], rental: [0.998, 0.96, 0.972, 1, 0.962, 0.95], cleanRental: [0.975, 0.968, 1, 1, 1, 1], worn: [1.003, 0.979, 0.998, 1, 0.968, 0.974],
   damp: [0.99, 0.97, 0.951, 0.935, 0.935, 0.93], wet: [1, 1, 1, 0.97, 0.98, 0.975], soaked: [1.015, 1, 1.027, 1.03, 1.03, 1.03],
 };
 const FIELD = ['pro_consistent', 'fast_inconsistent', 'average_consistent', 'slow_consistent', 'bad_inconsistent', 'complete_noob'];
@@ -85815,19 +85835,20 @@ for (const on of Object.keys(WEATHERS)) even(on, WEATHERS[on].follow, WEATHERS[o
 
 const COLUMNS = ['s', 't', 'x', 'z', 'heading', 'speed', 'steering', 'throttle', 'brake'], sets = new Map();
 /** The reference lap of a tyre set as a line to drive from. more: other numbers of LK-REFLINE-1 (pace, ease, ...). */
-function lapOfSet(id, more) {
-  if (!sets.has(id)) {
+function lapOfSet(id, more, way = '') {
+  if (!sets.has(id + way)) {
     const { rec, t } = getReferenceLap('d2', id), q = rec.columns, samples = [];
     for (let k = Math.ceil(-rec.t0 * rec.hz); k < rec.n && k / rec.hz + rec.t0 <= t; k++) samples.push([0, k / rec.hz + rec.t0, q.x[k], q.z[k], q.psi[k], q.speed[k], q.steer[k], q.thr[k], q.brk[k]]);
-    sets.set(id, { layout: 'd2', lap_s: t, length_m: rec.len, source: { kind: 'reference-lap', set: id }, columns: COLUMNS, samples, ...more });
+    sets.set(id + way, { layout: 'd2', lap_s: t, length_m: rec.len, source: { kind: 'reference-lap', set: id }, columns: COLUMNS, samples, ...more });
   }
-  return sets.get(id);
+  return sets.get(id + way);
 }
 /** Which lap for which grip: from this much on. */
 const USED = 0.89, WORN = 0.8365;
 const TYRES = {
   used: { grip: 0.927, drives: 49.5, follow: even('used', V(1.011, 1.024, 2.042, 0.073, 0.563, 0.491), {}) },
   rental: { grip: 0.853, follow: even('rental', {}, {}) },
+  cleanRental: { grip: 0.853, ease: [[147, 24, 0.12], [184, 24, 0.22], [364, 28, 0.18], [447, 28, 0.15], [487, 24, 0.16], [581, 28, 0.18], [655, 34, 0.3]], follow: even('cleanRental', {}, {}) },      // (as CLEAN_DRY)
   worn: { grip: 0.82, drives: 51.4, follow: even('worn', V(1.003, 1.149, 1.838, 0.117, 0.355, 0.391), {}) },
 };
 
@@ -85879,13 +85900,13 @@ const exact = (tier) => !(tier.apexMiss > 0);
  * gets them.
  */
 function referenceFor(grip = 1, weather = null, tier = null) {
-  const sure = !!tier && exact(tier);
+  const sure = !!tier && exact(tier), follows = !!tier && !sure && !weather && !!tier.feedforward;
   if (weather && WEATHERS[weather.mode]) return WEATHERS[weather.mode];
   if (grip > 0.97 && weather) return OPEN;
-  if (grip > 0.97) return sure ? DRY : VERSTAPPEN_REFERENCE;
+  if (grip > 0.97) return sure ? DRY : follows ? CLEAN_DRY : VERSTAPPEN_REFERENCE;
   if (sure && !weather && grip <= USED && grip > WORN) return RENTAL;
   const id = grip > USED ? 'used' : grip > WORN ? 'rental' : 'worn';
-  return lapOfSet(id, TYRES[id]);
+  return id === 'rental' && follows ? lapOfSet(id, TYRES.cleanRental, 'clean') : lapOfSet(id, TYRES[id]);
 }
 
 return { exact, referenceFor };
@@ -87340,22 +87361,24 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
  * tense    how many times worse he judges at full stress        lap   sd of the pace from lap to lap
  * eyes     m, sd of how he judges a gap     wait  s he sits behind somebody before he dares     scare  share of pace a spin costs him
  * heed     share of the speed he takes off a corner where he has run off the road, for the next laps (default 0: he does not make the link)
+ * wary     share of speed he takes off all corners right after two wheels were in the dirt; gone again within about a lap (MIND.wary)
+ * lesson   share of speed a spin teaches him to leave: for `MIND.learn` laps in full, then slowly less, never quite gone; a second one adds to it
  * plan     0..1 how well he prepares a pass (hangs back for a run, picks his corner)      cover  0..1 how often he covers the inside
  */
 const TEMPER = {
   verstappen: null,
   pro_consistent: { pace: 0.0035, corner: 0.006, raw: [0.008, 0.016], tau: [0.7, 1.6], base: [0.7, 0.9], nerve: [0.85, 1], greed: [0.4, 0.75], temper: [0.1, 0.5], control: [0.88, 1],
-    judge: 0.35, early: 0, tense: 1.3, lap: 0.003, eyes: 0.2, wait: [0.3, 1.2], scare: 0.03, heed: 0.02, plan: [0.8, 1], cover: [0.8, 1] },
+    judge: 0.35, early: 0, tense: 1.3, lap: 0.003, eyes: 0.2, wait: [0.3, 1.2], scare: 0.03, wary: 0.006, heed: 0.02, plan: [0.8, 1], cover: [0.8, 1] },
   fast_inconsistent: { pace: 0.008, corner: 0.013, raw: [0.018, 0.035], tau: [1.2, 3], base: [0.7, 1.05], nerve: [0.6, 0.9], greed: [0.6, 1], temper: [0.3, 0.9], control: [0.5, 0.88],
-    judge: 1.0, early: -0.6, tense: 1.6, lap: 0.007, eyes: 0.4, wait: [0, 0.8], scare: 0.05, plan: [0.4, 0.8], cover: [0.4, 0.9] },
+    judge: 1.0, early: -0.6, tense: 1.6, lap: 0.007, eyes: 0.4, wait: [0, 0.8], scare: 0.05, wary: 0.003, plan: [0.4, 0.8], cover: [0.4, 0.9] },
   average_consistent: { pace: 0.014, corner: 0.013, raw: [0.02, 0.04], tau: [1.5, 3], base: [0.5, 0.75], nerve: [0.45, 0.8], greed: [0.3, 0.7], temper: [0.1, 0.7], control: [0.3, 0.75], edge: 0.62,
-    judge: 1.5, early: -0.5, tense: 2, lap: 0.005, eyes: 0.4, wait: [0.8, 3], scare: 0.06, plan: [0.3, 0.7], cover: [0.2, 0.6] },
+    judge: 1.5, early: -0.5, tense: 2, lap: 0.005, eyes: 0.4, wait: [0.8, 3], scare: 0.06, wary: 0.01, plan: [0.3, 0.7], cover: [0.2, 0.6] },
   slow_consistent: { pace: 0.013, corner: 0.013, raw: [0.035, 0.065], tau: [2, 4], base: [0.25, 0.5], nerve: [0.1, 0.5], greed: [0.05, 0.4], temper: [0, 0.4], control: [0.1, 0.5],
-    judge: 1.35, early: 0.3, tense: 2.2, lap: 0.006, eyes: 0.6, wait: [2.5, 8], scare: 0.09, plan: [0.1, 0.4], cover: [0, 0.2] },
+    judge: 1.25, early: 0.8, tense: 2.2, lap: 0.006, eyes: 0.6, wait: [2.5, 8], scare: 0.09, wary: 0.015, lesson: 0.02, plan: [0.1, 0.4], cover: [0, 0.2] },
   bad_inconsistent: { pace: 0.02, corner: 0.025, raw: [0.05, 0.1], tau: [2, 5], base: [0.8, 1.15], nerve: [0.35, 0.7], greed: [0.65, 1], temper: [0.4, 1], control: [0, 0.35],
-    judge: 1.45, early: -1.0, tense: 1.8, lap: 0.012, eyes: 1.0, wait: [0, 1], scare: 0.06, plan: [0, 0.2], cover: [0.1, 0.6] },
+    judge: 1.45, early: 0.3, tense: 1.8, lap: 0.012, eyes: 1.0, wait: [0, 1], scare: 0.06, wary: 0.008, lesson: 0.045, plan: [0, 0.2], cover: [0.1, 0.6] },
   complete_noob: { pace: 0.022, corner: 0.03, raw: [0.09, 0.19], tau: [2, 4.5], base: [0.1, 0.4], nerve: [0, 0.3], greed: [0, 0.4], temper: [0, 0.5], control: [0, 0.46],
-    judge: 1.75, early: 1.3, tense: 2.2, lap: 0.016, eyes: 1.3, wait: [3, 12], scare: 0.12, plan: [0, 0], cover: [0, 0] },
+    judge: 1.7, early: 1.7, tense: 2.2, lap: 0.016, eyes: 1.3, wait: [3, 12], scare: 0.12, wary: 0.012, lesson: 0.055, plan: [0, 0], cover: [0, 0] },
 };
 
 /**
@@ -87374,6 +87397,9 @@ const leanOf = (person, trait) => (person ? ((LEAN.sex[person.sex] || {})[trait]
 const MIND = {
   heal: 62,            // s in which two thirds of a lost confidence come back
   knock: 0.75,         // what a spin takes away from a nervous driver (a calm one: half of it)
+  wary: 45,            // s in which two thirds of the care after a trip into the dirt are gone
+  learn: 2.5, unlearn: 2.5, keep: 0.35,     // laps he drives by the lesson of a spin, laps in which two thirds of it fade then, share that stays
+  sober: 4.5,            // m earlier on the brake, and later on the throttle, for that lesson
   moment: 0.12,        // a slide, a trip over the grass
   clean: 0.025,        // what a clean lap at the baseline adds to it, at most `grow` in all
   grow: 0.15,
@@ -87417,7 +87443,7 @@ function createTemperament({ tierId, seed = 1, corners = 0, self = null }) {
 
   const opinion = new Map(self && self.opinion ? Object.entries(self.opinion).filter(([, v]) => Number.isFinite(v)).map(([id, v]) => [+id, clamp(v, -1, 1)]) : []), signals = [];
   const m = {
-    who, conf: who.base, base: who.base, stress: 0, push: 0, fright: 0, laps: (self && self.laps) || 0, clean: true, spins: 0, lapMul: 1, slow: 0,
+    who, conf: who.base, base: who.base, stress: 0, push: 0, fright: 0, wary: 0, lesson: 0, kept: 0, until: 0, laps: (self && self.laps) || 0, clean: true, spins: 0, lapMul: 1, slow: 0,
     /** Per corner: how he takes it this time: { mul: speed, late: m, why }. */
     plan: Array.from({ length: corners }, () => ({ mul: 1, late: 0, err: 0, brave: 0, tense: 0 })),
     opinion,
@@ -87457,8 +87483,10 @@ function createTemperament({ tierId, seed = 1, corners = 0, self = null }) {
     m.stress += (load - m.stress) * Math.min(1, dt / (load > m.stress ? MIND.rise : MIND.calm));
     m.push = Math.max(0, m.push - dt / MIND.pushFor);
     m.fright = Math.max(0, m.fright - dt);
+    m.wary -= m.wary * dt / MIND.wary;
     if (m.push < 0.3) m.conf += (m.base - m.conf) * dt / MIND.heal;
     m.laps += dt * s.v / s.L;
+    if (m.lesson > m.kept && m.laps > m.until) m.lesson -= (m.lesson - m.kept) * dt * s.v / s.L / MIND.unlearn;
     if (opinion.size) fade(dt);
   };
   function fade(dt) { const k = 1 - dt / MIND.fade; for (const [id, o] of opinion) if (Math.abs(o) < 0.02) opinion.delete(id); else opinion.set(id, o * k); }
@@ -87480,10 +87508,12 @@ function createTemperament({ tierId, seed = 1, corners = 0, self = null }) {
     const risk = m.risk(), up = Math.max(0, risk), down = Math.max(0, -risk), novice = m.missing() / who.raw;
     p.err = T.judge * gauss() * (1 + (T.tense - 1) * m.stress) * (1 + 0.6 * novice);
     p.brave = MIND.brave * (up * (1.3 - who.control) + chase * who.greed * (1.15 - who.control)) - T.early * (1 + 1.5 * down) - 1.5 * down;
+    p.brave -= MIND.sober * m.lesson;
     p.tense = m.stress; p.risk = risk;
-    p.late = clamp(p.err + p.brave - 1.2 * m.burnt[c], -9, 7);
+    const wary = m.push > 0.3 ? 0 : (T.wary || 0) * m.wary;      // (who pushes to win time back does not think of it)
+    p.late = clamp(p.err + p.brave - 1.2 * m.burnt[c] - 80 * wary, -9, 7);
     m.burnt[c] *= 0.88; m.wide[c] *= 0.95;
-    p.mul = who.pace * who.corner[c] * m.lapMul * (1 - m.missing()) * (1 + MIND.bold * up - T.scare * down) * (1 - 0.02 * m.stress * (1 - who.control)) * (1 - (T.heed || 0) * m.wide[c]);
+    p.mul = who.pace * who.corner[c] * m.lapMul * (1 - m.missing()) * (1 + MIND.bold * up - T.scare * down) * (1 - 0.02 * m.stress * (1 - who.control)) * (1 - (T.heed || 0) * m.wide[c]) * (1 - wary) * (1 - (T.lesson || 0) * m.lesson);
     return p;
   };
   /** In plain words: why he came into corner c the way he did. */
@@ -87505,13 +87535,19 @@ function createTemperament({ tierId, seed = 1, corners = 0, self = null }) {
     m.spins++; m.clean = false;
     if (cold) { if (by >= 0) think(by, -0.5, 'spun'); return; }
     if (by >= 0) { think(by, -(0.35 + 0.45 * who.temper), 'spun'); say('armsup', by); } else say(who.temper > 0.45 ? 'thump' : 'shake', -1);
+    // the weak ones have learnt something, and it shows
+    if (T.lesson) { m.lesson = Math.min(2.5, m.lesson + (by >= 0 ? 0.6 : 1)); m.kept = MIND.keep * m.lesson; m.until = m.laps + MIND.learn; m.push = 0; m.conf = Math.max(0, m.conf - MIND.knock * (1 - 0.5 * who.nerve)); }
     // time lost through somebody else makes even a calm one take more risks
-    if (who.fighter || (by >= 0 && who.nerve > 0.8)) { m.push = 1; m.conf = m.base; }
+    else if (who.fighter || (by >= 0 && who.nerve > 0.8)) { m.push = 1; m.conf = m.base; }
     else m.conf = Math.max(0, m.conf - MIND.knock * (1 - 0.5 * who.nerve));
     m.stress = Math.min(1, m.stress + 0.5 * (1 - who.nerve));
   };
+  /** 0..1: how much a spin of his is still on his mind. */
+  m.sober = () => Math.min(1, m.lesson);
   /** A slide he caught, a trip over the grass. */
   m.moment = () => { m.clean = false; if (!cold && !m.push) m.conf = Math.max(0, m.conf - MIND.moment * (1.2 - who.nerve)); };
+  /** Two wheels or more in the dirt for a moment: he takes it a little easier for a while. */
+  m.dipped = () => { m.wary = 1; };
   /** Over the edge with all four wheels, on his own, on the way through corner c. */
   m.ranWide = (c) => { if (c >= 0) m.wide[c] = Math.min(3, m.wide[c] + 1); };
   /** Somebody touched him. mine: it was his own doing. */
@@ -87620,6 +87656,7 @@ const FEET = { fear: [0.7, 4.2], hold: [0.35, 0.5], grab: 1, flinch: 0.5 };
 const ATTACK = { near: 7, dare: [2.5, 3.5], reach: 6.5, run: 1.6, cover: 1.2, aside: 1.5 };
 /** What a regular's opinion of somebody (0..1) adds to the pressure his planner puts on him (js/race/racecraft.js, w.push), and what liking him takes away. */
 const REGULAR = { grudge: 0.7, likes: 0.4 };
+const NOTHING = [];
 /** A tier without a `manners` block. */
 const NO_MANNERS = { react: 0, foresee: 0, run: 0, gap: 0, see: 0, room: 0, catch: 0, yield: 0, wait: 0 };
 /** How a tier without a `wet` block drives in a weather. */
@@ -87631,6 +87668,8 @@ const NO_WET = { delay: 4, err: 0.04, care: 0.05, line: 0.8, catch: 0.7, push: 0
  * lateral - tight x curvature: m/s^2 at full grip on a wet line. whirl: m/s the driven wheels may spin before he lifts.
  */
 const WEATHER = { every: 2, calm: 20, scare: 0.15, slip: 1.3, better: 0.25, lateral: 18, tight: 27, whirl: 1.1, from: 0.35, swing: [0.3, 10, 0.5] };
+/** Near the edge of the road (from so many m to it on, fully `full` m further): m/s across it at the most, and s until he does. */
+const EDGE = { from: 2.4, full: 1, most: 2.4, lag: 0.12 };
 const FF_PREVIEW = 0.10;      // s: the curvature feed-forward looks this far ahead (steering rate limit + yaw lag)
 
 /**
@@ -87780,7 +87819,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
   }
 
   const st = {
-    off: 0, offGoal: 0, passId: -1, passSide: 0, passT: 0, passCool: 0,
+    off: 0, offGoal: 0, swing: 0, dirtT: 0, passId: -1, passSide: 0, passT: 0, passCool: 0,
     thr: 0, noise: 0, spin: 0, spinDir: 0, waitT: 0, dodge: 0, dodgeId: -1, nearT: 99, lockT: 0, towing: false, offTrackT: 0, stuckT: 0, lastS: -1, e: 0, vt: 0, wff: 0, mode: 'race',
     launch: false, launchN: NaN, merge: false, flagT: 0,
     askedT: 0, held: 0, heldId: -1, corner: -1, late: 0, gas: 0, panic: 0, over: 0, why: '', cover: 0, coverC: -1, aside: 0, asideId: -1, tailT: 0, tailId: -1, moment: false, besideId: -1, besideT: 0, touchId: -1, touchT: 99, touchHard: 0, dare: 0,
@@ -87956,7 +87995,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
   }
 
   function reset() {
-    st.off = 0; st.offGoal = 0; st.passId = -1; st.passSide = 0; st.passT = 0; st.passCool = 0;
+    st.off = 0; st.offGoal = 0; st.swing = 0; st.passId = -1; st.passSide = 0; st.passT = 0; st.passCool = 0;
     st.thr = 0; st.noise = 0; st.spin = 0; st.spinDir = 0; st.waitT = 0; st.lockT = 0; st.offTrackT = 0; st.stuckT = 0; st.lastS = -1;
     st.launch = !craft; st.launchN = NaN; st.merge = false;
     st.why = st.spinWhy = ''; st.whyT = 99; st.panic = 0; st.touchT = 99; st.touchMine = false; st.aside = 0; st.asideId = -1; st.cover = 0; st.held = 0; st.dare = 0;
@@ -87977,6 +88016,9 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     const off = st.offTrackT > 0.2 || (Math.abs(Math.atan2(kart.v || 0, Math.max(3, v))) > 0.45 && v > 6);
     if (off && !st.moment && st.spin === 0) mind.moment();
     st.moment = off;
+    let dirt = 0; for (const w of kart.wheels || NOTHING) if (w.surface && w.surface.kind === 'grass' && !w.air) dirt++;
+    st.dirtT = dirt > 1 ? st.dirtT + dt : 0;
+    if (st.dirtT > 0.25) mind.dipped();
     // through a corner side by side without a touch: he remembers that, too
     if (beside && beside.id === st.besideId && kapBase[j0] * kapBase[j0] * v * v * v * v > 40) { st.besideT += dt; if (st.besideT > 1.2 && st.touchT > 2) { mind.gaveRoom(beside.id); st.besideT = -6; } }
     else if (beside && beside.id !== st.besideId) { st.besideId = beside.id; st.besideT = 0; }
@@ -88093,7 +88135,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
           const ahead = o.n + w.vn * mn.see - lerpArr(line.n, gridIndex(s + d + v * mn.see));
           relS = sep >= 0 ? Math.max(relN, Math.min(ahead, relN + 1)) : Math.min(relN, Math.max(ahead, relN - 1));
         }
-        const room = human ? mn.room - 0.14 * mind.grudge(o.id) + 0.1 * mind.likes(o.id) : mn.room;      // (whom he does not like gets less)
+        const room = human ? mn.room - 0.14 * mind.grudge(o.id) + 0.1 * mind.likes(o.id) + 0.3 * mind.sober() : mn.room;      // (whom he does not like gets less)
         if (sep >= 0) offMin = Math.max(offMin, relS + RACECRAFT.sideGap + room);
         else offMax = Math.min(offMax, relS - RACECRAFT.sideGap - room);
       }
@@ -88185,7 +88227,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
         const hwT = frame.halfWidth(s + tgt.ds) - RACECRAFT.edgeMargin, lineT = lerpArr(line.n, gridIndex(s + tgt.ds));
         const want = relT + st.passSide * RACECRAFT.sideGap;
         // the gap has closed (they moved over, the track narrowed): give the move up rather than drive off the road
-        st.late > -9 && tgt.ds > -0.4 && tgt.ds < ATTACK.reach && (st.dare = (ATTACK.dare[0] + ATTACK.dare[1] * mind.who.greed) * (0.5 + 0.5 * clamp(mind.conf, 0, 1.2)));
+        st.late > -9 && tgt.ds > -0.4 && tgt.ds < ATTACK.reach && (st.dare = (ATTACK.dare[0] + ATTACK.dare[1] * mind.who.greed) * (0.5 + 0.5 * clamp(mind.conf, 0, 1.2)) * (1 - mind.sober()));
         if (Math.abs(lineT + want) > hwT + 0.35 && Math.abs(tgt.ds) > RACECRAFT.kartLength + 0.6) { st.passSide = 0; st.passId = -1; st.passCool = 1.5; }
         else if (st.passSide > 0) offMin = Math.max(offMin, want);
         else offMax = Math.min(offMax, want);
@@ -88197,7 +88239,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
       const so = s + blocker.ds, jo = gridIndex(so);
       const hwo = frame.halfWidth(so) - RACECRAFT.edgeMargin, lineAtO = lerpArr(line.n, jo);
       const dv = v - blocker.v;
-      const eager = st.held > mind.who.wait * (1 + mind.stress) - 3 * mind.grudge(blocker.id), seenGap = blocker.ds + mind.eyes;
+      const eager = st.held > mind.who.wait * (1 + mind.stress) - 3 * mind.grudge(blocker.id) + 6 * mind.sober(), seenGap = blocker.ds + mind.eyes;
       const closing = (dv > 0.7 && (blocker.ds - RACECRAFT.kartLength) / dv < 3.5) || (eager && seenGap < 5.5 && latUse < 0.5 && myPlan > blocker.v + 0.3);
       let dive = false, inside = 0, cornerNear = false;
       {
@@ -88286,12 +88328,16 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
       goalOff = clamp(clamp(towRel, -1.6, 1.6), Math.min(0, -lim - lineN), Math.max(0, lim - lineN));
     }
     goalOff = clamp(goalOff, roadMin, roadMax);
-    st.offGoal = goalOff;
+    st.offGoal = goalOff; const offWas = st.off;
     const dOff = st.offGoal - st.off, mOff = RACECRAFT.lateralRate * dt * (0.5 + 0.5 * clamp(v / 8, 0, 1)) * (towing ? 0.5 : 1);
     if (st.merge && (Math.abs(dOff) < 0.15 || v > 16 || st.passSide !== 0 || offMin > -Infinity || offMax < Infinity)) st.merge = false;
     const mNow = st.merge ? Math.min(mOff, RACECRAFT.mergeSlope * v * dt) : mOff;
     st.off += clamp(dOff, -mNow, mNow);
     if (st.off > roadMax) st.off = Math.max(roadMax, st.off - 5 * dt); else if (st.off < roadMin) st.off = Math.min(roadMin, st.off + 5 * dt);
+    // Beside his line and near the edge: he goes where the place he aims for is going, not where the line points. The line may be on its
+    // way to that very edge, and steering along it while he moves in from it took the outer wheels into the dirt.
+    const out0 = pos.n < 0 ? -1 : 1, inward = craft ? 0 : Math.min(0, (st.off - offWas) * out0 / dt) * clamp((Math.abs(pos.n) - hw + EDGE.from) / EDGE.full, 0, 1);
+    st.swing += (Math.max(inward, -EDGE.most) * out0 - st.swing) * Math.min(1, dt / EDGE.lag);
     if (st.launch) st.off = st.launchN - lineN;
     if (plan) st.off = plan.off;
     if (clear) {
@@ -88390,7 +88436,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     const dFF = carry !== 0 ? carry + dGeom : wff > 0 ? wff * lerpArr(baseLine.ffS, jf) * maxSteer + (1 - wff) * dGeom : dGeom;
     const lc = (D ? D.lcBase + D.lcGain * v : (tier.lcBase ?? 3.0) + (hand ? hand.lcGain : tier.lcGain ?? 0.42) * v) * (tier.lookTight || 1) / (slippery ? gRoot : 1);
     const turnIn = clamp(Math.atan(e / lc), -0.5, 0.5);
-    const ePsi = wrapAngle(kart.psi - (psiRef - turnIn));
+    const ePsi = wrapAngle(kart.psi - (psiRef - turnIn + (lanes ? 0 : Math.atan(st.swing / Math.max(6, v)))));
     let delta = dFF - (D ? D.kPsi : hand ? hand.kPsi : tier.kPsi ?? 2.0) * ePsi - (hand ? hand.kR : D && D.kR !== undefined ? D.kR : lanes && !wet ? kR0 : tier.kR ?? 0) * (kart.r - v * kap);
     let slide = 0, slip = 0;
     if (craft && st.spin === 0) {
@@ -91330,18 +91376,18 @@ const { mulberry32 } = __mod_geo;
 const words = (s) => s.trim().split(/\s+/);
 /** One word each, at most 11 letters (they stand in the running order). The people of race night (js/race/nightPeople.js) are not among them. */
 const DRIVER_NAMES = {
-  italian: words(`Marco Luca Matteo Alessandro Davide Simone Giulia Chiara Stefano Lorenzo Giorgio Enzo Elisa Franco Nicola
+  italian: words(`Marco Dino Matteo Alessandro Davide Simone Giulia Chiara Stefano Lorenzo Giorgio Enzo Elisa Franco Nicola
     Pietro Sofia Tommaso Gianni Aurora Beatrice Claudio Edoardo Fabio Gaia Leonardo Martina Michele Nino
     Patrizia Raffaele Riccardo Salvatore Silvia Tiziano Umberto Valentina Vittorio Ettore Giacomo Serena Mirko
     Ludovica Alberto Emma Sandro Federica Gabriele Ginevra Massimo Donato Carlotta`),
   foreign: words(`Oliver Harry Emily Jack Charlotte George Megan Callum Ryan Ethan Lucy Toby Jonas Lena Felix Klara Matthias Anja
     Pierre Camille Antoine Pablo Lucia Javier Tiago Joana Sven Freya Lars Mikkel Aino Jarno Katya Milan Zuzana Marek Piotr
-    Andrej Luka Tomaz Yuki Haruto Mei Jin Priya Arjun Omar Leila Kofi Amara Mateus Diego Noah Liam Chloe Hannah Finn Sam Alex`),
+    Andrej Janko Tomaz Yuki Haruto Mei Jin Priya Arjun Omar Leila Kofi Amara Mateus Diego Noah Liam Chloe Hannah Finn Sam Alex`),
   nickname: words(`Brum Sgommo Cordolo Kekko Gigi99 TurboNonna Zolletta Bubu Lillo Pippo77 Er_Curva xDrift Skiddy TJ LowRider NoBrakes
     Kerbal Pedro_K AFK_Andy GG_Gio Wobble Mozza ProntoVai Lollo88 Ciccio DJ_Apex Slipstreem Vroomba BigMike Spinny Frenotardi JJ
     MrGrip Tornado Sbandix Tappo Polpetta Gommino Rookie_Ro KartAttack Biscotto LateLuke Jaybee Nitro_Nic Pistacchio AleX_7`),
 };
-// Whose names they are. Italian use decides (Andrea, Nicola, Luca, Simone and Gabriele are men); a name in neither list,
+// Whose names they are. Italian use decides (Andrea, Nicola, Dino, Simone and Gabriele are men); a name in neither list,
 // also one typed by hand, fits anybody (JJ, Alex, Yuki). The clothes follow it: js/race/wardrobe.js.
 const WOMEN = new Set(words(`giulia chiara elisa sofia aurora beatrice gaia ilaria martina patrizia silvia valentina serena ludovica emma noemi
     federica ginevra carlotta emily charlotte megan lucy lena klara anja camille lucia ines joana freya aino katya zuzana mei priya
@@ -108686,6 +108732,9 @@ const { encode, findDuel, DUEL_LAPS } = __mod_duelcode;
 //   const duel = createDuel({ drive, menu, hud, race, rivals, KART, Kart, TRACKS, physics, playerDirt, daylight() -> id, copy(text) -> Promise<bool>, formatTime, hudEl, tracks, ice })
 //   menu.addMode(duel.mode)
 //   duel.receive(text) -> bool       a pasted text: true if there was a code of ours in it
+//   duel.inviteWith({ name, me, send(code) -> Promise<{ reply, answer }>, cancel() })      the panel for an invitation that goes to one friend by
+//                                    itself (js/profileonline.js); send() ends with his answer: 'yes' + code, 'cross' (he asks too: call(code)), or not
+//   duel.answerTo(code, { name, me, send(code) -> Promise<bool> }) -> 'ok' | 'old' (another version) | 'no'      join, the answer goes by itself
 //   duel.background()                instead of step() while a replay is on: the friend is still there
 //   duel.clipping(on)                a clip is being made: the page is about to stand still for a while
 //   duel.active                      a race of ours is on. Then once a frame: s = duel.step(dt, input) instead of the physics (it returns
@@ -108794,6 +108843,7 @@ function createDuel(env) {
   let state = 'idle', note = '', net = null, deal = null, code = '', asked = null, copied = null, laps = 5, tiers = [], start = 'back', light = '';           // light: '' as in the settings of the host
   let friend = '', side = 0, number = 0, live = null, hisRace = 0, away = false, awayAt = 0, awayT = 0, card = '', settledT = 0, pole = 0, wish = 0, hisWish = 0, said = '', watching = '', hisFilm = '', filming = false;            // '' | 'replay' | 'clip': what he, and I, are doing after the race      // wish, hisWish: until when (ms) somebody wants to restart, 0: does not
   const him = () => friend || 'Your friend';
+  let post = null, impatient = 0;             // the codes go by themselves: { name, me, send, cancel?, guest: I was invited }
 
   // ------------------------------------------------------------------ do both have the same game?
   let rules = null;
@@ -108822,7 +108872,7 @@ function createDuel(env) {
     const l = el('label', 'duel-field', 'Your name'), i = el('input', 'plain'); i.type = 'text'; i.maxLength = 20; i.autocomplete = 'off'; i.spellcheck = false; i.value = nameBox ? nameBox.value : rivals.me || '';
     nameBox = i; l.append(i); return l;
   }
-  function keepName() { const n = cleanName(nameBox ? nameBox.value : ''); if (n !== (rivals.me || '')) rivals.setMe(n); return n; }
+  function keepName() { if (post) return cleanName(post.me); const n = cleanName(nameBox ? nameBox.value : ''); if (n !== (rivals.me || '')) rivals.setMe(n); return n; }
   function codeBox() {
     const t = el('textarea', 'plain'); t.readOnly = true; t.value = code; t.setAttribute('aria-label', 'The code'); t.addEventListener('focus', () => t.select());
     return t;
@@ -108878,6 +108928,11 @@ function createDuel(env) {
     e.append(dots(d.field.tiers), gridSign(d.field.start));
     return e;
   }
+  /** You ---- him, for as long as it may take (s). */
+  function looking(s) {
+    const way = el('div', 'duel-way'), l = el('i'), u = el('u'), name_ = post ? post.name : him(); u.style.animationDuration = s + 's'; l.append(u); way.append('You', l, name_); way.setAttribute('role', 'status'); way.setAttribute('aria-label', state === 'invited' ? 'Waiting for ' + name_ : 'Looking for the way to ' + name_);
+    return [way, row(button('Cancel', () => hangUp()))];
+  }
   function show(to, text = '') { state = to; note = text; render(); }
   function render() {
     const parts = [];
@@ -108886,15 +108941,15 @@ function createDuel(env) {
     if (state === 'idle' || state === 'failed') {
       const choice = el('div', 'duel-laps'); choice.setAttribute('role', 'group'); choice.setAttribute('aria-label', 'Laps');
       for (const n of DUEL_LAPS) { const b = el('button', '', n + (n === DUEL_LAPS[DUEL_LAPS.length - 1] ? ' laps' : '')); b.type = 'button'; b.setAttribute('aria-label', n + ' laps'); b.setAttribute('aria-pressed', String(n === laps)); b.addEventListener('click', () => { laps = n; for (const c of choice.children) c.setAttribute('aria-pressed', String(c === b)); }); choice.append(b); }
-      parts.push(name(), choice, ...fieldChoice(), row(button('Invite a friend', invite, true)),
-        pasteLine('Invited? '), p(HONEST, 'note'));
+      if (post) parts.push(el('h3', '', post.name), choice, ...fieldChoice(), row(button('Invite', invite, true)), p(HONEST, 'note'));
+      else parts.push(name(), choice, ...fieldChoice(), row(button('Invite a friend', invite, true)), pasteLine('Invited? '), p(HONEST, 'note'));
     } else if (state === 'making' || state === 'answering') { const w = el('div', 'duel-wait'); w.setAttribute('role', 'status'); w.setAttribute('aria-label', 'One moment'); parts.push(w); }
+    else if (post && (state === 'invited' || state === 'answered')) parts.push(...looking(state === 'invited' ? 120 : 45));
     else if (state === 'invited') {
       parts.push(el('h3', '', '1. Send this to your friend'), done(), row(button(copied ? 'Copy again' : 'Copy', copy, !copied)),
         el('h3', '', '2. Your friend pastes it in the game and answers'), pasteLine('Paste the answer here: ', '. Keep this page open.'), row(button('Cancel', () => hangUp())));
     } else if (state === 'finding') {
-      const way = el('div', 'duel-way'), l = el('i'); l.append(el('u')); way.append('You', l, him()); way.setAttribute('role', 'status'); way.setAttribute('aria-label', 'Looking for the way to ' + him());
-      parts.push(way, row(button('Cancel', () => hangUp())));
+      parts.push(...looking(20));
     }
     else if (state === 'asked') {
       parts.push(el('h3', '', 'Race ' + (asked.name || 'a friend') + '?'), p(asked.laps + ' laps'), told(asked), name(), p(HONEST, 'note'), row(button('Join', join, true), button('No, thanks', () => { asked = null; show('idle'); })));
@@ -108919,7 +108974,7 @@ function createDuel(env) {
   function cannot(e) { console.warn('1v1: no code', e); drop(); show('failed', typeof RTCPeerConnection === 'undefined' ? 'This browser cannot connect two computers. Chrome and Edge can.' : 'No code. Are you online? Try again.'); }
   function drop(say) { const n = net; net = null; if (n) n.close(say); }
   /** Everything ends here: the line, and a race that is on. */
-  function hangUp(text = '', draw = true) { drop(true); deal = null; code = ''; asked = null; number = hisRace = 0; away = false; if (draw) show('idle', text); }
+  function hangUp(text = '', draw = true) { clearTimeout(impatient); if (draw && post) { const P = post; post = null; if (P.cancel) P.cancel(); } drop(true); deal = null; code = ''; asked = null; number = hisRace = 0; away = false; if (draw) show('idle', text); }
   async function invite() {
     const me = keepName();
     let line = null;
@@ -108930,10 +108985,21 @@ function createDuel(env) {
       deal = { id, laps, light: light || env.daylight(), field: { tiers: tiers.slice(), start } }; side = 0;
       const mine = await line.host();
       if (net !== line) return;
-      code = message(encode({ kind: 'offer', id, name: me, laps, light: deal.light, rules: fingerprint(), field: deal.field, net: mine }));
+      const bare = encode({ kind: 'offer', id, name: me, laps, light: deal.light, rules: fingerprint(), field: deal.field, net: mine });
+      if (post) { code = bare; show('invited'); await posted(line, post); return; }
+      code = message(bare);
       copied = await env.copy(code);
       if (net === line) show('invited');
     } catch (e) { if (!line || net === line) cannot(e); }
+  }
+  /** The invitation goes to one friend by itself, and his answer comes back. */
+  async function posted(line, P) {
+    const r = await P.send(code);
+    if (net !== line || post !== P) return;
+    if (r.reply === 'cross') { hangUp('', false); r.take(); return; }
+    if (r.reply === 'yes' && receive(r.answer) && state === 'finding') return;
+    drop(); deal = null;
+    show('failed', { no: P.name + ': not now.', busy: P.name + ' is busy.', old: P.name + ' has another version.', late: P.name + ' does not answer.', gone: P.name + ' does not answer.', offline: 'No connection.' }[r.reply] || 'That did not work. Try again.');
   }
   async function join() {
     const me = keepName(), a = asked;
@@ -108945,7 +109011,16 @@ function createDuel(env) {
       deal = { id: a.id, laps: a.laps, light: a.light, field: a.field }; side = 1; friend = a.name;
       const mine = await line.join(a.net);
       if (net !== line) return;
-      code = message(encode({ kind: 'answer', id: a.id, name: me, laps: a.laps, light: a.light, rules: fingerprint(), net: mine }), true);
+      const bare = encode({ kind: 'answer', id: a.id, name: me, laps: a.laps, light: a.light, rules: fingerprint(), net: mine });
+      if (post) {
+        code = bare; show('answered');
+        const there = await post.send(bare);
+        if (net !== line || line.open) return;
+        if (!there) { hangUp('Too late.'); return; }
+        impatient = setTimeout(() => { if (net === line && !line.open) failed(); }, 45000);
+        return;
+      }
+      code = message(bare, true);
       copied = await env.copy(code);
       if (net === line && !line.open) show('answered');
     } catch (e) { if (!line || net === line) cannot(e); }
@@ -108965,16 +109040,16 @@ function createDuel(env) {
       say((c.name || 'Your friend') + ' has another version. You both need the same one.');
       if (env.newer) env.newer();              // (a newer one is offered if there is one: js/update.js)
     }
-    else if (c.kind === 'offer') { hangUp('', false); asked = c; friend = c.name; show('asked'); }
+    else if (c.kind === 'offer') { hangUp('', false); post = null; asked = c; friend = c.name; show('asked'); }
     else if (state !== 'invited' || !deal || c.id !== deal.id) say('Old answer: invite again.');
     else {
-      friend = c.name; show('finding');
+      friend = post ? post.name : c.name; show('finding');
       net.accept(c.net).catch((e) => { console.warn('1v1: the answer was refused', e); failed(); });
     }
     return true;
   }
-  function failed() { drop(); deal = null; show('failed', 'No connection to ' + him() + '. Try with new codes: the other one invites \u00b7 VPN off \u00b7 a phone\u2019s hotspot.'); }
-  function together() { number = hisRace = 0; away = false; show('together'); }
+  function failed() { clearTimeout(impatient); drop(); deal = null; if (post && post.guest) post = null; show('failed', 'No connection to ' + him() + '. Try ' + (post ? 'again' : 'with new codes') + ': the other one invites \u00b7 VPN off \u00b7 a phone\u2019s hotspot.'); }
+  function together() { clearTimeout(impatient); post = null; number = hisRace = 0; away = false; show('together'); }
   function heard(m) {
     if (m instanceof ArrayBuffer) { if (live) live.session.peer.receiveState(m); return; }
     if (m.t === 'here' && Number.isInteger(m.race) && m.race > 0 && m.race < 1e6) { hisRace = m.race; tellStatus(); tellCard(); if (live) begin(); }
@@ -109143,6 +109218,17 @@ function createDuel(env) {
   return {
     get active() { return !!live; }, get state() { return state; }, get live() { return live; }, get code() { return code; }, get line() { return net; }, get card() { return card; },
     receive, step, fingerprint,
+    inviteWith(P) { if (net) return false; hangUp('', false); post = P; menu.open('duel'); show('idle'); return true; },
+    answerTo(text, P) {
+      const c = findDuel(text);
+      if (!c || c.error === 'damaged' || c.kind !== 'offer') return 'no';
+      if (c.error || c.rules !== fingerprint()) return 'old';
+      hangUp('', false); post = { ...P, guest: true }; asked = c;
+      menu.open('duel'); join(); friend = P.name; render();
+      return 'ok';
+    },
+    /** What an invitation says, for the small card: { laps, sign } or null. */
+    offerOf(text) { const c = findDuel(text); return c && !c.error && c.kind === 'offer' ? { laps: c.laps, bots: c.field.tiers.length, sign: () => told(c), old: c.rules !== fingerprint() } : c && c.error === 'newer' ? { old: true } : null; },
     /** A clip is about to be made here, or is finished (js/clipmaker.js divert). */
     clipping(on) { filming = on; if (live) noteWatching(); },
     background() { noteWatching(); tellPrompt(false); },
@@ -109151,6 +109237,7 @@ function createDuel(env) {
       id: 'duel', label: '1v1', title: 'A race against a friend over the internet', layout: 'd2', spot: 'extra3', dock, quickRestart: true,
       get pause() { return { title: '1v1', restart: 'Restart (both)', note: 'The race goes on!' }; },
       open() { if (state === 'failed') state = 'idle'; render(); },
+      closed() { if (post && !net) { post = null; note = ''; } },                 // (the friend he was about to ask: the next time the panel is for anybody)
       start: launch,
       restart: want,                                                   // (R, B on a gamepad, the pause screen: not without the other one)
       /** Left in any way: the other one is told, and the line is closed. */
@@ -109435,7 +109522,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 4, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 5, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -109614,7 +109701,7 @@ const __mod_profilejoin = (() => {
 //   lift(id, best) -> best             what a best of a challenge is worth on today's card: never less than it was
 
 /** The highest version of every part that is understood here. Parts that are not named: any. */
-const VERSIONS = { laps: 1, shared: 1, settings: 1, challenges: 1, career: 1, friends: 1 };
+const VERSIONS = { laps: 1, shared: 1, settings: 1, challenges: 1, career: 1, friends: 1, stats: 1 };
 const MAX_FRIENDS = 200, MAX_GONE = 1000;      // of the copy, most recent first (js/rivals.js keeps 40 on a PC)
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -109711,6 +109798,13 @@ const laps = (a, b, opts, keep = KEEP) => {
   }, isObj);
   return fields(a, b, { best, gone: () => gone });
 };
+/** Two sets of marks (8 hex digits each, one after the other) in one, sorted. */
+function marks(a, b, most = 100000) {
+  const l = [...new Set([a, b].flatMap((t) => (typeof t === 'string' && /^([0-9a-f]{8})*$/.test(t) ? t.match(/.{8}/g) || [] : [])))].sort();
+  return (l.length > most ? l.slice(0, most) : l).join('');
+}
+// stats: { v, best, gone (as laps, for every sector), laps: { layout: marks of all laps }, race: { browser: laps in races } } of js/profilestats.js
+const stats = (a, b, opts) => { const s = laps(a, b, opts); return { ...s, laps: maps(a.laps, b.laps, (x, y) => marks(x, y), (t) => typeof t === 'string'), race: maps(a.race, b.race, Math.max, (n) => fin(n) && n > 0) }; };
 /** The fastest of every kind: { 'd2|fresh|standard': entry } */
 const fastest = (value) => Object.fromEntries(Object.entries((isObj(value) && isObj(value.best) && value.best) || {}).map(([k, m]) => [k, Object.values(isObj(m) ? m : {}).filter(lapOk).sort((e, f) => e.t - f.t || (e.id < f.id ? -1 : 1))[0]]).filter(([, e]) => e));
 
@@ -109818,7 +109912,7 @@ const settings = (a, b) => fields(a, b, { set: (x, y) => maps(x, y, (p, q) => gr
 // the choice of a whole thing (the own look): { v, is, at }: the later one. js/profilesync.js puts it into this form
 const choice = (a, b) => greater(a, b, (o) => [o.is !== undefined ? 1 : 0, num(o.at)]);
 
-const PART = { look: choice, laps, shared: (a, b, opts) => laps(a, b, opts, SHARE), challenges, career, friends, settings };
+const PART = { look: choice, laps, shared: (a, b, opts) => laps(a, b, opts, SHARE), stats, challenges, career, friends, settings };
 
 const knows = (key, value) => !(isObj(value) && fin(value.v) && own(VERSIONS, key) != null && value.v > VERSIONS[key]);
 /** Does this version know how to join the part? If not, it is neither written here nor online. */
@@ -109837,7 +109931,7 @@ function join(a, b, opts) {
   return out;
 }
 
-return { VERSIONS, MAX_FRIENDS, text, sum, same, any, SHARE, fastest, evenings, codeKey, knows, hasRule, joinPart, normal, join };
+return { VERSIONS, MAX_FRIENDS, text, sum, same, any, SHARE, marks, fastest, evenings, codeKey, knows, hasRule, joinPart, normal, join };
 })();
 
 const __mod_profilecloud = (() => {
@@ -109845,7 +109939,7 @@ const { MAIL_END } = __mod_profileconfig;
 // js/profilecloud.js - the only file that knows the online service of the profiles: Firebase, by REST. No DOM, nothing stored here.
 //
 //   const cloud = createCloud({ apiKey, projectId }, { fetch, now })
-//   loginOf(name) -> 'luca' or null       the name as part of an address (and of the documents): one name, one login
+//   loginOf(name) -> 'dino' or null       the name as part of an address (and of the documents): one name, one login
 //   await cloud.enter(name, password, isNew) -> { id, name, ticket }      ticket: to come back without the password
 //   await cloud.resume({ id, name, ticket })                              nothing is asked before it is needed
 //   await cloud.read() -> Map(key -> { v, enc, sum, data (Uint8Array), at })       all parts; at: the version of the document
@@ -109854,6 +109948,12 @@ const { MAIL_END } = __mod_profileconfig;
 //   await cloud.lap(id, doc) -> { v, lap, look, more }           one lap of a friend; why 'gone': it is not there any more
 //   await cloud.cards() -> [{ id, v, name, title, ... }]
 //   cloud.leave(), cloud.ticket
+//   Who is there, and invitations (js/profileonline.js). Every time is one of the service, in ms:
+//   await cloud.here({ state, game }) -> its time          await cloud.away({ last }): not there any more. last: the page is about to close
+//   await cloud.others(since) -> { time, list: [{ id, at, state, game }] }
+//   await cloud.call(guest, offer) -> time                 await cloud.answered(guest) -> { reply, answer } | null (gone)
+//   await cloud.calls() -> { time, list: [{ id, at, offer, reply, was }] }         await cloud.reply(host, { reply, answer, was })
+//   await cloud.drop(guest | null, host | null, { last }): the call to guest, or the one of host to me
 // Everything that goes wrong is a CloudError with a `why`: 'offline' (also: no answer), 'busy', 'conflict' (another PC was quicker: read again),
 // 'login' (the ticket is not good any more), 'wrong' (name or password), 'taken', 'weak', 'closed', 'refused', 'broken'.
 // Neither the password nor a ticket is ever in an error or a log.
@@ -109873,7 +109973,7 @@ function loginOf(name) {
 const toB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const fromB64 = (t) => { const s = atob(t), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return u8; };
 const pack = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v instanceof Uint8Array ? { bytesValue: toB64(v) } : typeof v === 'number' ? { integerValue: String(Math.round(v)) } : { stringValue: String(v) }]));
-const unpack = (f) => { const o = {}; for (const [k, v] of Object.entries(f || {})) o[k] = v.bytesValue !== undefined ? fromB64(v.bytesValue) : v.integerValue !== undefined ? Number(v.integerValue) : v.stringValue; return o; };
+const unpack = (f) => { const o = {}; for (const [k, v] of Object.entries(f || {})) o[k] = v.bytesValue !== undefined ? fromB64(v.bytesValue) : v.integerValue !== undefined ? Number(v.integerValue) : v.timestampValue !== undefined ? Date.parse(v.timestampValue) : v.stringValue; return o; };
 
 const WHY = {
   EMAIL_EXISTS: 'taken', INVALID_LOGIN_CREDENTIALS: 'wrong', EMAIL_NOT_FOUND: 'wrong', INVALID_PASSWORD: 'wrong', WEAK_PASSWORD: 'weak', PASSWORD_DOES_NOT_MEET_REQUIREMENTS: 'weak', MISSING_PASSWORD: 'weak',
@@ -109887,11 +109987,11 @@ function createCloud({ apiKey, projectId }, { fetch = (...a) => globalThis.fetch
   const ROOT = 'projects/' + projectId + '/databases/(default)/documents', DB = 'https://firestore.googleapis.com/v1/' + ROOT, key = '?key=' + encodeURIComponent(apiKey);
   let who = null, ticket = null, token = null, until = 0, turn = 0;      // token: for an hour, never stored. turn: rises with every login
 
-  async function ask(url, { method = 'POST', headers = {}, body } = {}) {
+  async function ask(url, { method = 'POST', headers = {}, body, last = false } = {}) {
     const stop = typeof AbortController === 'function' ? new AbortController() : null, timer = stop && setTimeout(() => stop.abort(), TIMEOUT_MS);
     let r, o = null;
     try {
-      r = await fetch(url, { method, headers, body, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', ...(stop ? { signal: stop.signal } : null) });
+      r = await fetch(url, { method, headers, body, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', ...(last ? { keepalive: true } : stop ? { signal: stop.signal } : null) });
       const t = await r.text();
       try { o = t ? JSON.parse(t) : {}; } catch (e) { /* not from the service: a hotel's own page, for example */ }
     } catch (e) { throw new CloudError('offline'); } finally { clearTimeout(timer); }
@@ -109907,12 +110007,12 @@ function createCloud({ apiKey, projectId }, { fetch = (...a) => globalThis.fetch
     take(o, who.id, who.name);
   }
   /** One call to the database, with a ticket that is good; once more when the service says it is not. */
-  async function data(path, body) {
+  async function data(path, body, last = false) {
     const mine = turn;
     for (let k = 0; ; k++) {
       if (!token || now() > until || k) await renew();
       if (mine !== turn) throw new CloudError('login');
-      try { return await ask(DB + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : null) }, body: body && JSON.stringify(body) }); } catch (e) {
+      try { return await ask(DB + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : null) }, body: body && JSON.stringify(body), last }); } catch (e) {
         if (e.why !== 'expired') throw e;
         if (k) throw new CloudError('login');
       }
@@ -109929,7 +110029,22 @@ function createCloud({ apiKey, projectId }, { fetch = (...a) => globalThis.fetch
     return out;
   }
 
+  const ID = /^[a-z0-9_.-]{1,60}$/, callOf = (guest, host) => { if (!ID.test(guest) || !ID.test(host)) throw new CloudError('gone'); return ROOT + '/calls/' + guest + '/from/' + host; };
+  const stamped = { updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }, timeOf = (o) => Date.parse(o.commitTime) || now();
+  async function query(parent, q) {
+    const rows = await data(parent + ':runQuery', { structuredQuery: q }), l = Array.isArray(rows) ? rows : [];
+    return { time: Date.parse((l.find((r) => r.readTime) || {}).readTime) || now(), list: l.filter((r) => r.document).map((r) => ({ ...unpack(r.document.fields), id: r.document.name.split('/').pop(), was: r.document.updateTime })) };
+  }
+
   return {
+    async here({ state, game }) { return timeOf(await data(':commit', { writes: [{ update: { name: ROOT + '/online/' + who.id, fields: pack({ v: 1, state, game, more: '' }) }, ...stamped }] })); },
+    async away({ last = false } = {}) { if (last && (!token || now() > until)) return; await data(':commit', { writes: [{ delete: ROOT + '/online/' + who.id }] }, last); },
+    others: (since) => query('', { from: [{ collectionId: 'online' }], where: { fieldFilter: { field: { fieldPath: 'at' }, op: 'GREATER_THAN', value: { timestampValue: new Date(since).toISOString() } } }, limit: 60 }),
+    async call(guest, offer) { return timeOf(await data(':commit', { writes: [{ update: { name: callOf(guest, who.id), fields: pack({ v: 1, offer, reply: '', answer: '', more: '' }) }, ...stamped }] })); },
+    async answered(guest) { try { return unpack((await data(callOf(guest, who.id).slice(ROOT.length))).fields); } catch (e) { if (e.code === 'NOT_FOUND') return null; throw e; } },
+    calls: () => query('/calls/' + who.id, { from: [{ collectionId: 'from' }], limit: 10 }),
+    async reply(host, { reply, answer = '', was }) { await data(':commit', { writes: [{ update: { name: callOf(who.id, host), fields: pack({ reply, answer }) }, updateMask: { fieldPaths: ['reply', 'answer'] }, currentDocument: { updateTime: was } }] }); },
+    async drop(guest, host, { last = false } = {}) { if (last && (!token || now() > until)) return; await data(':commit', { writes: [{ delete: callOf(guest || who.id, host || who.id) }] }, last); },
     get id() { return who && who.id; }, get name() { return who && who.name; }, get ticket() { return ticket; },
     async enter(name, password, isNew) {
       const id = loginOf(name);
@@ -110110,7 +110225,229 @@ function createBasket(shelf, most = 300) {
   };
 }
 
-return { LIST_MAX, docOf, pack, unpack, createLaps, readLap, board, kinds, watchable, createBasket };
+return { LIST_MAX, docOf, kindOk, pack, unpack, createLaps, readLap, board, kinds, watchable, createBasket };
+})();
+
+const __mod_profilestats = (() => {
+const { sum, marks } = __mod_profilejoin;
+const { kindOk } = __mod_profilelaps;
+// js/profilestats.js - the numbers on the friends' page: all laps ever driven, and the best time in every sector. No DOM.
+//
+//   createStats({ store, storage, now }) -> { read(online) -> the part 'stats', race(): one more lap in a race, backup: for store.addBackupPart }
+//   packStats(part) -> text for the card          unpackStats(text) -> { laps, sectors: { 'd2|fresh|standard': [s | null, ...] } }
+//   tops(cards, kind) -> [s | null, ...]           the fastest of everybody          ideal(list) -> s | null          the sum of one's own bests
+//
+// The part: { v, best: { 'd2|fresh|standard|0': { lap id: { id, t } } }, gone, laps: { d1: text, d2: text }, race: { browser: n } }
+// Laps are counted as a set: 8 hex digits of every lap's id, so a lap that is on two PCs counts once, and one that is deleted later still counts.
+// Laps of races are not in the lap log. Every browser counts its own (only ever up), and the numbers of all browsers are added.
+
+
+
+const STATS_MAX = 4000, KEY = 'lignanoKartSim.raceLaps', LAPS_MAX = 100000;      // (more than that would be too large for a document: 1500 hours)
+const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o), whole = (n) => Number.isInteger(n) && n >= 0 && n < 1e8;
+
+function createStats({ store, storage = window.localStorage, rand = Math.random }) {
+  const load = () => { try { const o = JSON.parse(storage.getItem(KEY)); if (isObj(o) && /^[0-9a-f]{8}$/.test(o.me) && isObj(o.by)) return o; } catch (e) { /* a new one */ } return { v: 1, me: Math.floor(rand() * 2 ** 32).toString(16).padStart(8, '0'), by: {} }; };
+  const save = (o) => { try { storage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* no room: not counted */ } };
+  const races = () => Object.fromEntries(Object.entries(load().by).filter(([k, n]) => /^[0-9a-f]{8}$/.test(k) && whole(n) && n > 0));
+  return {
+    race() { const o = load(); o.by[o.me] = (whole(o.by[o.me]) ? o.by[o.me] : 0) + 1; save(o); },
+    read(online) {
+      const gone = {}, best = {}, laps = {}, race = races();
+      for (const m of Object.values((online && online.best) || {})) for (const id of Object.keys(m || {})) { const at = store.deletedAt(id); if (at) gone[id] = at; }
+      const dead = (online && online.gone) || {};
+      for (const [k, l] of Object.entries(store.sectorBests(3, (id, e) => dead[id] >= (e.alive || 0)))) best[k] = Object.fromEntries(l.map((e) => [e.id, e]));
+      for (const [layout, ids] of Object.entries(store.driven())) if (ids.length) laps[layout] = marks('', ids.map((id) => sum(id)).join(''), LAPS_MAX);
+      const some = (o) => Object.keys(o).length > 0;
+      return some(best) || some(gone) || some(laps) || some(race) ? { v: 1, best, laps, race, ...(some(gone) ? { gone } : null) } : null;
+    },
+    /** The count goes along in a backup file, and never goes down by one. */
+    backup: { read: () => (Object.keys(races()).length ? { v: 1, by: races() } : null), write(v) { const o = load(); for (const [k, n] of Object.entries((isObj(v) && isObj(v.by) && v.by) || {})) if (/^[0-9a-f]{8}$/.test(k) && whole(n)) o.by[k] = Math.max(n, whole(o.by[k]) ? o.by[k] : 0); save(o); return 0; }, label: ['race lap', 'race laps'] },
+  };
+}
+
+const fastest = (m) => Object.values(isObj(m) ? m : {}).reduce((a, e) => (e && Number.isFinite(e.t) && e.t > 0 && e.t < a ? e.t : a), Infinity);
+function packStats(part) {
+  if (!part) return '';
+  const by = new Map();
+  for (const [k, m] of Object.entries(part.best || {})) { const i = k.lastIndexOf('|'), kind = k.slice(0, i), n = +k.slice(i + 1), t = fastest(m); if (!kindOk(kind) || !(n >= 0 && n < 6) || !Number.isFinite(t)) continue; if (!by.has(kind)) by.set(kind, []); by.get(kind)[n] = Math.round(t * 1000); }
+  let out = 'n=' + (Object.values(part.laps || {}).reduce((n, t) => n + t.length / 8, 0) + Object.values(part.race || {}).reduce((n, x) => n + x, 0));
+  const usual = (k) => (/\|standard$/.test(k) ? 0 : 1);
+  for (const [k, l] of [...by].sort(([a], [b]) => usual(a) - usual(b) || (a < b ? -1 : 1))) { const w = ';' + k + '=' + Array.from(l, (t) => t || 0).join(); if (out.length + w.length <= STATS_MAX) out += w; }
+  return out;
+}
+function unpackStats(text) {
+  const out = { laps: null, sectors: {} };
+  for (const w of (typeof text === 'string' ? text : '').slice(0, STATS_MAX).split(';')) {
+    const i = w.indexOf('='), k = w.slice(0, i), v = w.slice(i + 1);
+    if (k === 'n' && /^\d{1,8}$/.test(v)) out.laps = +v;
+    else if (i > 0 && kindOk(k) && /^\d{1,6}(,\d{1,6}){0,5}$/.test(v)) out.sectors[k] = v.split(',').map((t) => (+t > 0 ? t / 1000 : null));
+  }
+  return out;
+}
+
+function tops(cards, kind) {
+  const out = [];
+  for (const c of cards) (c.sectors[kind] || []).forEach((t, k) => { if (t != null && !(out[k] <= t)) out[k] = t; });
+  return Array.from(out, (t) => t ?? null);
+}
+const ideal = (list, n) => (list && list.length === n && list.every((t) => t != null) ? list.reduce((a, t) => a + t, 0) : null);
+
+return { STATS_MAX, createStats, packStats, unpackStats, tops, ideal };
+})();
+
+const __mod_profileonline = (() => {
+
+// js/profileonline.js - who has the game open, and an invitation to a 1v1 without copying codes. No DOM; js/profilepanel.js shows it.
+//
+//   const online = createOnline({ use, me, where, state, game, notes, disk, now, later })
+//     use(fn)     js/profilesync.js use(): fn gets the open js/profilecloud.js      me() -> { id, in } | null
+//     where()     'page' (the friends' page), 'menu' or '': only then the others are looked for
+//     state()     'free' (can be invited) 'driving' 'busy'       game     text: which version this is
+//     notes       { get, set } (js/profileparts.js)              disk     { get, set }: the count of today's calls
+//   online.of(id) -> null | 'free' | 'driving' | 'busy'          online.game(id)      online.n, online.ids: the friends who are there
+//   online.hidden = true          nobody sees me, nobody can ask me
+//   online.refresh()              the page was opened            online.on(fn)        something has changed
+//   await online.invite(id, offer) -> { reply: 'yes', answer } | { reply: 'no' | 'old' | 'busy' | 'late' | 'gone' | 'left' | 'offline' } | { reply: 'cross', call }
+//   online.hang()                 the invitation is taken back
+//   online.calling                { id, offer, left (ms) } | null: a friend asks          await online.answer(call, reply, answer) -> bool: in time
+//   online.leave()                the page closes or somebody logs out
+//
+// The free limits are the reason for every number here (docs/profiles.md): tests/profile_online.mjs counts ten friends for four hours.
+// Two who invite each other at the same moment: the one whose name comes first takes the invitation of the other one ('cross').
+const BEAT = 100000, RECENT = 240000, LAST = 120000;            // ms: "I am here"; so old may it be; an invitation holds so long
+const TURN = 20000, MENU = 120000, PAGE = 45000, CALLS = 10000, ANSWER = 3000, CROSS = 9000, READS = 1000, WRITES = 300;
+const STATES = ['free', 'driving', 'busy'], ID = /^[a-z0-9_.-]{1,60}$/;
+
+function createOnline({ use, me, where, state, game = '', notes, disk, now = () => Date.now(), later = (fn, ms) => setTimeout(fn, ms) }) {
+  const listeners = new Set(), done = new Set();                       // done: the invitations that have been answered
+  let list = new Map(), who = '', skew = null, beatAt = -Infinity, told = '', lookAt = -Infinity, callsAt = -Infinity, call = null, out = null, over = false, shown = '';
+  const busy = { beat: false, look: false, calls: false, out: false }, rest = { until: 0, n: 0 };
+  // ------------------------------------------------------------------ the calls of today: after so many everything goes slower
+  const day = () => new Date(now()).toISOString().slice(0, 10);
+  let count = { d: day(), r: 0, w: 0 };
+  try { const o = JSON.parse(disk.get('lkOnline')); if (o && o.d === count.d && o.r >= 0 && o.w >= 0) count = { d: o.d, r: +o.r, w: +o.w }; } catch (e) { /* a new day */ }
+  const spend = (r, w) => { if (count.d !== day()) count = { d: day(), r: 0, w: 0 }; count.r += r; count.w += w; disk.set('lkOnline', JSON.stringify(count)); };
+  const thrifty = () => count.d === day() && count.r >= READS, sparing = () => count.d === day() && count.w >= WRITES;
+
+  const clock = () => now() + (skew || 0);
+  const fresh = (e) => clock() - e.at < (thrifty() ? 660000 : RECENT);          // (looked for seldom: then what was seen holds longer)
+  const mine = () => { const m = me(); return m && m.in ? m.id : ''; };
+  const hidden = () => !!(notes.get() || {}).hide;
+  const others = () => [...list.values()].filter(fresh);
+  function tell() {
+    const s = JSON.stringify([others().map((e) => [e.id, e.state, e.game]).sort(), call && call.was, hidden()]);
+    if (s === shown) return;
+    shown = s;
+    for (const fn of [...listeners]) { try { fn(); } catch (e) { console.error('online: a listener failed', e); } }
+  }
+  /** One call, one at a time of its kind. Trouble with the net: a rest that gets longer. */
+  async function go(kind, fn) {
+    if (busy[kind]) return;
+    busy[kind] = true;
+    const his = who;
+    try { await use(async (c) => { const still = () => { if (his !== who || over) throw Object.assign(new Error('left'), { why: 'left' }); }; await fn(c, still); }); rest.n = 0; } catch (e) {
+      if (e.why !== 'left') { rest.until = now() + Math.min(600000, 15000 * 2 ** rest.n++); if (!e.why) console.warn('online', e); }
+    } finally { busy[kind] = false; }
+  }
+  const beat = (st) => { beatAt = now(); told = st; return go('beat', async (c, still) => { spend(0, 1); const t = await c.here({ state: st, game }); still(); skew = t - now(); if (hidden()) await c.away(); }); };       // (hidden meanwhile)
+  function look() {
+    lookAt = now();
+    return go('look', async (c, still) => {
+      const had = skew, from = clock() - RECENT, r = await c.others(from); still();
+      spend(Math.max(1, r.list.length), 0);
+      skew = r.time - now();
+      if (Math.abs(skew - (had || 0)) > 30000) lookAt = -Infinity;             // (this PC's clock is wrong: once more with the right time)
+      list = new Map(r.list.filter((e) => ID.test(e.id) && e.id !== who && STATES.includes(e.state) && Number.isFinite(e.at)).map((e) => [e.id, { id: e.id, at: e.at, state: e.state, game: String(e.game || '').slice(0, 40) }]));
+      tell();
+    });
+  }
+  /** The invitations that lie here for me. Old ones are thrown away. */
+  async function fetchCalls(c, still) {
+    const r = await c.calls(); still();
+    spend(Math.max(1, r.list.length), 0);
+    skew = r.time - now();
+    const good = [];
+    for (const e of r.list) {
+      if (!ID.test(e.id) || e.id === who || !Number.isFinite(e.at) || r.time - e.at > LAST) { spend(0, 1); try { await c.drop(null, e.id); } catch (x) { /* the next time */ } continue; }
+      if (typeof e.offer === 'string' && e.offer && e.reply === '' && !done.has(e.was)) good.push({ id: e.id, offer: e.offer.slice(0, 6000), at: e.at, was: e.was });
+    }
+    still();
+    return good.sort((a, b) => a.at - b.at);
+  }
+  const ask = () => { callsAt = now(); return go('calls', async (c, still) => { const l = await fetchCalls(c, still); call = l.find((e) => call && e.was === call.was) || l[0] || null; tell(); }); };
+
+  // ------------------------------------------------------------------ an invitation of mine
+  function finish(o, result) { if (out !== o) return; out = null; o.done(result); }
+  const drop = (o) => { if (!o.sent) return; o.sent = false; spend(0, 1); use((c) => c.drop(o.guest, null)).catch(() => {}); };
+  const wait = (o) => { o.at = now(); return go('out', async (c, still) => {
+    const last = now() > o.until, r = await c.answered(o.guest); still();
+    spend(1, 0);
+    if (out !== o) return;
+    if (!r) { o.sent = false; finish(o, { reply: 'gone' }); return; }
+    if (r.reply) { drop(o); finish(o, { reply: r.reply, answer: String(r.answer || '').slice(0, 6000) }); return; }
+    if (last) { drop(o); finish(o, { reply: 'late' }); return; }
+    if (who < o.guest && now() - o.cross >= CROSS) { o.cross = now(); const his = (await fetchCalls(c, still)).find((e) => e.id === o.guest); if (his && out === o) { drop(o); done.add(his.was); finish(o, { reply: 'cross', call: his }); } }
+  }); };
+
+  function tick() {
+    if (over) return;
+    try {
+      const T = now(), id = mine(), w = where(), st = state();
+      if (id !== who) { who = id; list = new Map(); call = null; beatAt = lookAt = callsAt = -Infinity; told = ''; rest.until = 0; if (out) finish(out, { reply: 'left' }); tell(); }
+      if (!who) return;
+      if (call && (clock() - call.at > LAST - 10000 || st !== 'free')) { call = null; tell(); }
+      if (out && T > out.until + 15000) { const o = out; drop(o); finish(o, { reply: rest.n || !o.said ? 'offline' : 'late' }); }          // (no net all the time, or this PC was asleep)
+      if (T < rest.until) return;
+      if (!hidden() && (T - beatAt >= (sparing() ? 2 * BEAT : BEAT) || (st !== told && T - beatAt >= TURN && !sparing()))) beat(st);
+      if (w && T - lookAt >= (thrifty() ? 600000 : w === 'page' ? PAGE : MENU)) look();
+      if (w && st === 'free' && !hidden() && !out && others().length && T - callsAt >= (thrifty() ? 6 * CALLS : CALLS)) ask();
+      if (out && out.sent && T - out.at >= ANSWER) wait(out);
+      tell();
+    } finally { later(tick, 1000); }
+  }
+  later(tick, 1000);
+
+  return {
+    of(id) { const e = list.get(id); return e && fresh(e) ? e.state : null; },
+    game(id) { const e = list.get(id); return e ? e.game : ''; },
+    get ids() { return others().map((e) => e.id); },
+    get n() { return others().length; },
+    get hidden() { return hidden(); },
+    set hidden(on) { notes.set({ ...notes.get(), hide: !!on }); beatAt = -Infinity; call = null; if (on && who) { spend(0, 1); use((c) => c.away()).catch(() => {}); } tell(); },
+    refresh() { if (now() - lookAt > 10000 && !thrifty()) lookAt = -Infinity; },
+    on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    get calling() { return call && { ...call, left: Math.max(0, LAST - 10000 - (clock() - call.at)) }; },
+    invite(guest, offer) {
+      if (out) { const o = out; drop(o); finish(o, { reply: 'left' }); }
+      return new Promise((ok) => {
+        const o = out = { guest, until: now() + LAST, at: now(), cross: now(), sent: false, done: ok };
+        use(async (c) => {
+          const still = () => { if (out !== o || over) throw Object.assign(new Error('left'), { why: 'left' }); };
+          const his = (await fetchCalls(c, still)).find((e) => e.id === guest);
+          if (his) { done.add(his.was); finish(o, { reply: 'cross', call: his }); return; }
+          spend(0, 1);
+          await c.call(guest, offer);
+          o.sent = o.said = true;
+          if (out !== o) drop(o);                                      // (taken back while it was on its way)
+        }).catch((e) => finish(o, { reply: e.why === 'left' ? 'left' : 'offline' }));
+      });
+    },
+    hang() { if (out) { const o = out; drop(o); finish(o, { reply: 'left' }); } },
+    async answer(c0, reply, answer = '') {
+      done.add(c0.was);
+      if (call && call.was === c0.was) { call = null; tell(); }
+      spend(0, 1);
+      try { await use((c) => c.reply(c0.id, { reply, answer, was: c0.was })); return true; } catch (e) { return false; }
+    },
+    /** Whoever closes the page is not there any more at once; if that does not get through, after RECENT. */
+    leave() { if (!who) return; const o = out; use(async (c) => { if (!hidden()) c.away({ last: true }).catch(() => {}); if (o && o.sent) c.drop(o.guest, null, { last: true }).catch(() => {}); }).catch(() => {}); beatAt = -Infinity; },
+    stop() { over = true; },
+    get count() { return { ...count }; },
+  };
+}
+
+return { BEAT, createOnline };
 })();
 
 const __mod_profilesync = (() => {
@@ -110123,7 +110460,8 @@ const { STATE_KEY, prefixOf } = __mod_profilespace;
 //     cloud()       a new js/profilecloud.js
 //     parts         { key: { read(online) -> value | null, write(joined), off() -> true: leave it alone just now } }: what is copied (js/profileparts.js)
 //     laps          js/profilelaps.js createLaps(), or null: the laps the friends can watch; their list is the part 'shared'
-//     card(name, shared)    what the friends see: { v, name, title, points, medals, laps, look, more }
+//     stats         js/profilestats.js createStats(), or null: all laps driven and the best sectors, the part 'stats'
+//     card(name, shared, stats)    what the friends see: { v, name, title, points, medals, laps, look, shared, stats, more }
 //     copies        { put(id, value), get(id), list() -> ids, del(id) } promises: safety copies (IndexedDB)
 //     disk, space   js/profilespace.js            idle()   true in the menu and in the pause: only then anything is done
 //   sync.me -> { id, name } | null       sync.state: 'out' 'ok' 'busy' 'offline' 'again' (log in again) 'trouble' 'update'
@@ -110181,9 +110519,9 @@ function newLaps(old, present, at) {
   } catch (e) { return null; }
 }
 
-function createSync({ cloud: makeCloud, parts: given, laps = null, card = null, copies, disk, space = '', idle = () => true, lift, reload = () => {}, halt = () => {}, now = () => Date.now(),
+function createSync({ cloud: makeCloud, parts: given, laps = null, stats = null, card = null, copies, disk, space = '', idle = () => true, lift, reload = () => {}, halt = () => {}, now = () => Date.now(),
   later = (fn, ms) => setTimeout(fn, ms), lock = (fn) => fn(), rand = Math.random }) {
-  const listeners = new Set(), parts = laps ? { ...given, shared: { read: laps.read, write() {} } } : given;
+  const listeners = new Set(), parts = { ...given, ...(laps ? { shared: { read: laps.read, write() {} } } : null), ...(stats ? { stats: { read: stats.read, write() {} } } : null) };
   let cloud = null, turn = 0, state = 'out', known = null, readAt = 0, dirty = false, running = null, tries = 0, due = 0, wait = null, ended = false, first = true, print = null, begun = 0, stamp = 0;
   // ------------------------------------------------------------------ what is remembered
   const load = () => { try { const o = JSON.parse(disk.get(STATE_KEY)); if (o && typeof o === 'object' && o.spaces && typeof o.spaces === 'object') return o; } catch (e) { /* a new one */ } return { v: 1, active: '', spaces: {} }; };
@@ -110271,8 +110609,8 @@ function createSync({ cloud: makeCloud, parts: given, laps = null, card = null, 
     dirty = false; begun = look();
     let newer = false, failed = [], whole = false;
     const wrote = (up) => note((o) => { o.wrote = { ...o.wrote, ...Object.fromEntries([...up].map(([k, d]) => [k, d.sum])) }; });
-    const take = (p) => { list = p.joined.get('shared') || null; if (!idle()) { dirty = true; return; } failed.push(...apply(p.joined)); whole = !['laps', 'challenges'].some((k) => own(parts, k) && !p.joined.has(k) && known0.has(k)); };
-    let known0 = known, list = null;
+    const take = (p) => { list = p.joined.get('shared') || null; sums_ = p.joined.get('stats') || null; if (!idle()) { dirty = true; return; } failed.push(...apply(p.joined)); whole = !['laps', 'challenges', 'stats'].some((k) => own(parts, k) && !p.joined.has(k) && known0.has(k)); };
+    let known0 = known, list = null, sums_ = null;
     if (laps) { laps.name = S.name; const o = known.get('shared'); if (await laps.prepare(o && o.value, idle)) dirty = true; gone(); }
     for (let k = 0; ; k++) {
       known0 = known;
@@ -110297,8 +110635,8 @@ function createSync({ cloud: makeCloud, parts: given, laps = null, card = null, 
       }
     }
     // (only what is whole goes to the friends: never from a PC that has not taken over the laps and scores yet, or does not understand them)
-    if (card && whole && !failed.some((k) => ['laps', 'challenges', 'shared'].includes(k)) && idle()) {
-      const c = card(S.name, list), s = sum(text(c));
+    if (card && whole && !failed.some((k) => ['laps', 'challenges', 'shared', 'stats'].includes(k)) && idle()) {
+      const c = card(S.name, list, sums_), s = sum(text(c));
       if (s !== S.card) { try { await cloud.write({ parts: new Map(), card: c }); gone(); note((o) => { o.card = s; }); } catch (e) { if (e.why !== 'refused') throw e; failed.push('card'); console.warn('profile: the friends page was refused', e.message); } }
     }
     note((o) => { o.at = now(); if (cloud.ticket) o.ticket = cloud.ticket; });
@@ -110393,9 +110731,13 @@ function createSync({ cloud: makeCloud, parts: given, laps = null, card = null, 
     },
     answer(yours) { const a = asked; asked = null; if (!a) return 'out'; if (yours && (mine() || {}).id) throw new Error('this space is somebody else\'s'); return settle(a.who, a.fresh, !!yours); },
     cancel() { asked = null; turn++; },
+    /** Called just before somebody is logged out, while the service still knows him. */
+    leaving() {},
     check,
     /** The scores stay where they are. A second driver leaves the browser to the first one. */
-    leave() { const c = cloud; cloud = null; known = null; if (c) c.leave(); note((o) => { o.ticket = null; }); say('out'); tell(); if (space) go(''); },
+    leave() { api.leaving(); const c = cloud; cloud = null; known = null; if (c) c.leave(); note((o) => { o.ticket = null; }); say('out'); tell(); if (space) go(''); },
+    /** One call to the service, outside the rounds (js/profileonline.js): use((cloud) => ...). */
+    use: async (fn) => { if (!cloud) throw Object.assign(new Error('out'), { why: 'login' }); return fn(cloud); },
     friends: () => { if (!cloud) return Promise.reject(Object.assign(new Error('out'), { why: 'login' })); return cloud.cards(); },
     lap: (id, doc) => { if (!cloud) return Promise.reject(Object.assign(new Error('out'), { why: 'login' })); return cloud.lap(id, doc); },
     changed() { if (cloud && !due) due = now() + WAIT; },
@@ -110448,6 +110790,7 @@ return { WAIT, packPart, openPart, createSync };
 const __mod_profileparts = (() => {
 const { fastest, evenings, codeKey, text } = __mod_profilejoin;
 const { unpack } = __mod_profilelaps;
+const { packStats, unpackStats } = __mod_profilestats;
 const { CARDS } = __mod_challengecards;
 const { scoreOf, standing } = __mod_challengescore;
 // js/profileparts.js - what a profile copies, taken from the game's own stores and given back to them (js/profilesync.js asks). No DOM.
@@ -110457,6 +110800,7 @@ const { scoreOf, standing } = __mod_challengescore;
 //     notes: { get() -> object, set(object) }: kept beside the space: when a taste was last changed, which friends' laps were deleted
 //   P.parts, P.lift, P.card(name, look, shared laps as text)          P.forget(lap): a friend's lap was deleted on purpose
 //   safetyCopies() -> the shelf for the safety copies, in a database of their own
+
 
 
 
@@ -110560,14 +110904,14 @@ function createParts({ store, rivals, challenges, career, settings, defaults, hu
     parts, lift,
     forget(lap) { note((o) => { o.gone = { ...o.gone, [codeKey(lap.code)]: Math.max(now(), (lap.got || 0) + 1) }; }); },
     /** What the friends see. look: packLook() of js/gear, or ''. */
-    card(name, look = '', shared = '') {
+    card(name, look = '', shared = '', stats = null) {
       const s = standing(CARDS, (id) => challenges.best(id), challenges.title);
       const laps = Object.entries(store.bests()).map(([k, e]) => [k, Math.round(e.t * 1000)]).sort((a, b) => (/\|standard$/.test(b[0]) - /\|standard$/.test(a[0])) || (a[0] < b[0] ? -1 : 1));
       let row = '';
       for (const [k, ms] of laps) { const w = k + '=' + ms + ';'; if (row.length + w.length <= 1200) row += w; }
       let medals = '';
       for (const c of CARDS) { const b = challenges.best(c.id), w = c.id + '=' + b + ';'; if (b > 0 && medals.length + w.length <= 1200) medals += w; }
-      return { v: 1, name, title: Math.max(0, Math.min(6, s.title)), points: Math.max(0, Math.min(1000, Math.round(s.profile))), medals, laps: row, look: String(look || '').slice(0, 300), shared, stats: '', more: '' };
+      return { v: 1, name, title: Math.max(0, Math.min(6, s.title)), points: Math.max(0, Math.min(1000, Math.round(s.profile))), medals, laps: row, look: String(look || '').slice(0, 300), shared, stats: packStats(stats), more: '' };
     },
   };
 }
@@ -110585,7 +110929,7 @@ function readCard(c, loginOf) {
   if (!c || typeof c.name !== 'string' || loginOf(c.name) !== c.id) return null;               // (nobody goes by another one's name)
   const map = (t, ok) => Object.fromEntries(String(t || '').slice(0, 1200).split(';').map((x) => /^([\w|.-]{1,60})=(\d{1,8})$/.exec(x)).filter((m) => m && ok(+m[2])).map((m) => [m[1], +m[2]]));
   const int = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : 0);
-  return { id: c.id, name: Array.from(c.name).slice(0, 16).join(''), title: int(c.title, 6), points: int(c.points, 1000), medals: map(c.medals, (v) => v <= 100), laps: Object.fromEntries(Object.entries(map(c.laps, (v) => v > 0)).map(([k, v]) => [k, v / 1000])), look: typeof c.look === 'string' ? c.look.slice(0, 300) : '', shared: unpack(c.shared) };
+  return { id: c.id, name: Array.from(c.name).slice(0, 16).join(''), title: int(c.title, 6), points: int(c.points, 1000), medals: map(c.medals, (v) => v <= 100), laps: Object.fromEntries(Object.entries(map(c.laps, (v) => v > 0)).map(([k, v]) => [k, v / 1000])), look: typeof c.look === 'string' ? c.look.slice(0, 300) : '', shared: unpack(c.shared), total: unpackStats(c.stats).laps, sectors: unpackStats(c.stats).sectors };
 }
 
 return { TASTE, lift, createParts, safetyCopies, readCard };
@@ -110599,6 +110943,7 @@ const __mod_profilepanel = (() => {
 //   The friends have two pages: the laps (a board per layout, tyres and weather; every lap can be watched and raced) and the points.
 //   const p = createProfilePanel({ sync, lapsOf: { kind() -> the kind last driven, label(kind), version(layout), load(card, row) -> Promise<lap>, watch(lap), race(lap), cards: { get(), keep(list) } }, standing() -> { title, points }, best() -> s | null, names, badge(title, px) -> element, gear, formatTime, ask, reads(card), CARDS, COLOURS })
 //     gear: null | { unpackLook(text), picture(look, px) -> Promise<canvas | url | null> }: the friends' looks, once there are any
+//     online, calls: js/profileonline.js and how an invitation gets into the 1v1 (js/main.js). topsOf(cards, kind), idealOf(list, n): js/profilestats.js
 //   p.mode    for menu.addMode(): it stands in no spot on the road, but in the corner
 // Names and everything else of others is only ever set as text.
 const CSS = `
@@ -110609,7 +110954,7 @@ const CSS = `
   .pf-badge { display: inline-flex; flex: none; align-items: center; justify-content: center; }
   .pf-plate { display: inline-grid; grid-template-columns: repeat(6, 1fr); gap: 6%; align-items: end; width: 2.4rem; height: 1.7rem; padding: .3rem .32rem; background: var(--slot); border-radius: .16rem; }
   .pf-plate i { background: #55585a; height: 30%; } .pf-plate i.on { background: var(--accent-2); height: calc(36% + var(--k) * 11%); }
-  #profile .pf-me { display: grid; grid-template-columns: auto 1fr; gap: .1rem 1.1rem; align-items: center; padding: .2rem 0 1.1rem; } #profile .pf-me .pf-badge { grid-row: 1 / span 2; min-width: 5rem; min-height: 4.4rem; }
+  #profile .pf-me { display: grid; grid-template-columns: auto 1fr auto; gap: .1rem 1.1rem; align-items: center; padding: .2rem 0 1.1rem; } #profile .pf-me .pf-badge { grid-row: 1 / span 2; min-width: 5rem; min-height: 4.4rem; }
   #profile .pf-me b { font: 850 1.75rem/1.05 var(--font); overflow-wrap: anywhere; } #profile .pf-state { color: var(--muted); display: flex; align-items: center; gap: .5rem; }
   .pf-dot { width: .8rem; height: .8rem; border-radius: 50%; border: .16rem solid var(--muted); flex: none; } .pf-dot.ok { background: var(--good); border-color: var(--good); } .pf-dot.bad { border-radius: .1rem; border-color: var(--accent-2); background: var(--accent-2); }
   #profile form { display: grid; gap: .8rem; max-width: 24rem; } #profile label { display: grid; gap: .25rem; color: var(--muted); font-size: .95rem; }
@@ -110636,9 +110981,20 @@ const CSS = `
   .pf-line time { font: 750 1.15rem/1.1 var(--font); font-stretch: 84%; text-align: right; } .pf-gap { font: 600 .98rem/1.1 var(--font); font-stretch: 84%; text-align: right; color: var(--muted); }
   .pf-do { display: flex; justify-content: flex-end; gap: .2rem; } .pf-do button { display: grid; place-items: center; width: 2.6rem; height: 2.4rem; border: 0; border-radius: .2rem; background: var(--bg-2); color: var(--text); cursor: pointer; } .pf-do button:hover { background: #3a3e3f; } .pf-do button.wait .pf-ic { opacity: .35; } .pf-do button:disabled { cursor: default; opacity: .4; }
   .pf-more { list-style: none; margin: 0; padding: 0 0 .35rem; } .pf-more li { display: grid; grid-template-columns: minmax(0, 1fr) auto 5.4rem; gap: .6rem; align-items: center; padding: .12rem .5rem .12rem 6.1rem; } .pf-more span { color: var(--muted); font-size: .92rem; } .pf-more li.pf-part { padding-top: .45rem; } .pf-more li.pf-part span { grid-column: 1 / -1; color: var(--text); font-weight: 650; }
+  .pf-secs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 6.2rem; gap: .25rem; padding: 0 .5rem .5rem 2.3rem; } .pf-secs > span { padding: .22rem .5rem; background: var(--bg-2); box-shadow: inset 0 -.16rem #55585a; font: 700 1rem/1.25 var(--font); font-stretch: 84%; text-align: center; white-space: nowrap; }
+  .pf-secs > .own { color: var(--good); box-shadow: inset 0 -.16rem var(--good); } .pf-secs > .top { background: var(--best); color: #17111f; box-shadow: none; } .pf-secs > .top::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .4rem; background: currentColor; transform: rotate(45deg); vertical-align: .08rem; } .pf-secs > .pf-sum { display: flex; align-items: center; justify-content: flex-end; gap: .35rem; background: none; box-shadow: none; color: var(--muted); padding-inline: 0 .2rem; } .pf-sum .pf-ic { width: 1.25rem; height: 1.25rem; }
+  .pf-line .pf-do button { width: 3rem; height: 2.6rem; background: var(--text); color: #14130d; } .pf-line .pf-do button:hover { background: #fff; } .pf-line .pf-do [data-act=race], .pf-do [data-act=invite] { background: var(--accent-2); color: #14130d; } .pf-line .pf-do [data-act=race]:hover, .pf-do [data-act=invite]:hover { background: #ffe25e; } .pf-line .pf-do .pf-ic { width: 1.6rem; height: 1.6rem; }
+  .pf-on { display: inline-block; width: .72rem; height: .72rem; border-radius: 50%; flex: none; background: var(--good); } .pf-on.driving, .pf-on.busy { background: none; box-shadow: inset 0 0 0 .18rem var(--good); } .pf-who .pf-on, .pf-list b .pf-on { margin-left: .5rem; vertical-align: .02rem; } #who .pf-many { display: inline-flex; align-items: center; gap: .3rem; font-weight: 700; flex: none; }
+  .pf-people li { grid-template-columns: 3.4rem minmax(0, 1fr) auto 3.4rem; } .pf-people li.off { opacity: .72; } .pf-num { display: inline-flex; align-items: center; gap: .35rem; font: 700 1.12rem/1.1 var(--font); font-stretch: 84%; } .pf-num .pf-ic { color: var(--muted); } .pf-mine { grid-column: 3; grid-row: 1 / span 2; } .pf-mine .pf-num { font-size: 1.45rem; }
+  .pf-people .pf-do button { width: 3.4rem; height: 2.7rem; } .pf-people .pf-do button { font: 850 1.15rem/1 var(--font); } .pf-people .pf-wheel { display: grid; place-items: center; color: var(--good); }
+  .pf-show { display: flex; align-items: center; gap: .7rem; margin-top: 1rem; padding: .5rem .2rem; border: 0; background: none; color: var(--muted); font: 650 1rem/1.2 var(--font); cursor: pointer; } .pf-show:hover { color: var(--text); } .pf-show i { position: relative; width: 2.5rem; height: 1.35rem; border-radius: .7rem; background: var(--slot); box-shadow: inset 0 0 0 .08rem var(--edge-line); } .pf-show i::after { content: ""; position: absolute; left: .2rem; top: .2rem; width: .95rem; height: .95rem; border-radius: 50%; background: #777b7c; } .pf-show[aria-checked=true] i::after { left: 1.35rem; background: var(--good); }
+  #pfCall { position: absolute; z-index: 6; left: 50%; top: var(--top); transform: translateX(-50%); width: min(27rem, calc(100vw - 1.5rem)); box-sizing: border-box; padding: 1rem 1.1rem .9rem; background: var(--panel); color: var(--text); border-radius: .35rem; border-top: .3rem solid var(--accent-2); box-shadow: 0 .6rem 2rem rgba(0,0,0,.45); } #pfCall .pf-ch { display: flex; align-items: center; gap: .8rem; font: 800 1.45rem/1.15 var(--font); } #pfCall .pf-ch b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #pfCall .pf-ch span:last-child { flex: none; } #pfCall .duel-told { margin: .7rem 0 0; } #pfCall .pf-row { display: flex; gap: .5rem; margin-top: .8rem; } #pfCall .btn { flex: 1; padding-block: .75rem; } #pfCall small { display: block; margin-top: .6rem; color: var(--muted); font-size: .85rem; }
+  #pfCall .pf-left { height: .25rem; margin-top: .8rem; background: var(--bg-2); } #pfCall .pf-left i { display: block; height: 100%; background: var(--accent-2); transform-origin: left; animation: pfLeft linear both; } @keyframes pfLeft { to { transform: scaleX(0); } }
+  #profile > #pfCall { position: static; transform: none; width: auto; margin: 0 1.2rem .8rem; flex: none; }
   .pf-old { color: var(--muted); margin-left: .45rem; display: inline-flex; vertical-align: -.22rem; } .pf-old .pf-ic { width: 1.1rem; height: 1.1rem; }
   .pf-points li { grid-template-columns: 3.4rem minmax(0, 1fr) auto auto; } .pf-points .pf-t { font-size: 1.5rem; }
-  @media (max-width: 560px) { .pf-line { grid-template-columns: 1.3rem 2.4rem minmax(0, 1fr) auto 5.4rem; gap: .35rem; } .pf-line .pf-gap { display: none; } .pf-more li { padding-left: 1rem; } }
+  @media (max-width: 900px) { #start > #pfCall { top: calc(var(--top) + 4rem); } }
+  @media (max-width: 560px) { .pf-line { grid-template-columns: 1.3rem 2.4rem minmax(0, 1fr) auto 5.4rem; gap: .35rem; } .pf-line .pf-gap { display: none; } .pf-more li { padding-left: 1rem; } .pf-secs { padding-left: .5rem; grid-template-columns: repeat(3, minmax(0, 1fr)) 5.4rem; } }
 `;
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; if (tag === 'button') e.type = 'button'; e.append(...kids.filter((k) => k != null && k !== '')); return e; };
 
@@ -110650,6 +111006,9 @@ const DRAW = {
   race: '<path d="M5 22V3h14v10H5"/><path class="f" d="M5 3h4.7v3.4H5zM14.3 3H19v3.4h-4.7zM9.7 6.4h4.6v3.3H9.7zM5 9.7h4.7V13H5zM14.3 9.7H19V13h-4.7z"/>',
   laps: '<circle cx="12" cy="13.5" r="8"/><path d="M12 13.5V9M9.5 2.5h5"/>',
   points: '<circle cx="12" cy="15" r="6.5"/><path d="M8.5 9 5 2.5M15.5 9 19 2.5"/><path class="f" d="m12 11.4 1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3z"/>',
+  friends: '<circle cx="8.5" cy="8" r="3.6"/><path d="M2 20c0-4 2.6-6.4 6.5-6.4S15 16 15 20"/><circle class="f" cx="18.5" cy="8" r="3.2"/>',
+  wheel: '<circle cx="12" cy="12" r="8.5"/><path d="M3.8 11h16.4M12 12v8.2"/><circle class="f" cx="12" cy="12" r="2.4"/>',
+  sum: '<path d="M2.5 17h5.6V12h5.6V7h7.8"/><path class="f" d="M2.5 19.5h19V21h-19z"/>',
   old: '<path d="M6 5h12v5.5l-6 1.5 6 1.5V19H6v-5.5L12 12l-6-1.5z"/><path d="M4 21 20 3"/>',
 };
 const icon = (name) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'pf-ic'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = DRAW[name]; return s; };      // (own drawings, never text from outside)
@@ -110661,7 +111020,7 @@ const WRONG = {
   closed: 'No new drivers now. Ask whoever runs the game.', name: 'Type a name.', room: 'This browser is full. Nothing was changed.', copy: 'No safety copy possible here. Nothing was changed.', other: 'That did not work.',
 };
 
-function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null, gear = null, formatTime: ft, ask, readCard, medalsOf, nameOk, boardOf, kindsOf }) {
+function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null, gear = null, formatTime: ft, ask, readCard, medalsOf, nameOk, boardOf, kindsOf, online, calls, topsOf, idealOf, nSectors }) {
   if (!document.getElementById('profileCss')) { const s = el('style', '', CSS); s.id = 'profileCss'; document.head.append(s); }
   const sign = (title, px) => { const b = el('span', 'pf-badge', badge ? badge(title, px) : plate(title)); b.title = names[title] || ''; return b; };
   const who = el('button', ''), close = el('button', 'close', '×'), body = el('div', 'scroll'), foot = el('div', 'pf-foot'), box = el('section', 'dock', el('header', '', el('h2', '', 'Drivers'), close), body, foot);
@@ -110670,10 +111029,12 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
 
   function corner() {
     const me = sync.me, s = standing();
-    who.replaceChildren(sign(s.title, 38), el('span', '', me ? me.name : 'Log in'));
+    const n = me && me.in ? online.n : 0, many = n ? el('span', 'pf-many', el('i', 'pf-on'), String(n)) : null;
+    if (many) many.title = n + (n > 1 ? ' friends are' : ' friend is') + ' online';
+    who.replaceChildren(...[sign(s.title, 38), many, el('span', '', me ? me.name : 'Log in')].filter(Boolean));
     who.classList.toggle('mind', sync.state === 'again' || sync.state === 'trouble' || sync.state === 'update');
     who.title = me ? SAY[sync.state] || '' : 'Your scores online, your friends’ laps';
-    who.setAttribute('aria-label', (me ? me.name + ', ' + (names[s.title] || '') : 'Log in') + (who.classList.contains('mind') ? '. ' + who.title : ''));
+    who.setAttribute('aria-label', (me ? me.name + ', ' + (names[s.title] || '') : 'Log in') + (many ? ', ' + many.title : '') + (who.classList.contains('mind') ? '. ' + who.title : ''));
   }
   const focus = (q) => { const e = body.querySelector(q) || foot.querySelector(q); if (e && !box.hidden) e.focus({ preventScroll: true }); };
   const button = (text, cls, fn) => { const b = el('button', 'btn' + (cls ? ' ' + cls : ''), text); b.addEventListener('click', fn); return b; };
@@ -110728,6 +111089,49 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
       return li;
     }));
   }
+  // ------------------------------------------------------------------ who is there
+  const HOW = { free: 'online', driving: 'driving', busy: 'busy' };
+  function dot(id) { const s = online.of(id); if (!s) return null; const d = el('i', 'pf-on ' + s); d.title = HOW[s]; d.setAttribute('role', 'img'); d.setAttribute('aria-label', HOW[s]); return d; }
+  const number = (n) => { if (n == null) return null; const s = el('span', 'pf-num', icon('laps'), n.toLocaleString('en-GB')); s.title = n.toLocaleString('en-GB') + ' laps driven'; return s; };
+  function invite(c) {
+    const old = calls.old(c.id);
+    if (!old) { calls.invite(c.id, c.name); return; }
+    if (old === 'me') calls.update();
+    tell(old === 'me' ? 'Update your game first.' : old === 'he' ? c.name + ' has to update the game first.' : 'You two have different versions. Update both.');
+  }
+  function present(all) {
+    const me = sync.me, rank = (c) => ({ free: 0, driving: 1, busy: 1 })[online.of(c.id)] ?? 2, l = all.filter((c) => !me || c.id !== me.id).sort((a, b) => rank(a) - rank(b) || (a.name < b.name ? -1 : 1)).slice(0, 60);
+    const show_ = el('button', 'pf-show', el('i'), 'Show me online');
+    show_.setAttribute('role', 'switch'); show_.setAttribute('aria-checked', String(!online.hidden));
+    show_.addEventListener('click', () => { online.hidden = !online.hidden; people(); focus('.pf-show'); });
+    return [el('ul', 'pf-list pf-people', ...l.map((c) => {
+      const s = online.of(c.id), act = el('span', 'pf-do'), li = el('li', s ? '' : 'off', sign(c.title, 46), el('b', '', c.name, dot(c.id)), number(c.total), act);
+      if (!c.total) li.children[1].style.gridColumn = '2 / 4';
+      li.dataset.id = c.id;
+      if (s === 'free') { const b = el('button', '', '1v1'); b.title = '1v1 with ' + c.name; b.setAttribute('aria-label', b.title); b.dataset.act = 'invite'; b.addEventListener('click', () => invite(c)); act.append(b); } else if (s === 'driving') { const w = el('span', 'pf-wheel', icon('wheel')); w.title = 'driving'; act.append(w); }
+      return li;
+    })), show_];
+  }
+  // a friend asks: a small card, only in the menu
+  let card = null, cardOf = '', unknown = '';
+  function ring() {
+    const c = online.calling, at = menuBox();
+    if (!c || !at) { if (card) { const had = card.contains(document.activeElement); card.remove(); card = null; cardOf = ''; if (had) (box.hidden ? who : close).focus({ preventScroll: true }); } return; }
+    if (cardOf === c.was) { if (card.parentNode !== at) place(at); return; }
+    const from = (list || []).find((x) => x.id === c.id), o = calls.offerOf(c.offer);
+    if (!o) { online.answer(c, 'no'); return; }                                                          // (nothing that can be read)
+    if (o.old) { online.answer(c, 'old'); return; }
+    // (the name is the one of the login, not the one in the invitation)
+    if (!from) { if (unknown === c.was && listAt) online.answer(c, 'no'); else { unknown = c.was; listAt = 0; ask_().then(() => { if (listAt) ring(); else setTimeout(ring, 3000); }); } return; }
+    if (card) card.remove();
+    const yes = button('Accept', 'drive', () => { const l = calls.accept(c, from.name); if (l !== 'ok') ring(); }), no = button('No', '', () => { online.answer(c, 'no'); }), left = el('i');
+    left.style.animationDuration = c.left / 1000 + 's';
+    card = el('div', '', el('div', 'pf-ch', sign(from.title, 44), el('b', '', from.name), el('span', '', '1v1 · ' + o.laps + ' laps')), o.sign(), el('div', 'pf-row', yes, no), el('small', '', 'You will see each other’s internet address.'), el('div', 'pf-left', left));
+    card.id = 'pfCall'; card.setAttribute('role', 'alertdialog'); card.setAttribute('aria-label', from.name + ' asks for a 1v1, ' + o.laps + ' laps'); cardOf = c.was;
+    place(at);
+  }
+  const menuBox = () => { const s = document.getElementById('start'); return !s || s.hidden ? null : box.hidden ? s : box; };
+  const place = (at) => { if (at === box) body.before(card); else at.append(card); };
   const day = (at) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   /** Another version of the track or the physics: a kart that is cut through. */
   const old = (r) => { if (lapsOf.version(r.kind.split('|')[0]) === r.of) return null; const s = el('span', 'pf-old', icon('old')); s.title = 'Driven on another version of the game'; s.setAttribute('role', 'img'); s.setAttribute('aria-label', s.title); return s; };
@@ -110755,6 +111159,15 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     if (bad) { if (page === 'friends') people(); tell(bad); }
   }
   function tell(text) { const p = body.querySelector('.pf-said'); if (p) { p.textContent = text; p.hidden = !text; } }
+  /** The best time of every sector: a filled one with a diamond is the fastest of all, one's own others are green. Behind them all of them in one lap. */
+  function sectors(c, top, n) {
+    const l = c.sectors[kind], me = sync.me, whole = idealOf(l, n);
+    if (!l || l.length > n || !l.some((t) => t != null)) return null;
+    const cells = Array.from({ length: n }, (_, k) => { const t = l[k], best_ = t != null && t <= top[k] + 0.0005, e = el('span', best_ ? 'top' : me && c.id === me.id ? 'own' : '', t == null ? '–' : t.toFixed(3)); e.title = 'Sector ' + (k + 1) + (best_ ? ', the fastest of all' : ''); return e; });
+    let s = null;
+    if (whole != null) { s = el('span', 'pf-sum', icon('sum'), ft(whole)); s.title = 'The best sectors in one lap'; }
+    return el('div', 'pf-secs', ...cells, s);
+  }
   function laps(all) {
     const ks = kindsOf(all), last = lapsOf.kind();
     if (!ks.length) return [];
@@ -110763,11 +111176,14 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     pick.setAttribute('aria-label', 'Layout, tyres and weather');
     for (const k of ks) { const o = el('option', '', lapsOf.label(k.kind)); o.value = k.kind; o.selected = k.kind === kind; pick.append(o); }
     pick.addEventListener('change', () => { kind = pick.value; open = ''; people(); focus('.pf-kind select'); });
+    const top = topsOf(all, kind), parts = nSectors(kind);
     const rows = boardOf(all, kind).slice(0, 60).map((r, n) => {
       const c = r.card, more = c.shared.length > (r.best ? 1 : 0), name = more ? el('button', 'pf-who', c.name) : el('span', 'pf-who', c.name), li = el('li', me && c.id === me.id ? 'me' : '');
+      { const d = dot(c.id); if (d) name.append(d); }
       if (r.best) { const o = old(r.best); if (o) name.append(o); }
       li.dataset.id = c.id;
       li.append(el('div', 'pf-line', el('span', 'pf-no', String(n + 1)), sign(c.title, 36), name, el('time', '', ft(r.t)), el('span', 'pf-gap', r.gap > 0.0005 ? '+' + r.gap.toFixed(3) : ''), acts(c, r.best)));
+      const s = sectors(c, top, parts); if (s) li.append(s);
       if (more) {
         name.setAttribute('aria-expanded', String(open === c.id));
         name.addEventListener('click', () => { open = open === c.id ? '' : c.id; people(); const b = [...body.querySelectorAll('.pf-board > li')].find((x) => x.dataset.id === c.id); if (b) b.querySelector('.pf-who').focus({ preventScroll: true }); });
@@ -110784,10 +111200,11 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     const ul = body.querySelector('.pf-friends');
     if (!ul) return;
     for (const b of body.querySelectorAll('.pf-tabs button')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    { const m = body.querySelector('.pf-mine'), own = list && sync.me && list.find((c) => c.id === sync.me.id), n = own && number(own.total); if (m) m.replaceChildren(...(n ? [n] : [])); }
     if (!list) { ul.replaceChildren(el('p', 'pf-note', sync.state === 'offline' ? 'No connection.' : '')); return; }
     // (the list also comes anew by itself: whoever stands on a button stays on it)
-    const at = ul.contains(document.activeElement) ? document.activeElement : null, spot = at && (at.dataset.doc ? '[data-act=' + at.dataset.act + '][data-doc="' + at.dataset.doc + '"]' : at.tagName === 'SELECT' ? 'select' : '[data-id="' + (at.closest('li') || at).dataset.id + '"] .pf-who');
-    ul.replaceChildren(...(tab === 'laps' ? laps(list) : [points(list)]));
+    const at = ul.contains(document.activeElement) ? document.activeElement : null, spot = at && (at.dataset.act === 'invite' ? '[data-id="' + at.closest('li').dataset.id + '"] [data-act=invite]' : at.classList.contains('pf-show') ? '.pf-show' : at.dataset.doc ? '[data-act=' + at.dataset.act + '][data-doc="' + at.dataset.doc + '"]' : at.tagName === 'SELECT' ? 'select' : '[data-id="' + (at.closest('li') || at).dataset.id + '"] .pf-who');
+    ul.replaceChildren(...(tab === 'laps' ? laps(list) : tab === 'points' ? [points(list)] : present(list)));
     if (at) { const b = ul.querySelector(spot) || ul.querySelector('select'); if (b) b.focus({ preventScroll: true }); }
   }
   function state() {
@@ -110801,12 +111218,12 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     page = 'friends';
     const me = sync.me, s = standing(), st = el('span', 'pf-state'), ul = el('div', 'pf-friends');
     st.setAttribute('role', 'status');
-    const said = el('p', 'pf-bad pf-said'), tabs = el('div', 'pf-tabs', ...[['laps', 'Laps'], ['points', 'Points']].map(([id, text]) => { const b = el('button', '', icon(id), text); b.dataset.tab = id; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tab = id; tell(''); people(); }); return b; }));
+    const said = el('p', 'pf-bad pf-said'), tabs = el('div', 'pf-tabs', ...[['laps', 'Laps'], ['points', 'Points'], ['friends', 'Friends']].map(([id, text]) => { const b = el('button', '', icon(id), text); b.dataset.tab = id; b.setAttribute('role', 'tab'); b.addEventListener('click', () => { tab = id; tell(''); people(); if (id === 'friends') online.refresh(); }); return b; }));
     said.hidden = true; said.setAttribute('role', 'alert'); tabs.setAttribute('role', 'tablist');
-    body.replaceChildren(el('div', 'pf-me', sign(s.title, 78), el('b', '', me.name), st), tabs, said, ul);
+    body.replaceChildren(el('div', 'pf-me', sign(s.title, 78), el('b', '', me.name), st, el('span', 'pf-mine')), tabs, said, ul);
     foot.replaceChildren(button('Another driver', '', () => { want = 'other'; typed = ''; form(); }), button('Log out', '', () => { list = null; asking++; sync.leave(); show(); }));
     if (sync.canUndo) { const u = button('Undo the first login', 'pf-undo', undo); u.title = 'These scores were not yours after all'; foot.append(u); }
-    state(); people(); ask_();
+    state(); people(); ask_(); online.refresh();
   }
   async function ask_() {
     if (list && Date.now() - listAt < 60000) return;
@@ -110831,12 +111248,24 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     if (page === 'friends') { if (now !== was) show(); else { state(); if (sync.state === 'ok') { listAt = 0; ask_(); } } }
     was = now;
   });
+  /** Somebody is online who is not in the list yet: the list anew, a few times (his first card may still be on its way). */
+  const sought = new Map(); let again = 0;
+  function newcomer() {
+    clearTimeout(again);
+    if (page !== 'friends' || !list) return;
+    const l = online.ids.filter((id) => (sought.get(id) || 0) < 4 && !list.some((c) => c.id === id));
+    if (!l.length) return;
+    const left = 15000 - (Date.now() - listAt);
+    if (left <= 0) { for (const id of l) sought.set(id, (sought.get(id) || 0) + 1); listAt = 0; ask_(); }
+    again = setTimeout(newcomer, Math.max(1000, Math.min(15000, left > 0 ? left : 15000)));
+  }
+  online.on(() => { corner(); if (page === 'friends' && !loading) { people(); newcomer(); } ring(); });
   corner();
   const api = {
     home: () => {}, corner,
     /** After a lap was watched: the page as it was. */
     back(doc) { api.mode.open({ again: true }); const b = doc && body.querySelector('[data-act=watch][data-doc="' + doc + '"]'); if (b) b.focus({ preventScroll: true }); },
-    mode: { id: 'profile', label: 'Drivers', word: who, dock: box, open({ again } = {}) { want = ''; if (!again) { open = ''; kind = ''; } show(); if (page === 'friends') close.focus({ preventScroll: true }); }, closed() { turn++; asking++; loading = 0; busy = false; sync.cancel(); body.replaceChildren(); foot.replaceChildren(); page = ''; corner(); }, start() {} },
+    mode: { id: 'profile', label: 'Drivers', word: who, dock: box, open({ again } = {}) { want = ''; if (!again) { open = ''; kind = ''; } show(); if (page === 'friends') close.focus({ preventScroll: true }); ring(); }, closed() { turn++; asking++; loading = 0; busy = false; sync.cancel(); body.replaceChildren(); foot.replaceChildren(); page = ''; corner(); ring(); }, start() {} },
   };
   return api;
 }
@@ -110900,6 +111329,8 @@ const { createCloud, loginOf } = __mod_profilecloud;
 const { createSync } = __mod_profilesync;
 const { createParts, safetyCopies, readCard } = __mod_profileparts;
 const { createProfilePanel } = __mod_profilepanel;
+const { createStats, tops: topSectors, ideal: idealLap } = __mod_profilestats;
+const { createOnline } = __mod_profileonline;
 const { createLaps, createBasket, readLap, watchable, pack: packLaps, board: lapBoard, kinds: lapKinds } = __mod_profilelaps;
 const { CARDS, COLOURS, STRENGTHS } = __mod_challengecards;
 const { standing } = __mod_challengescore;
@@ -110986,6 +111417,8 @@ if (window.__exposeGame && window.__sectorsOverride) {
 
 
 // >>> player-profiles
+
+
 
 
 
@@ -115051,8 +115484,12 @@ if (window.__exposeGame) window.__update = update;    // (tests/page_update.py)
     // another window has written the career while nothing of it goes on in this one: take it, or this one could not save its next evening
     window.addEventListener('storage', (e) => { if (/career\.v1\.[ab]$/.test(e.key || '') && !career.busy && menu.section !== 'night' && menu.mode !== night) career.reload(); });
     const laps = createLaps({ store, rivals, look: packed }), basket = createBasket(safetyCopies('lkShared'));
+    // laps in races are not in the lap log: counted here, in every kind of race
+    const stats = createStats({ store, storage: window.localStorage });
+    store.addBackupPart('raceLaps', stats.backup);
+    race.observe({ event(type, d) { if (type === 'lap' && d.racer && d.racer.isPlayer && !race.autopilot) stats.race(); } });
     const sync = createSync({
-      cloud: () => createCloud(config, T ? { fetch: T.fetch } : {}), parts: P.parts, lift: P.lift, laps, card: (name, list) => P.card(name, packed(), packLaps(list)), copies: safetyCopies(), disk, space: SPACE, halt,
+      cloud: () => createCloud(config, T ? { fetch: T.fetch } : window.__exposeGame ? { fetch: async () => { throw new Error('a test page never calls the real service'); } } : {}), parts: P.parts, lift: P.lift, laps, stats, card: (name, list, all) => P.card(name, packed(), packLaps(list), all), copies: safetyCopies(), disk, space: SPACE, halt,
       idle: () => (!running || paused) && !replayActive && !replayOpening && !contextLost, reload: () => location.reload(),
       // one window at a time; where there are no locks (some browsers refuse them for a file) the service's own check of versions is enough
       lock: async (fn) => { let begun = false; try { return await navigator.locks.request('lkProfiles' + SPACE, { ifAvailable: true }, (l) => { begun = true; return l ? fn() : undefined; }); } catch (e) { if (begun) throw e; return fn(); } },
@@ -115092,8 +115529,27 @@ if (window.__exposeGame) window.__update = update;    // (tests/page_update.py)
         return false;
       },
     };
+    // who is there, and the invitation to a 1v1 (js/profileonline.js). In the menu only, and never over a line that is there already
+    const MENUS = ['home', 'race', 'solo', 'grid', 'profile'], myGame = () => (update.build || 0) + '|' + duel.fingerprint().toString(16);
+    const where = () => (running || replayActive || replayOpening || startEl.hidden || contextLost || clips.on || duel.active || duel.line || !MENUS.includes(menu.section) ? '' : menu.section === 'profile' ? 'page' : 'menu');
+    const online = createOnline({
+      use: sync.use, me: () => sync.me, notes, disk, game: myGame(), where,
+      state: () => (where() ? 'free' : running || race.active || duel.active ? 'driving' : 'busy'),
+    });
+    sync.leaving = () => online.leave();
+    window.addEventListener('pagehide', () => online.leave());
+    const calls = {
+      /** Which of the two has to update: 'me', 'he', 'both' (nobody knows) or '' (both have the same). */
+      old(id) { const [b, f] = online.game(id).split('|'), [mine_, own] = myGame().split('|'); return f === own ? '' : +b > +mine_ ? 'me' : +b < +mine_ ? 'he' : 'both'; },
+      invite(id, name) {
+        const take = (call) => { const said = duel.answerTo(call.offer, { name, me: sync.me.name, send: (code) => online.answer(call, 'yes', code) }); if (said !== 'ok') online.answer(call, said); return said; };
+        return duel.inviteWith({ name, me: sync.me.name, cancel: () => online.hang(), send: async (code) => { const r = await online.invite(id, code); return r.reply === 'cross' ? { ...r, take: () => take(r.call) } : r; } });
+      },
+      accept(call, name) { const said = duel.answerTo(call.offer, { name, me: sync.me.name, send: (code) => online.answer(call, 'yes', code) }); if (said !== 'ok') online.answer(call, said); return said; },
+      offerOf: duel.offerOf, update: () => update.offer(),
+    };
     const panel = createProfilePanel({
-      sync, lapsOf, boardOf: lapBoard, kindsOf: lapKinds, standing: mine, names: STRENGTHS, badge: BADGE, gear: GEAR, formatTime: formatSector, ask: (...a) => menu.ask(...a), nameOk: (n) => !!loginOf(n), readCard: (c) => readCard(c, loginOf),
+      sync, online, calls, nSectors: (kind) => (TRACKS[kind.split('|')[0]].sectors || []).length + 1, topsOf: topSectors, idealOf: idealLap, lapsOf, boardOf: lapBoard, kindsOf: lapKinds, standing: mine, names: STRENGTHS, badge: BADGE, gear: GEAR, formatTime: formatSector, ask: (...a) => menu.ask(...a), nameOk: (n) => !!loginOf(n), readCard: (c) => readCard(c, loginOf),
       best: () => { const l = Object.values(store.bests()).map((e) => e.t); return l.length ? Math.min(...l) : null; },
       medalsOf(points) { const out = {}; for (const c of CARDS) { let m = ''; for (const [from, name] of COLOURS) if (points[c.id] >= from) m = name; if (m) out[m] = (out[m] || 0) + 1; } return out; },
     });
@@ -115101,7 +115557,7 @@ if (window.__exposeGame) window.__update = update;    // (tests/page_update.py)
     panel.home = () => menu.open('home');
     menu.addMode(panel.mode);
     if (sync.me && rivals.me == null) rivals.setMe(sync.me.name);
-    if (window.__exposeGame) window.__profile = { sync, panel, parts: P, laps };      // (tests/profile_game.py)
+    if (window.__exposeGame) window.__profile = { sync, panel, parts: P, laps, stats, online, calls };      // (tests/profile_game.py)
   }
 }
 // <<< player-profiles
