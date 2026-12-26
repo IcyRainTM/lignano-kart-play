@@ -1,12 +1,13 @@
 {
-  "build": 2,
+  "build": 3,
   "date": "2026-12-26",
-  "title": "First update",
+  "title": "1.85",
   "news": [
-    "Fresh tyres look fresh in replays",
-    "The buttons at the top left are clear"
+    "+ Turning helmet while loading",
+    "+ Shorter patch notes",
+    "- Karts popping into the menu"
   ],
-  "file": "game-2-34db5de3.html",
-  "size": 25767049,
-  "hash": "34db5de3e473859b62afc5e2d882c11f592ba8225c2f582390eb617b19f4e591"
+  "file": "game-3-416766e4.html",
+  "size": 26071267,
+  "hash": "416766e432a9ffbcb83d123c831ec359587f17cf132a7d59cb82d4e0eae25730"
 }

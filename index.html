@@ -48,7 +48,7 @@ function readVersion(o) {
   if (!o || typeof o !== 'object' || !Number.isInteger(o.build) || o.build < 1 || o.build > 1e9) return null;
   if (typeof o.file !== 'string' || !/^game-[\w-]{1,60}\.html$/.test(o.file)) return null;
   if (!Number.isInteger(o.size) || o.size < 1 || o.size > MAX_BYTES || typeof o.hash !== 'string' || !/^[0-9a-f]{64}$/.test(o.hash)) return null;
-  return { build: o.build, file: o.file, size: o.size, hash: o.hash, date: line(o.date, 20), title: line(o.title, 60), news: (Array.isArray(o.news) ? o.news : []).map((s) => line(s, 80)).filter(Boolean).slice(0, 4) };
+  return { build: o.build, file: o.file, size: o.size, hash: o.hash, date: line(o.date, 20), title: line(o.title, 60), news: (Array.isArray(o.news) ? o.news : []).map((s) => line(s, 80)).filter(Boolean).slice(0, 8) };
 }
 
 /** base: the address of the folder, with a slash at the end. env: stand-ins for tests. */
