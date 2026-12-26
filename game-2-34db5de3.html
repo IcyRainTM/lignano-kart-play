@@ -492,7 +492,8 @@
   #ask .news > span { padding-left: 1.3rem; position: relative; } #ask .news > span::before { content: ""; position: absolute; left: 0; top: .32em; width: .7rem; height: .7rem; background: conic-gradient(#d8301f 25%, #f2efe6 0 50%, #d8301f 0 75%, #f2efe6 0); }
   #ask .load { display: block; width: min(24rem, 70vw); height: 1.1rem; margin: .8rem 0 .2rem; padding: .2rem; box-sizing: border-box; background: var(--slot); border-radius: .2rem; }
   #ask .load i { display: block; height: 100%; width: 0; border-radius: .1rem; background: var(--kerb); }
-  .fresh { position: absolute; left: var(--edge); top: var(--top); display: flex; gap: .4rem; }
+  .fresh { position: absolute; left: var(--edge); top: calc(var(--top) + 3.3rem); display: flex; gap: .5rem; }
+  .fresh .btn { font-size: 1.05rem; padding: .6rem 1rem; box-shadow: 0 .1rem .7rem rgba(0,0,0,.45); }
   #start:not([data-section="home"]) .fresh { display: none; }
   /* <<< desktop-app */
 
@@ -65295,8 +65296,9 @@ function finish(material, own, together = false) {
   material.customProgramCacheKey = () => (together ? 'kartWheels' : 'kartWheel');
   return material;
 }
-/** How far a set has been rolled in after so many metres: a new one has done its out lap (0.2) and changes within a few laps, an old one has done so long ago. */
-function rolledIn(metres, set) { return set === 'fresh' ? 1 - 0.8 * Math.exp(-Math.max(0, metres) / 1100) : 0; }
+/** How far a set has been rolled in after so many metres: a new one has done its out lap and loses its shine slowly. It never looks like a used one: that is
+ *  another set (the player must see at once what he drives on). An old one was rolled in long ago. */
+function rolledIn(metres, set) { return set === 'fresh' ? 0.52 - 0.37 * Math.exp(-Math.max(0, metres) / 2600) : 0; }
 /** The material of many such wheels drawn as instances: dirt, spin and phase of each in the attribute `wheelOwn`. */
 function wheelTwin(material) { return finish(material.clone(), material.userData.wheel, true); }
 
@@ -109384,7 +109386,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 1, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 2, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -109402,7 +109404,7 @@ function createUpdate({ menu, store, hud, idle, home, ready }) {
 
   // ------------------------------------------------------------------ the small buttons in the corner of the main menu
   const corner = el('div', 'fresh'), button = (text, cls, go) => { const b = el('button', 'btn ' + cls, text); b.type = 'button'; b.hidden = true; b.addEventListener('click', go); corner.append(b); return b; };
-  const updateBtn = button('Update', 'drive', () => open()), mineBtn = button('Bring my laps', '', () => bring()), OVER_HERE = 'It replaces the settings here.', deskBtn = button('Put on desktop', '', () => toDesktop());
+  const updateBtn = button('Update', 'drive', () => open()), mineBtn = button('Bring my laps', '', () => bring()), OVER_HERE = 'It replaces the settings here.', deskBtn = button('Put on desktop', 'drive', () => toDesktop());
   document.getElementById('start').append(corner); mineBtn.title = 'Choose the file from the old game. ' + OVER_HERE;
   const newer = () => !!found && found.build > BUILD;
   function draw() {
@@ -113756,8 +113758,8 @@ function updateKartMesh(dt) {
   else omegaR = u / KART.tyre_rear_radius_m;
   animateWheels(playerWheels, kart.delta || 0, omegaF, omegaR, dt, kart.dirt);
   kartMesh.userData.posePedals(input.throttle, input.brake);
-  // looks only: how far these tyres have rolled and how long the race has thrown dirt at it. A taped lap says neither: some laps, then
-  { const s = race.active && !replayActive ? race.session : null, clock = replayActive ? Math.max(0, player.time || 0) + (player.race ? 0 : 100) : s ? s.state.clock : tyreDirt.rolled[0] / 15;
+  // looks only: how far these tyres have rolled and how long the race has thrown dirt at it. A taped lap says neither: just out of the pits, then
+  { const s = race.active && !replayActive ? race.session : null, clock = replayActive ? Math.max(0, player.time || 0) + (player.race ? 0 : 10) : s ? s.state.clock : tyreDirt.rolled[0] / 15;
     kartMesh.userData.age({ metres: 15 * clock, clock }); }
   // a drawn kart (js/race/kartSigns.js): the wheel stands askew, wheel and display tremble; from outside the whole kart does. Never the camera
   const signs = signsNow('ownSigns'), up = signs ? TREMBLE.wheel * signs.shake : 0, side = signs ? TREMBLE.wheel * signs.shake2 : 0;

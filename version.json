@@ -1,13 +1,12 @@
 {
-  "build": 1,
+  "build": 2,
   "date": "2026-12-26",
-  "title": "The game on your desktop",
+  "title": "First update",
   "news": [
-    "An icon on your desktop",
-    "Updates with one button",
-    "Log in, watch and race your friends' laps"
+    "Fresh tyres look fresh in replays",
+    "The buttons at the top left are clear"
   ],
-  "file": "game-1-4f48277b.html",
-  "size": 25766815,
-  "hash": "4f48277b95bd1b5aa6471992a490aa69814912b7c87c06129969f6d8e884a8a9"
+  "file": "game-2-34db5de3.html",
+  "size": 25767049,
+  "hash": "34db5de3e473859b62afc5e2d882c11f592ba8225c2f582390eb617b19f4e591"
 }
