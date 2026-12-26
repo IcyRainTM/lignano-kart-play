@@ -1,12 +1,15 @@
 {
-  "build": 7,
+  "build": 8,
   "date": "2026-12-26",
-  "title": "1.89",
+  "title": "1.90",
   "news": [
-    "+ Space brakes like S on the keyboard",
-    "+ Brake limit works for every key"
+    "+ Garage: your own kart, helmet and clothes",
+    "+ Everybody starts with a beginner's look",
+    "+ Better looks unlock with your title",
+    "+ Friends see your look in the 1v1",
+    "- Other karts on the landing page"
   ],
-  "file": "game-7-d7c507fd.html",
-  "size": 26179820,
-  "hash": "d7c507fdbdf4b30fe42ebf4583287f9a3d0f5a61810b1521b0af96d2d5c3233c"
+  "file": "game-8-9f66e922.html",
+  "size": 31416886,
+  "hash": "9f66e922fbf667791a7919f66a1a901b05060c42b1722f11af796bb8c6c62eb7"
 }
