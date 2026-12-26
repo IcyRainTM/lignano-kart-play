@@ -110254,7 +110254,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 8, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 9, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -113278,7 +113278,7 @@ const CSS = `
   .g-no { width: 5.4rem; border: 0; background: none; text-align: center; font: 900 2.7rem/1 Archivo !important; font-stretch: 118%; transform: skewX(-8deg); appearance: textfield; } .g-no::-webkit-inner-spin-button { display: none; }
   .g-name { width: 7rem; border: 0; border-bottom: .12rem solid #f2efe655; background: none; text-align: center; font: 700 1rem Archivo !important; text-transform: uppercase; user-select: text; } .g-no:focus, .g-name:focus { outline: 0; border-bottom: .12rem solid #ffc20e; }
   @media (max-width: 900px), (max-height: 620px) { .g-slots { left: .6rem; } .g-slots .g-tile { width: 4.4rem; height: 3.3rem; } .g-slots .g-tile.on { width: 5.2rem; } .g-ink { right: .6rem; padding: .7rem .5rem; transform: translateY(-58%) scale(.82); transform-origin: right center; } .g-row { gap: .35rem; bottom: 1rem; } .g-row .g-tile { height: 4.6rem; width: 6.1rem; } .g-row .g-tile.on { height: 5.3rem; width: 7rem; } .g-need { bottom: 7rem; } .g-back { left: .6rem; top: .6rem; } }
-  #mode-garage.fresh::before { content: ''; position: absolute; right: 26px; top: 34px; width: 46px; height: 46px; border-radius: 50%; background: #ffc20e; }
+  #mode-garage.newgear::before { content: ''; position: absolute; right: 26px; top: 34px; width: 46px; height: 46px; border-radius: 50%; background: #ffc20e; }
   @media (prefers-reduced-motion: reduce) { .g-tile, .g-dark, .g-need { transition: none; } .g-cover { animation-duration: .01s; } }`;
 const el = (tag, cls, ...kids) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids.filter(Boolean)); if (tag === 'button') e.type = 'button'; return e; };
 const svg = (html) => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstElementChild; };
@@ -113450,7 +113450,7 @@ function createGarage(T, { renderer, own, progress = null, menu, badge = null, q
     /** Called once when it has closed: what he chose goes onto the kart he drives (js/main.js). */
     after: null,
     /** A dot beside the word in the menu while something new hangs here that he has not seen. Nothing puts itself on. */
-    sign() { const w = document.getElementById('mode-garage'); if (w) { const n = own.fresh().length > 0; w.classList.toggle('fresh', n); w.title = n ? 'Something new for you' : 'Your kart and what you wear'; } },
+    sign() { const w = document.getElementById('mode-garage'); if (w) { const n = own.fresh().length > 0; w.classList.toggle('newgear', n); w.title = n ? 'Something new for you' : 'Your kart and what you wear'; } },
     lost() { dirty = true; },
     open(o = {}) { const g = o.show && itemOf(o.show); if (g) { slot = g.slot; wanted = g.id; } if (menu().section === 'garage') { if (g) go(g.slot, g.id); } else menu().open('garage'); },
     gear: null, own,

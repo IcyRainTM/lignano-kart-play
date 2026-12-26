@@ -1,15 +1,11 @@
 {
-  "build": 8,
+  "build": 9,
   "date": "2026-12-26",
-  "title": "1.90",
+  "title": "1.91",
   "news": [
-    "+ Garage: your own kart, helmet and clothes",
-    "+ Everybody starts with a beginner's look",
-    "+ Better looks unlock with your title",
-    "+ Friends see your look in the 1v1",
-    "- Other karts on the landing page"
+    "- Garage word in the wrong place"
   ],
-  "file": "game-8-9f66e922.html",
-  "size": 31416886,
-  "hash": "9f66e922fbf667791a7919f66a1a901b05060c42b1722f11af796bb8c6c62eb7"
+  "file": "game-9-f4dcfdf5.html",
+  "size": 31416890,
+  "hash": "f4dcfdf5f3393479b37dabece449b335b6ff54e7fb55617cafac09bed92faf60"
 }
