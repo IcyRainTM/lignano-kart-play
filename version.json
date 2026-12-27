@@ -1,17 +1,17 @@
 {
-  "build": 22,
+  "build": 23,
   "date": "2026-12-27",
-  "title": "2.02",
+  "title": "2.03",
   "news": [
-    "+ A page for every driver: click a name",
-    "+ Track, tyres and weather with one click",
-    "+ Laps driven beside every name",
-    "+ New medals",
-    "+ Verstappen holds his kart on rental tyres",
-    "+ Pros prepare their passes",
-    "- Clothes that looked different in the race"
+    "+ Online: nobody gets stuck when somebody leaves",
+    "+ Online: everybody keeps his place on the grid",
+    "+ Garage: white light, true colours, a sun button",
+    "+ Fast drivers plan their attacks",
+    "- Red light in the garage",
+    "- Used and worn tyres in the lists",
+    "- 15 bugs in online races"
   ],
-  "file": "game-22-add87968.html",
-  "size": 35075296,
-  "hash": "add8796808bf638c91056fea9ad0bbba30642c879eec7a7d4cc32dd25e1c6483"
+  "file": "game-23-719d8f4e.html",
+  "size": 35067897,
+  "hash": "719d8f4e39418e489b198a665f6222df87c54e221be232518a9db49d668d000f"
 }
