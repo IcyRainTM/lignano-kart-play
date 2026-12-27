@@ -92401,13 +92401,14 @@ function shuffle(list, rand = Math.random) {
   return list;
 }
 
-/** `count` names, no two alike (capitals do not count). keep: names that stay where they are; whatever is no name is drawn. */
+/** `count` names, no two alike (capitals do not count). keep: names that stay where they are; whatever is no name of the lists above (any more: a setup is stored for long) is drawn. */
+const KNOWN = new Set(Object.values(DRIVER_NAMES).flat().map((n) => n.toLowerCase()));
 function randomNames(count, rand = Math.random, keep = []) {
   const out = [], used = new Set();
   const free = (n) => typeof n === 'string' && n && n.toLowerCase() !== STAR && !used.has(n.toLowerCase());
   for (let k = 0; k < count; k++) {
     let n = typeof keep[k] === 'string' ? keep[k].trim().slice(0, 14) : '';
-    if (!/^\S+$/.test(n) || !free(n)) n = '';
+    if (!KNOWN.has(n.toLowerCase()) || !free(n)) n = '';
     out.push(n);
     if (n) used.add(n.toLowerCase());
   }
@@ -112530,7 +112531,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 17, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 18, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 

@@ -1,12 +1,11 @@
 {
-  "build": 17,
+  "build": 18,
   "date": "2026-12-27",
-  "title": "1.99",
+  "title": "1.100",
   "news": [
-    "+ Every challenge adds points for your title",
-    "+ More to win: 1456 points"
+    "- Old bot names in saved race setups"
   ],
-  "file": "game-17-de8135a3.html",
-  "size": 34604799,
-  "hash": "de8135a37b4db812a382d21d1d78591a11f8dd186c3ee3e86c68ecef6c87787a"
+  "file": "game-18-d14c1dc6.html",
+  "size": 34604955,
+  "hash": "d14c1dc65811b4fd06eb6094af3e0b3212eb5658401d5209e036c516db19bc07"
 }
