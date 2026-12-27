@@ -1,11 +1,17 @@
 {
-  "build": 19,
+  "build": 20,
   "date": "2026-12-27",
-  "title": "1.101",
+  "title": "2.0",
   "news": [
-    "- Wrong names in race night"
+    "+ Online: three players, up to 17 karts",
+    "+ Online: qualifying, or drag the grid",
+    "+ The race goes on when somebody leaves",
+    "+ Dirty driving costs points: from Clean to Despicable",
+    "+ Little films of your worst contacts",
+    "+ Three stars beyond the Verstappen title",
+    "- Empty bar at the top title"
   ],
-  "file": "game-19-47fc1137.html",
-  "size": 34605202,
-  "hash": "47fc1137be15045b351587c48db67c46325a12e6e2b14e9e85a62e8f8b6a06a5"
+  "file": "game-20-d9d7aa29.html",
+  "size": 34692852,
+  "hash": "d9d7aa299a2e28f6bef53b7af46fb9853f91084179c0ddbd4d2155d57557c5e5"
 }
