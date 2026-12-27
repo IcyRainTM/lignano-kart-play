@@ -105335,11 +105335,11 @@ const __mod_challengecards = (() => {
 //   clean    true: a place or metres won by a hit do not count (js/challengejudge.js FOUL.clear)      margin: s in hand that make a win worth 100 (MARGIN)
 //   curve    points at measures [[x, points], ...], points rising, straight lines between them, flat outside
 //   typical  the usual score of each strength, Noob to Verstappen: for "easiest points now", never for judging
-//   young    true: a card that came later. Marked as new until it has been driven; it gives medals, but no points for the title (nobody's
-//            may fall because there is a new card). Its medals open stages like any other. Not grey, and it may be suggested
+//   young    true: a card that came later. Marked as new until it has been driven; it counts like any other, among the
+//            best results of its stage (js/challengescore.js profileOf), so nobody's points fall because there is a new card. Its medals open stages. Not grey, and it may be suggested
 //   in       id of a lap step (STEPS): the card's points count there, if they are more than the lap gives, and not once more by themselves
 //   after    id of another card: a medal in that one opens this one, instead of its stage
-//   draft    true: wet or worn. The drivers there are still being worked on, so the card has points but does not count for the title
+//   draft    true: in the rain. Like young for the points; not suggested as the next one
 //
 // curve and typical of the time cards, and SPLITS below, come from bots driving the cards alone:
 //   node tools/challenges/solo.mjs           compares them with the bots of today, and proposes curves. Fast and Pro are nearly equally
@@ -105588,10 +105588,16 @@ function ladder(card, facts) {
 const stepPoints = (step, t) => (!(t > 0) || t >= step.from ? 0 : t < step.under ? 100 : Math.floor(39 * (step.from - t) / (step.from - step.under)));
 /** best(id) of the cards, with the lap steps: the lap, or the card that had the place before, whichever gives more. */
 const withSteps = (best, t = null) => (id) => { const s = STEPS.find((q) => q.id === id); if (!s) return best(id); const old = best(s.was); return t == null ? old : Math.max(stepPoints(s, t), old || 0); };
-/** All best scores as one number, 0 to 1000. cards: PATH. best(id) -> score or null. Drafts and cards that came later (young) are left out. */
+/** All best scores as one number, 0 to 1000. cards: PATH. best(id) -> score or null. Of every stage his best results count, as many as the
+ *  stage had cards before the ones that came later (young, draft): a new card fills a place or takes that of a weaker result, and nobody loses a point by it.
+ *  A lap step keeps its place: the last title takes the laps, too. */
 function profileOf(cards, best) {
   let got = 0, all = 0;
-  for (const c of cards) { if (c.draft || c.young || c.in) continue; const w = LEVELS[c.level - 1].weight; all += 100 * w; got += w * (best(c.id) || 0); }
+  for (const l of LEVELS) {
+    const own = cards.filter((c) => c.level === l.id && !c.in), steps = own.filter((c) => c.under), drives = own.filter((c) => !c.under), n = drives.filter((c) => !c.young && !c.draft).length, points = (c) => best(c.id) || 0;
+    all += 100 * l.weight * (steps.length + n);
+    for (const p of [...steps.map(points), ...drives.map(points).sort((a, b) => b - a).slice(0, n)]) got += l.weight * p;
+  }
   return all ? Math.round(1000 * got / all) : 0;
 }
 /** Index into STRENGTHS. */
@@ -107529,7 +107535,6 @@ const CSS = `
   .ch-card > .ch-svg { font-size: 2.1rem; } .ch-card b { display: block; font: 720 .98rem/1.12 var(--font); font-stretch: 84%; } .ch-card .ch-steps-sign { font-size: .72rem; margin-top: .25rem; color: var(--accent-2); }
   .ch-card .ch-field { font-size: 1.3rem; gap: .06rem; } .ch-card.locked .ch-field { opacity: .5; } .ch-card.next .ch-me g { fill: #14130d; }
   .ch-card .ch-isnew { position: absolute; right: 0; top: 0; padding: .14rem .3rem .1rem; background: #f4f1e8; color: #14130d; font: 850 .68rem/1 var(--font); border-radius: 0 .2rem 0 .2rem; }
-  .ch-card.draft .ch-steps-sign { opacity: .3; filter: grayscale(1); }
   .ch-card .ch-end { font-size: 2.35rem; } .ch-card .ch-parcel { position: absolute; right: .15rem; top: .1rem; font-size: .95rem; color: #c9a36a; }
   .ch-card:hover, .ch-card:focus-visible { background: #43484a; }
   .ch-card.next { background: var(--accent-2); color: #14130d; } .ch-card.next:hover, .ch-card.next:focus-visible { background: #ffe05e; } .ch-card.next .ch-steps-sign { color: #14130d; } .ch-card.next .ch-go { width: 0; height: 0; border: solid transparent; border-width: .85rem 0 .85rem 1.4rem; border-left-color: #14130d; margin-right: .3rem; }
@@ -107667,7 +107672,7 @@ function createBoard({ formatTime: ft, start, home, step: lap = () => {}, part =
     const { card } = c, r = card.race, G = card.goal, driven = c.best != null || c.tries > 0;
     const field_ = !r.bots ? null : r.rolling ? row_(r) : el('span', 'ch-field', ...[...r.bots].map((x) => draw(helmet(ROW[x]))));
     if (field_) field_.title = 'Against ' + field(r.bots) + (r.rolling ? ', from the front; the yellow kart is you' : '');
-    const more = card.draft || card.young ? 'Does not count for the title.' : G.type === 'hold' ? 'After lap 1, a lap over ' + ft(G.floor) + ' ends it.' : '';
+    const more = G.type === 'hold' ? 'After lap 1, a lap over ' + ft(G.floor) + ' ends it.' : '';
     detail.className = 'ch-detail ' + medal(c.colour);
     const gear = c.gear && c.gear.length ? el('span', 'ch-gear') : null;
     if (gear) for (const g of c.gear.slice(0, 3)) { const e = el('span'); e.title = g.name + ': ' + g.say; gear.append(e); Promise.resolve().then(() => M.picture(g.id, 96)).then((p) => { if (typeof p === 'string') { const i = el('img'); i.src = p; i.alt = e.title; e.append(i); } else if (p) e.append(p); }).catch(() => e.remove()); }
@@ -107768,7 +107773,7 @@ function createBoard({ formatTime: ft, start, home, step: lap = () => {}, part =
       const stairs = el('div', 'ch-stairs', ...m.stages.map((q) => {
         const col = m.cards.filter((c) => c.card.level === q.id).sort((a, b) => FAMILIES.indexOf(a.card.family) - FAMILIES.indexOf(b.card.family)).map((c) => {
           const end = c.locked ? draw(lockSign(), 'ch-end') : c.tag ? el('span', 'ch-go') : draw(medalSign(c.colour), 'ch-end');
-          const b = el('button', 'ch-card' + (c.locked ? ' locked' : c.tag ? ' next' : '') + (c.card.draft ? ' draft' : ''), draw(sign(c.card.family)), el('span', 'ch-text', c.card.race.rolling ? row_(c.card.race) : el('b', '', c.card.title), el('span', 'ch-foot', tyreOf(c.card), c.locked ? null : way_(c))), end, c.isNew ? el('span', 'ch-isnew', 'NEW') : c.gear && c.gear.length ? draw(parcel(), 'ch-parcel') : null);
+          const b = el('button', 'ch-card' + (c.locked ? ' locked' : c.tag ? ' next' : ''), draw(sign(c.card.family)), el('span', 'ch-text', c.card.race.rolling ? row_(c.card.race) : el('b', '', c.card.title), el('span', 'ch-foot', tyreOf(c.card), c.locked ? null : way_(c))), end, c.isNew ? el('span', 'ch-isnew', 'NEW') : c.gear && c.gear.length ? draw(parcel(), 'ch-parcel') : null);
           b.dataset.id = c.card.id;
           b.setAttribute('aria-label', c.card.title + '. ' + KINDS[c.card.family] + ', stage ' + q.id + '. ' + (c.isNew ? 'New. ' : '') + (c.locked ? 'Locked. ' + opens(c.lock) : (c.colour ? cap(c.colour) + ', ' + c.best : c.best != null || c.tries ? 'No medal, ' + (c.best || 0) : 'Not driven') + (c.tag ? '. ' + c.tag : '')));
           if (c.locked) b.setAttribute('aria-disabled', 'true');
@@ -107868,8 +107873,7 @@ function createEndCard({ parent, formatTime: ft, centre = [], length = 0, again,
   function title(m) {
     const S = m.standing;
     way = null;
-    // (nothing moves by a card that does not count: then the bar is only in the way)
-    if (!S || ((m.card.draft || m.card.young) && !m.promoted && !(m.opened && m.opened.length))) return null;
+    if (!S) return null;
     // (a new title: the bar of the old one runs full, the moment shows the rest)
     const rose = m.was.title < S.title, T = rose ? m.was : S, b = titleBar(T, '4.8rem'), p = rose ? T.next.from : S.profile, f = Math.max(0, p - m.was.profile), box = el('div', 'ch-title' + (m.promoted ? ' up' : ''), b.el), small = b.el.querySelector('small');
     if (small && rose) small.textContent = '';
@@ -107877,7 +107881,7 @@ function createEndCard({ parent, formatTime: ft, centre = [], length = 0, again,
     risen = !rose ? null : () => { const n = titleBar(S, '4.8rem'); n.set(S.profile); b.el.replaceWith(n.el); };       // (once the moment is over: the way from the new badge on)
     const won = m.opened && m.opened.length ? el('span', 'ch-won', ...m.opened.map((n) => draw(helmet(n)))) : null;
     if (won) won.title = 'Open now: stage ' + m.opened.join(', ');
-    const text = m.promoted ? 'New title: ' + S.name : m.card.draft || m.card.young ? 'Does not count for the title.' : S.next ? '' : S.profile + '/1000';       // (the rest is in the bar)
+    const text = m.promoted ? 'New title: ' + S.name : S.next ? '' : S.profile + '/1000';       // (the rest is in the bar)
     if (text || won) box.append(el('p', '', text, won));
     return box;
   }
@@ -108087,7 +108091,8 @@ function createChallenges(env) {
     ended = false; flagAt = null; pauses = 0; lastBest = null; lost = { at: null, wall: 0, sim: 0 };
     const r = card.race;
     opts = {
-      own: true, quiet: true, challenge: card.id, ...fieldOf(card), seed: r.seed, day: races() ? dayOf(card) : null,
+      own: true, quiet: true, challenge: card.id, ...fieldOf(card), seed: r.seed, day: races() ? r.day ?? dayOf(card) : null,      // (r.day: a fixed one, for tests)
+     
       config: { qualifyingSeconds: 0, raceLaps: r.laps, playerRetires: false, botsRetire: false, ...(again ? QUICK : null) },
       say, onFlag: races() ? flagged : finish, limits: false, ...(races() ? null : { best: () => (judge ? judge.facts().best : lastBest) }),       // (the HUD: no warnings of a normal race, no lap that does not count)
     };
@@ -112514,7 +112519,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 15, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 16, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 

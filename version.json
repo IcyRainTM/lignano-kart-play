@@ -1,12 +1,11 @@
 {
-  "build": 15,
+  "build": 16,
   "date": "2026-12-27",
-  "title": "1.97",
+  "title": "1.98",
   "news": [
-    "+ No two starts are the same",
-    "+ Challenges: same rivals, a new race every try"
+    "+ Every challenge counts for your title"
   ],
-  "file": "game-15-67bb8ab0.html",
-  "size": 34603789,
-  "hash": "67bb8ab0b99218b991119051ffb2d4432dbfbb9a907822e945995f0c79299d74"
+  "file": "game-16-7ab5b182.html",
+  "size": 34603938,
+  "hash": "7ab5b182cbeec2c809951409905c29407eb8dbbc4c9218ed4bbd2a52b55b9bcb"
 }
