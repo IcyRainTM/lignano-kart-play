@@ -1,14 +1,17 @@
 {
-  "build": 21,
+  "build": 22,
   "date": "2026-12-27",
-  "title": "2.01",
+  "title": "2.02",
   "news": [
-    "+ Titles lost with 2.0 are back",
-    "- 95 points for one fast lap and parking",
-    "- Lost last lap when restarting at the flag",
-    "- 9 bugs in all"
+    "+ A page for every driver: click a name",
+    "+ Track, tyres and weather with one click",
+    "+ Laps driven beside every name",
+    "+ New medals",
+    "+ Verstappen holds his kart on rental tyres",
+    "+ Pros prepare their passes",
+    "- Clothes that looked different in the race"
   ],
-  "file": "game-21-1a51ba2d.html",
-  "size": 34695326,
-  "hash": "1a51ba2d5b0b11f58b572fd76cb90c156def9d728365890bbc7b8ab155fc7460"
+  "file": "game-22-add87968.html",
+  "size": 35075296,
+  "hash": "add8796808bf638c91056fea9ad0bbba30642c879eec7a7d4cc32dd25e1c6483"
 }
