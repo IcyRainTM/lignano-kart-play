@@ -1,18 +1,15 @@
 {
-  "build": 13,
+  "build": 14,
   "date": "2026-12-27",
-  "title": "1.95",
+  "title": "1.96",
   "news": [
-    "+ Best laps light up steps: under 49?",
-    "+ All-round score for tyres and weather",
-    "+ Race setup: two sliders. 1v1: two clicks",
-    "+ Menus, garage and races flow into each other",
-    "+ Your kart drives on after a challenge",
-    "- Trees and windows popping up",
-    "- Used and worn out tyres",
-    "- 18 bugs, one of them a stuck throttle"
+    "+ Two open windows no longer undo each other",
+    "- Parts left behind by karts taken off the grid",
+    "- Old clothes on a new Verstappen",
+    "- Late replays that ended your drive",
+    "- 21 bugs in all"
   ],
-  "file": "game-13-94ff3bf3.html",
-  "size": 34578429,
-  "hash": "94ff3bf39a59d1ba28ea3aec97779cbb06c66b56184aab3b0b593d280bc28841"
+  "file": "game-14-aba9aae9.html",
+  "size": 34585170,
+  "hash": "aba9aae902f0024083996a1b73e3b594aeae4f9f870046ab761efcdc20efe0e5"
 }

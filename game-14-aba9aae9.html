@@ -54416,6 +54416,37 @@ return { keptReady };
 })();
 await __mod_keepsafe.keptReady;
 
+const __mod_settingsfile = (() => {
+
+// js/settingsfile.js - the player's settings in the browser's storage, with several windows of the game open. Pure: the storage is handed in.
+//
+// Every window holds all settings, but writes only what was changed in it: for everything else, what another window has written meanwhile stays.
+// With one window the text is the same as if all of them were written every time.
+//
+//   const file = createSettingsFile({ get() -> text | null, set(text) })
+//   file.begin(settings)     as they were loaded, right after that        file.save(settings)     as they are now; throws what set() throws
+function createSettingsFile({ get, set }) {
+  const parse = (text) => { try { const o = JSON.parse(text); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+  let mine = {}, seen = {};
+  const theirs = new Map();           // key -> what another window has made of it
+  return {
+    begin(settings) { mine = { ...settings }; seen = parse(get()); },
+    save(settings) {
+      const there = parse(get()), out = { ...settings };
+      for (const k of Object.keys(out)) {
+        if (!Object.is(out[k], mine[k])) theirs.delete(k);
+        else if (typeof there[k] === typeof out[k] && !Object.is(there[k], seen[k])) theirs.set(k, there[k]);
+        if (theirs.has(k)) out[k] = theirs.get(k);
+      }
+      set(JSON.stringify(out));
+      mine = { ...settings }; seen = out;
+    },
+  };
+}
+
+return { createSettingsFile };
+})();
+
 const __mod_steady = (() => {
 
 // js/steady.js - one broken part does not stop the game. js/main.js runs every part of a frame through run(): what throws is left
@@ -54519,7 +54550,12 @@ function createCrashNote({ build, card, graphics, where, put, said, corner }) {
     if (!up || !kept || button || !corner()) return;
     const b = button = document.createElement('button'), x = dropped = document.createElement('button');
     b.type = x.type = 'button'; b.className = 'btn'; x.className = 'btn'; b.textContent = 'Copy crash note'; b.title = 'The game did not close by itself last time. Nothing is sent.'; x.textContent = '\u00d7'; x.setAttribute('aria-label', 'No crash note');
-    const gone = () => { b.remove(); x.remove(); button = dropped = kept = null; writeNote(CRASH, null); };
+    const gone = () => { b.remove(); x.remove(); button = dropped = null;
+      // (another window may have put a newer one there: that one is shown now)
+      const now = readNote(CRASH), other = now && now.id !== kept.id ? now : null;
+      if (!other) writeNote(CRASH, null);
+      kept = other; show();
+    };
     b.addEventListener('click', async () => { if (await put(textOf(kept))) { said('Copied'); gone(); } else said('It could not be copied'); });
     x.addEventListener('click', gone);
     corner().append(b, x);
@@ -59265,6 +59301,7 @@ const __mod_firstsight = (() => {
 //   sight.ready(ms)             called once per frame until it returns true; copies textures for about `ms` each time
 //   sight.rehearse(camera, draw)  draws all there is, also what is hidden, too far away or out of the picture. The real picture has to
 //                               follow in the same task, so that nobody sees it. true: done, false: there was nothing to do
+//   sight.release()             after a track was thrown away
 //   sight.settled()             the graphics card has worked off all that (false: ask again in the next frame)
 
 const PATIENCE = 12000, DRIVER = 90000;      // (a driver that never says it is done: then it is drawn all the same)
@@ -59290,6 +59327,11 @@ function createFirstSight(T, renderer, scene) {
   }
 
   return {
+    /** The track is gone: programs of shaders of its own, which nobody uses any more. The next track's have other numbers, so these would lie there for ever. */
+    release() {
+      const all = renderer.info.programs;
+      for (let i = all.length - 1; i >= 0; i--) { const p = all[i]; if (p.kept && p.usedTimes === 1 && /^\d/.test(p.cacheKey)) { all.splice(i, 1); p.destroy(); } }
+    },
     begin(camera, wait = null, whole = false) {
       const n = ++serial;
       const all = () => {
@@ -98065,7 +98107,7 @@ function dyed(T, material, tint, paint = null, grime) {
 function createOpponent(T, ctx, spec, bind) {
   const object = new T.Group();
   object.name = 'raceBotKart_' + spec.id;
-  let kart, paint, parts, scars, lastPose, fallback, motion, grime = { value: 0 }, rider = null, onFoot = null, undress = null;
+  let kart, paint, parts, scars, lastPose, fallback, motion, grime = { value: 0 }, rider = null, onFoot = null, undress = null, gone = false;
   const wheels = [], clothes = new Map();
   const visual = {
     object, spec, skillTier: spec.skillTier,
@@ -98087,6 +98129,8 @@ function createOpponent(T, ctx, spec, bind) {
       if (motion) motion.update(dt, pose);
     },
     dispose() {
+      gone = true;
+      if (ctx.batch) ctx.batch.remove(object);
       if (undress) undress();
       for (const w of wheels) w.material.dispose();
       for (const m of clothes.values()) m.dispose();
@@ -98104,6 +98148,7 @@ function createOpponent(T, ctx, spec, bind) {
     if (lastPose) visual.update(lastPose, 0);
   });
   function mount(outfit, body, driver, picture) {
+    if (gone) return;                        // (taken off the grid before his model was there)
     const canvas = document.createElement('canvas');
     const team = spec.skillTier === 'verstappen';
     canvas.width = canvas.height = 1024;
@@ -98257,6 +98302,7 @@ const { twin } = __mod_picture;
 //   const batch = createKartBatch(THREE, scene)    null when the scene has no picture (js/picture.js) to hang it on
 //   batch.add(root)                                every rigid part under root, except those that carry a paint of their own:
 //                                                  of these only the shadows are drawn together
+//   batch.remove(root)                             everything under root is gone from it
 //   batch.dispose()
 
 
@@ -98310,7 +98356,7 @@ function createKartBatch(T, scene) {
     for (const p of parts) {
       let shown = true;
       for (let q = p.mesh; q; q = q.parent) if (!q.visible) { shown = false; break; }
-      if (!shown) continue;
+      if (!shown || p.set.n >= MOST) continue;
       const s = p.set, i = s.n++, m = s.o.instanceMatrix.array, w = p.mesh.matrixWorld.elements, k = 16 * i;
       for (let j = 0; j < 16; j++) m[k + j] = w[j];
       m[k + 12] = w[12] - x; m[k + 14] = w[14] - z;
@@ -98337,6 +98383,10 @@ function createKartBatch(T, scene) {
         parts.push({ mesh: o, wheel: o.userData.wheel || null, set: setOf(o, shadowOnly) });
         if (shadowOnly) o.castShadow = false; else o.layers = none;
       });
+    },
+    remove(root) {
+      const gone = new Set(); root.traverse((o) => gone.add(o));
+      for (const [list, of] of [[parts, (p) => p.mesh], [lods, (l) => l]]) { let n = 0; for (const x of list) if (!gone.has(of(x))) list[n++] = x; list.length = n; }
     },
     dispose() {
       unhook();
@@ -98711,6 +98761,8 @@ function createRaceVisuals(THREE, scene, opts = {}) {
       withLooks((t) => put(t, racers.filter((r) => !r.isPlayer), worn));
       return clothes;
     },
+    /** Somebody else stands there now: racer `id` gets clothes of his own. */
+    undress(id) { delete clothes[id]; },
     /** Old recordings only: the marshals who cleared away karts then; invisible until they are needed. */
     crew(men) { if (!people.length) for (const m of men) { const p = make('recoveryMarshal', m); if (!p.man) p.object.visible = false; people.push(p); } },
     get ready() { return Promise.all([marshal, ...karts].map(v => v.ready)); },
@@ -99113,10 +99165,12 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     });
     boxes.push(box);
   }
+  let held = null;                             // the finger that drags: another one changes nothing
   let dragged = false;                         // the press that has just ended was a drag, not a click
   /** The box follows the pointer, the others make room; the order changes when it is let go (Esc: it does not). */
   function drag(e, id) {
-    if (e.button || e.target.closest('.off')) return;
+    if (e.button || held != null || e.target.closest('.off')) return;
+    held = e.pointerId;
     const list = fixOrder(setup.order, setup.count + 1), els = list.map((q) => boxes[q].lab), from = list.indexOf(id), me = els[from];
     const spots = els.map((n) => ({ x: n.offsetLeft, y: n.offsetTop, w: n.offsetWidth, h: n.offsetHeight })), port = bots.closest('.scroll');
     let px = e.clientX, py = e.clientY, to = from;
@@ -99132,20 +99186,20 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
       els.forEach((n, k) => { const p = spots[now.indexOf(list[k])]; n.style.transform = n === me ? 'translate(' + dx + 'px,' + dy + 'px)' : 'translate(' + (p.x - spots[k].x) + 'px,' + (p.y - spots[k].y) + 'px)'; });
       now.forEach((q, k) => { boxes[q].place.value = String(k); });
     }
-    const moved = (q) => { px = q.clientX; py = q.clientY; follow(); };
+    const moved = (q) => { if (q.pointerId !== held) return; px = q.clientX; py = q.clientY; follow(); };
     const timer = setInterval(() => {          // (near the edge of a list that is longer than the window)
       if (!port || !dragged) return;
       const r = port.getBoundingClientRect(), d = py < r.top + 36 ? -9 : py > r.bottom - 36 ? 9 : 0, was = port.scrollTop;
       if (d) { port.scrollTop += d; if (port.scrollTop !== was) follow(); }
     }, 16);
     function end(ok) {
-      clearInterval(timer);
+      clearInterval(timer); held = null;
       window.removeEventListener('pointermove', moved); window.removeEventListener('pointerup', drop); window.removeEventListener('pointercancel', stop); window.removeEventListener('keydown', esc, true);
       bots.classList.remove('sorting'); me.classList.remove('moving');
       for (const n of els) n.style.transform = '';
       if (ok && to !== from) move(id, to); else if (dragged) syncSetup();
     }
-    const drop = () => end(true), stop = () => end(false), esc = (k) => { if (k.code === 'Escape') { k.preventDefault(); k.stopPropagation(); end(false); } };
+    const drop = (q) => { if (q.pointerId === held) end(true); }, stop = (q) => { if (q.pointerId === held) end(false); }, esc = (k) => { if (k.code === 'Escape') { k.preventDefault(); k.stopPropagation(); end(false); } };
     window.addEventListener('pointermove', moved); window.addEventListener('pointerup', drop); window.addEventListener('pointercancel', stop); window.addEventListener('keydown', esc, true);
   }
   const foot = el('div', 'foot');
@@ -100475,7 +100529,7 @@ const { encodeRace, decodeRace } = __mod_raceRecording;
 //   races.list()                 [{ id, date, saved, bytes, ...summary }], newest first
 //   races.add(tape, summary)     -> Promise<id>. The list has it at once, the storing goes on in the background
 //   races.load(id)               -> Promise<Tape | null>
-//   races.save(id, on)           keep it for good, or not -> Promise<false: it could not be written, everything is as before>      races.remove(id)
+//   races.save(id, on)           keep it for good, or not -> Promise<false: it could not be written, everything is as before>      races.remove(id) -> Promise<false: it is still there>
 //   races.replace(id, tape, summary)     a longer recording of the same race
 
 
@@ -100556,9 +100610,11 @@ function createRaceStore({ dbName = DB, keep = KEEP, drop = null } = {}) {
   async function prune() {
     const gone = drop ? drop(newest()) : byKind(newest().filter((it) => !it.info.saved), keep);
     for (const it of gone) items.delete(it.info.id);
-    const stored = gone.filter((it) => it.stored).map((it) => it.info.id);
-    if (db && stored.length) await write((r, t) => { for (const id of stored) { r.delete(id); t.delete(id); } });
-    return gone.length;
+    const stored = gone.filter((it) => it.stored).map((it) => it.info.id), kept = [];
+    // (another window may have saved one of them since the list was read: that is looked at in the moment of deleting)
+    if (db && stored.length) await write((r, t) => { for (const id of stored) { const is = r.get(id); is.onsuccess = () => { if (!drop && is.result && is.result.saved) kept.push(is.result); else { r.delete(id); t.delete(id); } }; } });
+    for (const info of kept) items.set(info.id, { info, tape: null, stored: true });
+    return gone.length - kept.length;
   }
   async function persist(id) {
     await api.ready;
@@ -100643,10 +100699,15 @@ function createRaceStore({ dbName = DB, keep = KEEP, drop = null } = {}) {
       if (!it) return Promise.resolve(false);
       items.delete(id); removed.add(id);
       changed(id);
-      return queue(async () => { await api.ready; if (db) await write((r, t) => { r.delete(id); t.delete(id); }); }).then(() => true);
+      return queue(async () => { await api.ready; if (db) await write((r, t) => { r.delete(id); t.delete(id); }); return true; }, () => {
+        removed.delete(id);                            // (it is still there, so it is shown)
+        if (!items.has(id)) items.set(id, it);
+        changed(id);
+        return false;
+      }).then((ok) => ok !== false);
     },
     /** What another tab did: read before the list is shown. */
-    refresh: () => queue(async () => { await api.ready; await refresh(); changed(null); }),
+    refresh: () => queue(async () => { await api.ready; const as = () => newest().map((it) => it.info.id + !!it.info.saved).join(), was = as(); await refresh(); if (as() !== was) changed(null); }),
   });
   api.ready = open();
   return api;
@@ -100702,6 +100763,8 @@ function createChallengeRuns({ store = createRaceStore({ dbName: RUNS_DB, drop: 
     of(card) { const l = store.list().filter((r) => r.card === card); return l.length ? { best: topOf(l), last: l[0] } : null; },
     info: (id) => store.list().find((r) => r.id === id) || null,
     load: (id) => store.load(id), onChange: (cb) => store.onChange(cb), list: () => store.list(),
+    /** What another window has stored. */
+    refresh: () => store.refresh(),
     idle: async () => { await line; await store.idle(); },
   };
 }
@@ -100780,7 +100843,7 @@ function createRaceList({ races, formatTime, onWatch }) {
     if (name !== 'del') armed = null;
     if (name === 'watch') onWatch(id);
     else if (name === 'save') { races.save(id, !r.saved).then((ok) => { if (!ok) { msg.textContent = 'That could not be saved. Is this PC full?'; render(); } }); if (r.saved) msg.textContent = 'It goes when ' + KEEP + ' newer races are there'; }
-    else if (armed === id) { armed = null; races.remove(id); }
+    else if (armed === id) { armed = null; races.remove(id).then((ok) => { if (!ok) { msg.textContent = 'It could not be deleted. Try again.'; render(); } }); }
     else { armed = id; msg.textContent = r.saved ? 'Delete this saved race for good?' : 'Delete this race for good?'; }
     render();
   }
@@ -101469,7 +101532,7 @@ function createRaceReplay(env) {
     let lamps = null;
     for (const c of R.cues) { if (c.t > t) break; if (c.type === 'lamps') lamps = c; }
     w.phase = t < 0 ? 'START_SEQUENCE' : 'RACE_ACTIVE'; w.position = w.order.indexOf(me) + 1; w.gridPos = D.karts[R.main].gridPos || w.position; w.lap = me.lapsDone + 1; w.playerFinished = me.finished;
-    w.finalLap = me.lapsDone >= w.raceLaps - 1; w.lit = lamps ? lamps.lit : 0; w.green = !!(lamps && lamps.green); w.showLights = w.lit > 0 || w.green; w.penalty = me.penalty; w.offences = me.penalty ? 1 : 0;
+    w.finalLap = me.lapsDone >= w.raceLaps - 1; w.lit = lamps ? lamps.lit : 0; w.green = !!(lamps && lamps.green); w.showLights = w.lit > 0 || w.green; { const told = !D.info || D.info.limits !== false; w.penalty = told ? me.penalty : 0; w.offences = w.penalty ? 1 : 0; }      // (a drive that said nothing about them)
     if (!D.info || D.info.limits !== false) for (const e of D.events) if (e.type === 'limits' && e.racer === me.id && e.t <= t) w.offences = Math.max(w.offences, e.offences || 0);
     w.playerOut = me.retired; w.yellow = '';
     for (const e of R.yellow) if (e.t <= t) w.yellow = e.on ? 'Yellow flag' : '';
@@ -104279,6 +104342,7 @@ function createMenuScene({ THREE, scene, camera, getTrack, createVisuals, reduce
     if (k < 0) { if (karts.length >= n) return; k = karts.length; }
     if (!show) { show = createVisuals(); show.startingLights.object.visible = false; }
     if (karts[k]) drop(karts[k]);
+    if (show.undress) show.undress(k + 1);
     const t = SKILL_TIERS[want[k]];
     karts[k] = { tier: want[k], x: 0, z: 0, psi: 0, v: show.createBotKart({ id: k + 1, tierId: want[k], name: t.label, number: want[k] === 'verstappen' ? hisNumber(0) : 11 + k, colour: t.colour }) };
     const q = karts[k]; Promise.resolve(q.v.ready).then(() => warm && warm(q.v.object)).catch(() => {}).then(() => { q.dressed = true; });
@@ -105388,7 +105452,7 @@ function locksOf({ best, tried = (id) => best(id) != null, title, cards = PATH, 
   const need = (n) => {
     const L = locks[n];
     // (the title is there, the medals are not: only they are shown)
-    return L ? { ...L, ...(L.cards && title >= L.title && !enough(L.cards) ? { byMedals: true } : null), from: [...L.from], have: cards.filter((c) => L.from.includes(c.level) && medal(c, pointsOf(L.colour))).length } : null;
+    return L ? { ...L, ...(L.cards ? { won: played() } : null), ...(L.cards && title >= L.title && !enough(L.cards) ? { byMedals: true } : null), from: [...L.from], have: cards.filter((c) => L.from.includes(c.level) && medal(c, pointsOf(L.colour))).length } : null;
   };
   const cardNeed = (id) => { const c = cards.find((x) => x.id === id); return !c ? null : c.after ? { card: c.after, medals: 1, colour: 'bronze', from: [], byMedals: true, have: (best(c.after) || 0) >= pointsOf('bronze') ? 1 : 0 } : need(c.level) && { ...need(c.level), title: titleFor(c) }; };
   const stageOpen = (n) => { const q = need(n); return !q ? cards.some((c) => c.level === n) : kept(n) || ((title >= q.title && enough(q.cards || 0)) || q.have >= q.medals); };
@@ -107008,7 +107072,7 @@ function createChallengeStore({ cards, phys = 1, storage = null, now = () => new
     seeFilm() { if (state.film === true) return; state.film = true; save(); },
     part: {
       label: ['challenge score', 'challenge scores'],
-      read: () => (metIn(state).length || Object.values(state.cards).some((e) => e.best) ? { ...state } : null),
+      read: () => (quickIn(state) != null || metIn(state).length || Object.values(state.cards).some((e) => e.best) ? { ...state } : null),
       /** -> how many cards got better by it */
       write(given) {
         if (!isObj(given) || !isObj(given.cards)) return 0;
@@ -107321,8 +107385,8 @@ function titleBar(S, size) {
   box.title = S.name + ', ' + S.profile + ' of 1000 points' + (S.next ? '. ' + S.next.more + ' more to ' + S.next.name : '');
   return { el: box, set(p, f = 0, g = 0) { const a = share(p), b = share(p - f), c = share(p + g); full.style.width = a + '%'; fresh.style.left = b + '%'; fresh.style.width = a - b + '%'; gain.style.left = a + '%'; gain.style.width = c - a + '%'; } };
 }
-/** What opens a stage or a card: the padlock, the badge, or the medals (dim: still to win). */
-const keyOf = (k) => el('span', 'ch-key', draw(lockSign()), ...(k.byMedals ? [] : [badge(k.title, '1em')]), ...(k.medals ? [k.byMedals ? '' : el('span', 'ch-or', 'or'), el('span', 'ch-row', ...Array.from({ length: k.medals }, (_, i) => draw(medalSign(k.colour), i < k.have ? '' : 'ch-todo')))] : []));
+/** What opens a stage or a card: the padlock, the badge, or the medals (dim: still to win). whole: in the strip, where there is room, also the medals that a title needs beside it. */
+const keyOf = (k, whole = false) => el('span', 'ch-key', draw(lockSign()), ...(k.byMedals ? [] : [badge(k.title, '1em'), ...(whole && k.cards ? [el('span', 'ch-or', '+'), el('span', 'ch-row', ...Array.from({ length: k.cards }, (_, i) => draw(medalSign('bronze'), i < k.won ? '' : 'ch-todo')))] : [])]), ...(k.medals ? [k.byMedals ? '' : el('span', 'ch-or', 'or'), el('span', 'ch-row', ...Array.from({ length: k.medals }, (_, i) => draw(medalSign(k.colour), i < k.have ? '' : 'ch-todo')))] : []));
 /** A measured thing in the end card's sign of a hit: 'P1', '640 m'. */
 const shown = (card, x) => (card.goal.type === 'place' ? 'P' + x : x >= card.curve[card.curve.length - 1][0] ? 'Past' : Math.round(x) + ' m');
 const ROW = { N: 1, B: 1, S: 2, A: 2, F: 3, P: 4, V: 5 };             // the helmets of the rivals
@@ -107355,7 +107419,7 @@ function createBoard({ formatTime: ft, start, home, step: lap = () => {}, part =
   /** The karts of a race taken over at speed as they are on the road, from the front, his own among them. */
   const row_ = (r) => { const l = [...r.bots].map((x) => draw(helmet(ROW[x]))); l.splice(r.start - 1, 0, draw(me())); return el('span', 'ch-field', ...l); };
   /** What opens it, in words. */
-  const opens = (k) => (k.card ? 'Opens with a medal in ' + all.get(k.card).card.title + ', stage ' + all.get(k.card).card.level + '.' : 'Opens with ' + (k.byMedals ? '' : 'the title ' + STRENGTHS[k.title]) + (k.medals ? (k.byMedals ? '' : ' or ') + ['no', 'one', 'two', 'three', 'four', 'five'][k.medals] + (k.colour === 'bronze' ? ' medals in stage' : ' ' + k.colour + ' medals in stage') + (k.from.length > 1 ? 's ' : ' ') + k.from.join(' and ') : '') + '.');
+  const opens = (k) => (k.card ? 'Opens with a medal in ' + all.get(k.card).card.title + ', stage ' + all.get(k.card).card.level + '.' : 'Opens with ' + (k.byMedals ? '' : 'the title ' + STRENGTHS[k.title] + (k.cards ? ' and ' + k.cards + ' medals' : '')) + (k.medals ? (k.byMedals ? '' : ' or ') + ['no', 'one', 'two', 'three', 'four', 'five'][k.medals] + (k.colour === 'bronze' ? ' medals in stage' : ' ' + k.colour + ' medals in stage') + (k.from.length > 1 ? 's ' : ' ') + k.from.join(' and ') : '') + '.');
   /** Everything about the card under the pointer or in focus. */
   function tell(id) {
     const c = all.get(id);
@@ -107371,7 +107435,7 @@ function createBoard({ formatTime: ft, start, home, step: lap = () => {}, part =
     detail.className = 'ch-detail ' + medal(c.colour);
     const gear = c.gear && c.gear.length ? el('span', 'ch-gear') : null;
     if (gear) for (const g of c.gear.slice(0, 3)) { const e = el('span'); e.title = g.name + ': ' + g.say; gear.append(e); Promise.resolve().then(() => M.picture(g.id, 96)).then((p) => { if (typeof p === 'string') { const i = el('img'); i.src = p; i.alt = e.title; e.append(i); } else if (p) e.append(p); }).catch(() => e.remove()); }
-    const side = el('span', 'ch-side', gear, ...(c.locked ? [keyOf(c.lock)] : [c.last.length ? tries(c.last) : null, driven ? el('span', 'ch-mine', draw(medalSign(c.colour)), el('strong', '', String(c.best || 0))) : null, driven && c.next ? el('i', 'ch-to') : null, c.next ? el('span', 'ch-want', c.next.points < 100 ? draw(medalSign(c.next.name)) : '100', el('span', '', c.next.short, c.gain > 0 ? el('span', 'ch-plus', el('i'), '+' + c.gain) : null)) : null]));
+    const side = el('span', 'ch-side', gear, ...(c.locked ? [keyOf(c.lock, true)] : [c.last.length ? tries(c.last) : null, driven ? el('span', 'ch-mine', draw(medalSign(c.colour)), el('strong', '', String(c.best || 0))) : null, driven && c.next ? el('i', 'ch-to') : null, c.next ? el('span', 'ch-want', c.next.points < 100 ? draw(medalSign(c.next.name)) : '100', el('span', '', c.next.short, c.gain > 0 ? el('span', 'ch-plus', el('i'), '+' + c.gain) : null)) : null]));
     const want = side.querySelector('.ch-want'); if (want) { want.title = cap(c.next.name) + ': ' + c.next.text + (c.gain > 0 ? '. ' + c.gain + ' more points for the title' : ''); want.setAttribute('role', 'img'); want.setAttribute('aria-label', want.title); }
     if (c.older) side.title = 'Driven on an older version of this challenge. It still counts.';
     const kind = draw(sign(card.family), 'ch-kind');
@@ -107963,6 +108027,7 @@ function createChallenges(env) {
       open() {
         const seen = store.shown, now = stand(), open = [...openNow(), ...progress.steps.filter((s) => s.lit).map((s) => s.id)];
         if (now.title > store.title) store.raise(now.title);
+        if (env.runs && env.runs.refresh) env.runs.refresh();      // (runs that another window has recorded; the board is filled again when they are there)
         api.refresh();                                            // (what is new since the last look opens before his eyes)
         const news = moment && seen && now.title > seen.title;
         store.show({ title: now.title, open: news ? [] : open });
@@ -111596,7 +111661,12 @@ function createDuel(env) {
   async function posted(line, P) {
     const r = await P.send(code);
     if (net !== line || post !== P) return;
-    if (r.reply === 'cross') { hangUp('', false); r.take(); return; }
+    if (r.reply === 'cross') {
+      hangUp('', false);
+      const said = r.take();
+      if (said !== 'ok') { deal = null; post = null; show('failed', said === 'old' ? P.name + ' has another version.' : 'That did not work. Try again.'); }
+      return;
+    }
     if (r.reply === 'yes' && receive(r.answer) && state === 'finding') return;
     drop(); deal = null; post = null;
     show('failed', { no: P.name + ': not now.', busy: P.name + ' is busy.', old: P.name + ' has another version.', late: P.name + ' does not answer.', gone: P.name + ' does not answer.', offline: 'No connection.' }[r.reply] || 'That did not work. Try again.');
@@ -112194,7 +112264,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 13, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 14, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -113058,7 +113128,7 @@ function createOnline({ use, me, where, state, game = '', notes, disk, now = () 
     still();
     return good.sort((a, b) => a.at - b.at);
   }
-  const ask = () => { callsAt = now(); return go('calls', async (c, still) => { const l = await fetchCalls(c, still); call = l.find((e) => call && e.was === call.was) || l[0] || null; tell(); }); };
+  const ask = () => { callsAt = now(); return go('calls', async (c, still) => { const l = await fetchCalls(c, still); if (hidden()) return; call = l.find((e) => call && e.was === call.was) || l[0] || null; tell(); }); };
 
   // ------------------------------------------------------------------ an invitation of mine
   function finish(o, result) { if (out !== o) return; out = null; o.done(result); }
@@ -114736,16 +114806,21 @@ function createGearStore({ has = () => false, storage = null } = {}) {
   const box = () => { if (storage) return storage; try { return window.localStorage; } catch (e) { return null; } };
   const listeners = new Set();
   /** Unknown fields of a later version stay in `raw` and are written back. */
-  let raw = {}, look = cleanLook(null), first = null, luck = 0;
+  let raw = {}, look = cleanLook(null), first = null, luck = 0, text = null;      // text: what this window has last seen in the storage
+  const now = () => { try { return box().getItem(KEY); } catch (e) { return null; } };
+  const put = () => { try { const t = JSON.stringify(raw); box().setItem(KEY, t); text = t; return true; } catch (e) { return false; } };
+  /** Another window has written: its look is the newer one. */
+  function sync() { const t = now(); if (t === null || t === text) return false; read(); return true; }
   function read() {
     let o = null;
-    try { o = JSON.parse((box() && box().getItem(KEY)) || 'null'); } catch (e) { /* damaged: what he always has */ }
+    text = now();
+    try { o = JSON.parse(text || 'null'); } catch (e) { /* damaged: what he always has */ }
     raw = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
     first = typeof raw.first === 'string' && raw.first.startsWith('L1~') ? unpackLook(raw.first) : null;
     if (!first) {
       if (!luck) { try { luck = crypto.getRandomValues(new Uint32Array(1))[0]; } catch (e) { luck = Math.floor(Math.random() * 4294967296); } }
       first = drawLook(luck); raw.first = packLook(first);
-      try { box().setItem(KEY, JSON.stringify(raw)); } catch (e) { /* no storage: this one until the page is closed */ }
+      put();                                  // (no storage: this one until the page is closed)
     }
     if (!raw.look || typeof raw.look !== 'object') delete raw.look;
     look = raw.look ? cleanLook(raw.look) : first;
@@ -114757,7 +114832,7 @@ function createGearStore({ has = () => false, storage = null } = {}) {
     // (cleared, or not known here)
     for (const k of ['finish', 'visor', 'dye']) if (touched.has(k) && !look[k]) delete keep[k];
     raw = { ...raw, v: 1, look: keep };
-    try { box().setItem(KEY, JSON.stringify(raw)); return true; } catch (e) { return false; }
+    return put();
   }
   const touched = new Set();
   read();
@@ -114768,10 +114843,11 @@ function createGearStore({ has = () => false, storage = null } = {}) {
     get worn() { return wearable(look, has, first); },
     get chosen() { return !!raw.look; },
     get packed() { return packLook(api.worn); },
-    set(changes) { for (const k of Object.keys(changes)) touched.add(k); look = cleanLook({ ...look, ...changes }); write(); tell(); return look; },
+    set(changes) { sync(); for (const k of Object.keys(changes)) touched.add(k); look = cleanLook({ ...look, ...changes }); write(); tell(); return look; },
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     fresh(ids = GEAR.map((g) => g.id)) { const seen = Array.isArray(raw.seen) ? raw.seen : []; return ids.filter((id) => { const g = itemOf(id); return g && g.need && has(g.need) && !seen.includes(id); }); },
-    seen(ids) { const old = Array.isArray(raw.seen) ? raw.seen.filter((s) => typeof s === 'string').slice(-400) : []; raw.seen = [...new Set([...old, ...ids])]; write(); },
+    /** Only that he has seen them: this chooses nothing. */
+    seen(ids) { const other = sync(), old = Array.isArray(raw.seen) ? raw.seen.filter((s) => typeof s === 'string').slice(-400) : []; raw.seen = [...new Set([...old, ...ids])]; put(); if (other) tell(); },
     reload() { read(); tell(); },
     part: {
       label: ['look', 'looks'],
@@ -116938,7 +117014,7 @@ function createGarage(T, { renderer, own, progress = null, menu, badge = null, q
       if (!stage || !lit) { for (const end = performance.now() + 5; waiting.length && performance.now() < end;) waiting.shift()(); if (dirty) { const u = keepState(); renderer.setRenderTarget(null); renderer.clear(); u(); dirty = false; } return; }
       for (const p of (navigator.getGamepads && navigator.getGamepads()) || []) if (p && p.mapping === 'standard') {
         const [, up, x, y] = [0, 1, 2, 3].map((i) => (Math.abs(p.axes[i] || 0) > 0.16 ? p.axes[i] : 0)), z = (p.buttons[7] ? p.buttons[7].value : 0) - (p.buttons[6] ? p.buttons[6].value : 0) - up; if (x || y) { table.spin(-x * dt * 2.8, y * dt * 1.6); dirty = true; } if (Math.abs(z) > 0.08) { table.nearer(Math.exp(-z * dt * 1.4)); dirty = true; }
-        const on = [3, 4, 5].map((i) => !!(p.buttons[i] && p.buttons[i].pressed)); if (on[0] && !pads[0]) across(); if ((on[1] && !pads[1]) || (on[2] && !pads[2])) { byKeys = true; hop(on[1] ? -1 : 1); } pads = on;
+        const on = [3, 4, 5].map((i) => !!(p.buttons[i] && p.buttons[i].pressed)), was = pads[p.index] || [true, true, true]; if (on[0] && !was[0]) across(); if ((on[1] && !was[1]) || (on[2] && !was[2])) { byKeys = true; hop(on[1] && !was[1] ? -1 : 1); } pads[p.index] = on;
       }
       if (held) { table.spin(held * dt * 2.2, 0); dirty = true; }
       const s = window.innerWidth + 'x' + window.innerHeight + 'x' + renderer.getPixelRatio(); if (s !== size) { size = s; layout(); }
@@ -116977,7 +117053,7 @@ function createGarage(T, { renderer, own, progress = null, menu, badge = null, q
     },
     test: { table, go, hop, less, back, lucky, choose, get place() { return place; }, get slot() { return slot(); }, get zone() { return zone; }, get tried() { return tried && tried.b.dataset; }, get pinned() { return pinned && pinned.b.dataset; }, get stage() { return stage; }, get times() { return times; }, get peeks() { return peeks.length; }, get before() { return before.length; }, shown, dress_: (id, s, set) => withSet({ ...own.look, livery: 'livery-hire', helmet: 'helmet-hire', suit: 'suit-hire', gloves: 'gloves-hire', shoes: 'shoes-hire', [s]: id }, SETS.find((q) => q.id === set), s), camera, get goal() { return table.goal; }, get now() { return table.now; } },
   };
-  let wanted = null, held = 0, pads = [true, true, true], restful = 0;
+  let wanted = null, held = 0, pads = {}, restful = 0;
   const lift = (e) => { if (e.code === 'KeyQ' || e.code === 'KeyE') held = 0; };
   /** A piece somebody was sent here to see: on, if it is his, else to look at. */
   function present() { const g = wanted && itemOf(wanted); wanted = null; if (!g) return; go(g.slot); const b = list.querySelector(`[data-id="${g.id}"]`); if (b) { if (own.worn[g.slot] !== g.id) choose(b); b.scrollIntoView({ block: 'nearest' }); } }
@@ -117708,7 +117784,7 @@ function createDress(T, { warm = null } = {}) {
       return all;
     },
     /** Before the kart is thrown away: what was painted for it alone. */
-    off(mesh) { const own = ownOf(mesh); own.cloth = own.helmet = 'gone'; for (const k of Object.keys(own.now)) if (own.now[k]) own.now[k].dispose(); if (own.legs) own.legs.material.dispose(); if (own.wornHead) drop(own.wornHead); for (const g of (own.placed || new Map()).values()) g.dispose(); },
+    off(mesh) { const own = ownOf(mesh); own.cloth = own.helmet = 'gone'; for (const k of Object.keys(own.now)) if (own.now[k]) own.now[k].dispose(); for (const q of Object.values(own.paint || {})) if (q.map) q.map.dispose(); if (own.legs) own.legs.material.dispose(); if (own.wornHead) drop(own.wornHead); for (const g of (own.placed || new Map()).values()) g.dispose(); },
     friend,
     low(mesh, look) { const own = ownOf(mesh); own.look = look; vinyl(own, mesh, look, 1024); },
   });
@@ -117906,6 +117982,7 @@ const { getReferenceLap } = __mod_referencelap;
 const { createPractice } = __mod_practice;
 const { createInputTrial } = __mod_inputtrial;
 const { createLoan } = __mod_loan;
+const { createSettingsFile } = __mod_settingsfile;
 const { createCareerStore } = __mod_careerstore;
 const { createNightMode } = __mod_nightMode;
 const { createDuel } = __mod_duelmode;
@@ -118009,6 +118086,7 @@ if (window.__exposeGame && window.__sectorsOverride) {
 
 // <<< player-profiles
 // (challenges: imports here)
+
 
 
 
@@ -118159,9 +118237,12 @@ function loadSettings() {
   } catch (e) { return { ...DEFAULT_SETTINGS }; }
 }
 function saveSettings() {
-  try { window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(loan.stored(trial.stored()))); } catch (e) { /* private mode */ }
+  try { settingsFile.save(loan.stored(trial.stored())); } catch (e) { /* private mode */ }
 }
 const settings = loadSettings();
+// (every window writes only what was changed in it: js/settingsfile.js)
+const settingsFile = createSettingsFile({ get: () => { try { return window.localStorage.getItem(SETTINGS_KEY); } catch (e) { return null; } }, set: (text) => window.localStorage.setItem(SETTINGS_KEY, text) });
+settingsFile.begin(settings);
 // what is tried out in the practice area never reaches the storage, unless the player keeps it (js/inputtrial.js)
 const trial = createInputTrial(settings);
 // neither do tyres, weather and light that a mode has lent for one drive (js/loan.js; modes use `drive`, below)
@@ -118530,7 +118611,7 @@ function loadLayout(key) {
   if (again) hold();
   abandonLap();   // log the finished segments of a lap in progress before the layout changes
   if (trackScene && typeof trackScene.dispose === 'function') {
-    try { trackScene.dispose(); } catch (e) { console.warn('track dispose failed', e); }
+    try { trackScene.dispose(); firstSight.release(); } catch (e) { console.warn('track dispose failed', e); }
   }
   trackScene = null;
   if (adoptedTarget) { scene.remove(adoptedTarget); adoptedTarget = null; }
@@ -119393,13 +119474,14 @@ function offerPadPreset(pads) {
     saveSettings(); syncSettingsUI(); releaseMouse(); hud.toast('Controller ready', 2500);
   };
   if (newPlayer) { newPlayer = false; take(); return false; }
-  if (practice.active) return false;
+  if (practice.active || document.querySelector('dialog[open]')) return false;      // (one question at a time: this one waits for another button)
   let asked = true;
   try { asked = window.localStorage.getItem(PAD_ASKED) === '1'; if (asked || running || menu.section !== 'home') return false; window.localStorage.setItem(PAD_ASKED, '1'); } catch (e) { return false; }      // (once: when it is really asked)
   menu.ask('Steer with this controller?', '', 'Yes', 'No').then((yes) => { if (yes) take(); });
   return true;
 }
 
+const askBox = document.getElementById('ask');
 let handAt = 0;            // when a key or the mouse was last used
 for (const type of ['keydown', 'mousedown']) window.addEventListener(type, () => { handAt = performance.now(); }, true);
 function pollGamepad() {
@@ -119462,6 +119544,11 @@ function pollGamepad() {
   if (share.pad(edge)) { pad.throttle = 0; pad.brake = 0; pad.steer = 0; pad.gas = pad.stop = pad.left = pad.right = false; pad.prev = now; return; }
   if (look.capturePad(now, pad.prev)) { pad.prev = now; return; }   // Settings waits for a button to bind
   if (gp.mapping === 'standard') { const drives = padDrives(settings.steerMode); look.setPad(drives.length ? now.map((v, i) => v && !drives.includes(i)) : now, gp.axes[2], gp.axes[3]); }      // (one press, one thing)
+  if (askBox.open) {                    // (nothing under a question gets a button)
+    pad.throttle = 0; pad.brake = 0; pad.steer = 0; pad.gas = pad.stop = pad.left = pad.right = false;
+    menu.pad(edge); pad.prev = now;
+    return;
+  }
   if (replayActive) {
     // replay: A play / pause, B back, d-pad seek / speed, LB / RB segment lines, Y camera, X next main lap (compare)
     pad.throttle = 0; pad.brake = 0; pad.steer = 0;
@@ -120169,6 +120256,7 @@ function endRun() {
 async function openRaceReplay(id = null, more = {}) {
   if (replayActive || replayOpening) return false;
   replayOpening = true;
+  const fromList = records.isOpen, drove = running;
   try {
     let run = null;
     if (id) {
@@ -120179,6 +120267,7 @@ async function openRaceReplay(id = null, more = {}) {
     if (replayActive) return false;
     if (!run) { recordsMessage(id ? 'This recording cannot be read' : 'This race has no recording'); return false; }
     if (id && more.back && (running || startEl.hidden)) return false;        // (he has gone on meanwhile)
+    if (id && !more.back && ((fromList && !records.isOpen) || running !== drove)) return false;
     const was = layoutKey;
     run.own = !!more.own;
     if (more.back) run.back = () => { if (layoutKey !== was) { const r = document.querySelector('input[name="layout"][value="' + was + '"]'); if (r) r.checked = true; loadLayout(was); } more.back(); };
@@ -122221,7 +122310,7 @@ const challengeRuns = createChallengeRuns();
 challengeRuns.onChange(() => { if (!challenges.board.el.hidden && !challenges.moment.open && !challenges.board.picking && menu.section === 'challenges' && !running) challenges.refresh(); });
 const challenges = createChallenges({
   runs: {
-    film: () => race.film(), marks: () => raceLaps.marks, keep: (film, info) => challengeRuns.keep(film, info), of: (card) => challengeRuns.of(card),
+    refresh: () => challengeRuns.refresh(), film: () => race.film(), marks: () => raceLaps.marks, keep: (film, info) => challengeRuns.keep(film, info), of: (card) => challengeRuns.of(card),
     watch: (id, { clip = false, back } = {}) => openRaceReplay(id, { own: true, clip, back, ...(id ? { load: challengeRuns.load, info: challengeRuns.info } : null) }),
   },
   // (the page let the mouse go itself, so it may take it again without a click)
@@ -122233,6 +122322,8 @@ const challenges = createChallenges({
   board: (on) => createBoard({ formatTime, ...on }),
   end: (on) => createEndCard({ parent: document.body, formatTime, centre: TRACKS.d2.center, length: TRACKS.d2.length_m, ...on }),
 });
+// (another window has deleted or driven a lap: the points on the open board are those of the log)
+store.onChange((what) => { if (what === 'sync') setTimeout(() => { if (!running && menu.section === 'challenges' && !challenges.board.el.hidden && !challenges.moment.open && !challenges.board.picking) challenges.refresh(); }, 0); });
 menu.addMode(challenges.mode);
 store.addBackupPart('challenges', challenges.store.part);
 // <<< challenges
