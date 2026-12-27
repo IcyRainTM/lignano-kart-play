@@ -1,11 +1,12 @@
 {
-  "build": 16,
+  "build": 17,
   "date": "2026-12-27",
-  "title": "1.98",
+  "title": "1.99",
   "news": [
-    "+ Every challenge counts for your title"
+    "+ Every challenge adds points for your title",
+    "+ More to win: 1456 points"
   ],
-  "file": "game-16-7ab5b182.html",
-  "size": 34603938,
-  "hash": "7ab5b182cbeec2c809951409905c29407eb8dbbc4c9218ed4bbd2a52b55b9bcb"
+  "file": "game-17-de8135a3.html",
+  "size": 34604799,
+  "hash": "de8135a37b4db812a382d21d1d78591a11f8dd186c3ee3e86c68ecef6c87787a"
 }

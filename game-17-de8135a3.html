@@ -105335,8 +105335,8 @@ const __mod_challengecards = (() => {
 //   clean    true: a place or metres won by a hit do not count (js/challengejudge.js FOUL.clear)      margin: s in hand that make a win worth 100 (MARGIN)
 //   curve    points at measures [[x, points], ...], points rising, straight lines between them, flat outside
 //   typical  the usual score of each strength, Noob to Verstappen: for "easiest points now", never for judging
-//   young    true: a card that came later. Marked as new until it has been driven; it counts like any other, among the
-//            best results of its stage (js/challengescore.js profileOf), so nobody's points fall because there is a new card. Its medals open stages. Not grey, and it may be suggested
+//   young    true: a card that came later. Marked as new until it has been driven; its points come on top of the
+//            1000 of the others (js/challengescore.js profileOf), so nobody's points fall because there is a new card. Its medals open stages. Not grey, and it may be suggested
 //   in       id of a lap step (STEPS): the card's points count there, if they are more than the lap gives, and not once more by themselves
 //   after    id of another card: a medal in that one opens this one, instead of its stage
 //   draft    true: in the rain. Like young for the points; not suggested as the next one
@@ -105355,7 +105355,7 @@ const A_DRIVER = ['a beginner', 'a Bad driver', 'a Slow driver', 'an Average dri
 
 /** The profile (js/challengescore.js, 0 to 1000) from which on somebody is called that, in the order of STRENGTHS: half way between
  *  what the bots of two neighbouring strengths reach with their best of a few tries (tools/challenges/races.mjs), the last one three quarters of the way. */
-const TITLES = [0, 105, 160, 250, 480, 700, 875];
+const TITLES = [0, 105, 200, 335, 640, 920, 1275];
 /** The letters of `bots`: the driver categories of js/race/raceConfig.js SKILL_TIERS. */
 const TIER = { V: 'verstappen', P: 'pro_consistent', F: 'fast_inconsistent', A: 'average_consistent', S: 'slow_consistent', B: 'bad_inconsistent', N: 'complete_noob' };
 
@@ -105588,24 +105588,32 @@ function ladder(card, facts) {
 const stepPoints = (step, t) => (!(t > 0) || t >= step.from ? 0 : t < step.under ? 100 : Math.floor(39 * (step.from - t) / (step.from - step.under)));
 /** best(id) of the cards, with the lap steps: the lap, or the card that had the place before, whichever gives more. */
 const withSteps = (best, t = null) => (id) => { const s = STEPS.find((q) => q.id === id); if (!s) return best(id); const old = best(s.was); return t == null ? old : Math.max(stepPoints(s, t), old || 0); };
-/** All best scores as one number, 0 to 1000. cards: PATH. best(id) -> score or null. Of every stage his best results count, as many as the
- *  stage had cards before the ones that came later (young, draft): a new card fills a place or takes that of a weaker result, and nobody loses a point by it.
- *  A lap step keeps its place: the last title takes the laps, too. */
+/** All best scores as one number. cards: PATH. best(id) -> score or null. Every card adds its points, by the weight of its stage. 1000 is what the cards
+ *  of the first day and the lap steps give together at full marks; the ones that came later (young, draft) come on top (MOST), so nobody's number falls by a new card. */
+const sumOf = (cards, of) => cards.reduce((a, c) => a + (c.in ? 0 : LEVELS[c.level - 1].weight * of(c)), 0);
 function profileOf(cards, best) {
+  const all = sumOf(cards, (c) => (c.young || c.draft ? 0 : 100));
+  return all ? Math.round(1000 * sumOf(cards, (c) => best(c.id) || 0) / all) : 0;
+}
+const mostOf = (cards) => profileOf(cards, () => 100);
+/** The title of patch 1.98 and before (never taken away: js/progress.js upgrade()): the best results of each stage, and lower bars. */
+const BARS = [0, 105, 160, 250, 480, 700, 875];
+function titleBefore(cards, best) {
   let got = 0, all = 0;
   for (const l of LEVELS) {
     const own = cards.filter((c) => c.level === l.id && !c.in), steps = own.filter((c) => c.under), drives = own.filter((c) => !c.under), n = drives.filter((c) => !c.young && !c.draft).length, points = (c) => best(c.id) || 0;
     all += 100 * l.weight * (steps.length + n);
     for (const p of [...steps.map(points), ...drives.map(points).sort((a, b) => b - a).slice(0, n)]) got += l.weight * p;
   }
-  return all ? Math.round(1000 * got / all) : 0;
+  const p = all ? Math.round(1000 * got / all) : 0;
+  return BARS.reduce((k, from, i) => (p >= from ? i : k), 0);
 }
 /** Index into STRENGTHS. */
 const titleOf = (profile) => { let k = 0; TITLES.forEach((from, i) => { if (profile >= from) k = i; }); return k; };
 /** { profile, title, name, next: { name, from, more } | null }; highest: the title he has had before (it is never taken away). */
 function standing(cards, best, highest = 0) {
   const profile = profileOf(cards, best), title = Math.max(titleOf(profile), clamp(highest | 0, 0, STRENGTHS.length - 1)), up = title + 1;
-  return { profile, title, name: STRENGTHS[title], next: up < STRENGTHS.length ? { name: STRENGTHS[up], from: TITLES[up], more: Math.max(1, TITLES[up] - profile) } : null };
+  return { profile, most: mostOf(cards), title, name: STRENGTHS[title], next: up < STRENGTHS.length ? { name: STRENGTHS[up], from: TITLES[up], more: Math.max(1, TITLES[up] - profile) } : null };
 }
 
 const median = (l) => { const s = [...l].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
@@ -105626,12 +105634,12 @@ function easiest(cards, best, weight) {
   return null;
 }
 
-return { DIRT, STYLES, styleOf, GOALS, measure, along, needFor, marginOf, takenBy, resultPoints, dirtShare, scoreOf, colourOf, nextStep, ordinal, needText, needShort, didText, ladder, stepPoints, withSteps, profileOf, titleOf, standing, strengthOf, easiest };
+return { DIRT, STYLES, styleOf, GOALS, measure, along, needFor, marginOf, takenBy, resultPoints, dirtShare, scoreOf, colourOf, nextStep, ordinal, needText, needShort, didText, ladder, stepPoints, withSteps, profileOf, mostOf, titleBefore, titleOf, standing, strengthOf, easiest };
 })();
 
 const __mod_progress = (() => {
 const { CARDS, COLOURS, GONE, PATH, STEPS, STEP_LAP, STRENGTHS } = __mod_challengecards;
-const { standing, withSteps } = __mod_challengescore;
+const { standing, titleBefore, withSteps } = __mod_challengescore;
 const { TYRE_SETS } = __mod_tyreset;
 const { LAP_CONDITIONS } = __mod_weather;
 // js/progress.js - what the player has reached and what that opens: the one source for locks and unlocks. Pure: no DOM, no three.js.
@@ -105679,7 +105687,7 @@ const LOCKS = { 2: { title: 1, cards: 2, medals: 2, colour: 'bronze', from: [1],
 const BEFORE = { 3: { title: 1, medals: 2, colour: 'bronze', from: [1, 2] }, 4: { title: 2, medals: 2, colour: 'bronze', from: [3] }, 5: { title: 4, medals: 2, colour: 'silver', from: [4] } };
 /** The locks of patch 1.92 and 1.93: the same without `cards`. */
 const BEFORE_STEPS = Object.fromEntries(Object.entries(LOCKS).map(([n, { cards, ...l }]) => [n, l]));
-const RULES = 3;
+const RULES = 4;
 const FIRST_TITLE = 3, FIRST_CARDS = 5;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), pointsOf = (colour) => { const c = COLOURS.find((q) => q[1] === colour); return c ? c[0] : null; };
 
@@ -105711,8 +105719,11 @@ function upgrade(state, value = (id, best) => best.score) {
   const cards = state.cards || {}, words = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
   if (!Object.keys(cards).length && !state.shown && !state.title) return { ...state, rules: RULES };
   const best = (id) => { const e = own(cards, id) ? cards[id] : null, b = e && e.best; return b && Number.isFinite(b.score) ? value(id, b) : null; };
-  const all = withSteps(best), L = locksOf({ best: all, lit: () => false, title: standing(PATH, all, Number.isInteger(state.title) ? Math.max(0, Math.min(6, state.title)) : 0).title, locks: state.rules === 2 ? BEFORE_STEPS : BEFORE });
-  return { ...state, rules: RULES, had: [...new Set([...words(state.had), ...CARDS.filter((c) => !c.young && L.cardOpen(c.id)).map((c) => c.id)])].sort() };
+  const all = withSteps(best, Number.isFinite(state.quick) ? -state.quick : null), had = Number.isInteger(state.title) ? Math.max(0, Math.min(6, state.title)) : 0, title = Math.max(had, titleBefore(PATH, all));      // (the bars rose with 4: the title he had stays)
+  const kept = title ? { ...state, title } : { ...state };
+  if (state.rules === 3) return { ...kept, rules: RULES };
+  const L = locksOf({ best: all, lit: () => false, title, locks: state.rules === 2 ? BEFORE_STEPS : BEFORE });
+  return { ...kept, rules: RULES, had: [...new Set([...words(state.had), ...CARDS.filter((c) => !c.young && L.cardOpen(c.id)).map((c) => c.id)])].sort() };
 }
 
 /** A need in its parts, or null. */
@@ -107881,7 +107892,7 @@ function createEndCard({ parent, formatTime: ft, centre = [], length = 0, again,
     risen = !rose ? null : () => { const n = titleBar(S, '4.8rem'); n.set(S.profile); b.el.replaceWith(n.el); };       // (once the moment is over: the way from the new badge on)
     const won = m.opened && m.opened.length ? el('span', 'ch-won', ...m.opened.map((n) => draw(helmet(n)))) : null;
     if (won) won.title = 'Open now: stage ' + m.opened.join(', ');
-    const text = m.promoted ? 'New title: ' + S.name : S.next ? '' : S.profile + '/1000';       // (the rest is in the bar)
+    const text = m.promoted ? 'New title: ' + S.name : S.next ? '' : S.profile + '/' + S.most;       // (the rest is in the bar)
     if (text || won) box.append(el('p', '', text, won));
     return box;
   }
@@ -112519,7 +112530,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 16, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 17, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
