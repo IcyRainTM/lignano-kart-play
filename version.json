@@ -1,17 +1,11 @@
 {
-  "build": 23,
+  "build": 24,
   "date": "2026-12-27",
-  "title": "2.03",
+  "title": "2.04",
   "news": [
-    "+ Online: nobody gets stuck when somebody leaves",
-    "+ Online: everybody keeps his place on the grid",
-    "+ Garage: white light, true colours, a sun button",
-    "+ Fast drivers plan their attacks",
-    "- Red light in the garage",
-    "- Used and worn tyres in the lists",
-    "- 15 bugs in online races"
+    "+ One lap to go: you start at full throttle"
   ],
-  "file": "game-23-719d8f4e.html",
-  "size": 35067897,
-  "hash": "719d8f4e39418e489b198a665f6222df87c54e221be232518a9db49d668d000f"
+  "file": "game-24-ebd7a5f9.html",
+  "size": 35068830,
+  "hash": "ebd7a5f9c98863abf80c774cc1126de56c405e31bf7ef03018b84c57edf10da9"
 }

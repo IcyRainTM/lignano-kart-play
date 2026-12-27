@@ -93266,7 +93266,7 @@ const LIM = RACE_TRACK_LIMITS, SKIP = LIM.skipMetres;
 /** A rolling start: the share of the line's speed; from which input on it is his; m after the line where it is his in any case. */
 /** driveOn(): who drives the player's kart then, how carefully, and how quickly his hands and feet may take over (per s, for so many s). */
 const DRIVE_ON = { tier: 'average_consistent', clean: 1, calm: { aggression: 0.15, manners: { gap: 1.1, foresee: 1, run: 0, wait: 5 } }, hands: 5, feet: 4, seconds: 1 };
-const ROLLING_START = { share: 0.97, steer: 0.02, foot: 0.02, until: 60 };
+const ROLLING_START = { share: 0.97, steer: 0.02, foot: 0.02, settled: 0.6, until: 60, gas: 1 - 1e-9 };      // (gas: full, but not the same number as a pedal at its stop)
 const CP_STEP = 25;               // m between the checkpoints the race gaps are measured at
 const num = (v) => (Number.isFinite(v) ? v : 0);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -93314,7 +93314,7 @@ function sanitizeTiers(tiers) {
  *                         its clock start with the lights for everybody; 'go' { racer } when one of them may leave
  *   opts.rolling          a race taken over at speed, or nothing: [[m before the line, m beside the racing line, share of its speed (0.97)], ...]
  *                         in the order of opts.grid, from the front. No lights: every kart rolls from the first step on, in RACE_ACTIVE. The
- *                         player's kart keeps its speed and its line until he steers or presses a pedal (keepRolling), at the latest until the
+ *                         player's kart is on full throttle and on its line until he steers or presses a pedal (keepRolling), at the latest until the
  *                         first corner. Only without qualifying; state.rolling is true then. resetPlayer gets the speed as a fourth argument
  *   opts.people           regulars instead of strangers (race night), or nothing: people[k] drives as racer k + 1:
  *                         { number, look, tint, clean: 0..1, self }; self: js/race/temperament.js. His tier and name stand in bots and names
@@ -93499,7 +93499,7 @@ function createRaceSession(opts) {
         frame.point(s, baseLine.n[j] + off, pt);
         place(r, pt.x, pt.z, pt.psi, baseLine.v[j] * share);
         r.input.brake = 0; r.input.throttle = 1;
-        if (r.isPlayer) { r.ctl = 'player'; S.kept = { v: r.kart.speed, off: r.pos.n - baseLine.n[j], steer: true, foot: true }; }
+        if (r.isPlayer) { r.ctl = 'player'; S.kept = { v: r.kart.speed, off: r.pos.n - baseLine.n[j], steer: true, foot: true, most: 0, was: 0, since: null }; }
       });
     }
   } else {
@@ -93610,14 +93610,18 @@ function createRaceSession(opts) {
     const K = S.kept, r = player, k = r.kart;
     // (what was written here the last time is not his: a caller may hand in the same input for several steps)
     if (Math.abs(input.steer) > ROLLING_START.steer && input.steer !== K.steered) K.steer = false;
-    if ((input.throttle > ROLLING_START.foot && input.throttle !== K.gas) || input.brake > ROLLING_START.foot) K.foot = false;
+    // full throttle until he has the pedal: he has been at the stop, has come back a little, or has held it somewhere for a moment. Pressing it never costs speed
+    const his = input.throttle !== K.gas ? input.throttle : K.was;
+    if (input.brake > ROLLING_START.foot || his > 0.95 || his < K.most - 0.1) K.foot = false;
+    K.most = Math.max(K.most, his); K.since = his > ROLLING_START.foot && Math.abs(his - K.was) < 1e-3 ? K.since ?? S.clock : null; K.was = his;
+    if (K.since != null && S.clock - K.since > ROLLING_START.settled) K.foot = false;
     if (r.ctl !== 'player' || (!K.steer && !K.foot) || (r.crossings > 0 && r.pos.s > ROLLING_START.until)) { S.kept = null; return false; }
     if (K.steer) {
       const s = (r.pos.s + 4 + 0.45 * k.speed) % L;
       frame.point(s, baseLine.n[Math.round(s / baseLine.ds) % baseLine.M] + K.off, pt);
       input.steer = clamp(Math.atan(2 * KART.wheelbase_m * Math.sin(wrapAngle(Math.atan2(pt.z - k.z, pt.x - k.x) - k.psi)) / Math.hypot(pt.x - k.x, pt.z - k.z)) / KART.max_steer_rad, -0.35, 0.35);
     }
-    if (K.foot) { input.throttle = clamp(0.8 + 2 * (K.v - k.speed), 0, 1); input.brake = 0; }
+    if (K.foot) { input.throttle = ROLLING_START.gas; input.brake = 0; }
     K.steered = input.steer; K.gas = input.throttle;
     return true;
   }
@@ -113719,7 +113723,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 23, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 24, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -121376,6 +121380,8 @@ const input = { throttle: 0, brake: 0, steer: 0 };
 let steerCmd = 0;
 // vx: virtual wheel position (px from centre) while captured; vy: analog pedal position (px, forward = negative)
 const mouse = { x: null, vx: 0, vy: 0, fullThrottle: false, left: false, right: false };
+/** The analog pedal of the mouse at its stop: a race that is taken over at speed begins with the foot down. */
+function floorMousePedal() { if (settings.steerMode === 'mouse' && settings.pedalMode === 'analog') { mouse.vy = -220 / clamp(settings.pedalSens, 0.5, 3); mouse.fullThrottle = true; } }
 function resetMousePedal() {
   mouse.vy = 0;
   mouse.fullThrottle = false;
@@ -124180,7 +124186,7 @@ const race = createRaceMode({
   gasKeys: () => handsOf({ steerMode: settings.steerMode === PAD_PRESET.id ? 'keyboard' : settings.steerMode, pedalMode: settings.pedalMode, mousePedals: settings.mousePedals, pad: pad.active }).gas,
   motion: trembleShare, resetPlayer: racePlacePlayer, restTyres: (seconds) => weather.rest(seconds),
   // control handed back to the player: centre the virtual wheel and lift the feet, so nothing carries over
-  onControlChange: (auto) => { if (!auto) { steerCmd = 0; mouseSteer = 0; mouse.vx = 0; pedals.reset(); resetMousePedal(); } },
+  onControlChange: (auto) => { if (!auto) { steerCmd = 0; mouseSteer = 0; mouse.vx = 0; pedals.reset(); resetMousePedal(); if (race.session && race.session.state.rolling && race.session.state.kept) floorMousePedal(); } },
   onResults: (up = true) => { raceOverlay = up; if (up) releaseMouse(); },
   onRestart: () => restartRace(),
   onQuit: () => menu.leave(),
