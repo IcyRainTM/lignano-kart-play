@@ -92401,14 +92401,16 @@ function shuffle(list, rand = Math.random) {
   return list;
 }
 
-/** `count` names, no two alike (capitals do not count). keep: names that stay where they are; whatever is no name of the lists above (any more: a setup is stored for long) is drawn. */
+/** `count` names, no two alike (capitals do not count). keep: names that stay where they are; whatever is no name is drawn. */
 const KNOWN = new Set(Object.values(DRIVER_NAMES).flat().map((n) => n.toLowerCase()));
+/** Names out of a stored setup: one that is on no list (any more) is ''. (A race with people of its own, race night for example, names whom it likes.) */
+const listedNames = (names) => (Array.isArray(names) ? names : []).map((n) => (typeof n === 'string' && KNOWN.has(n.trim().toLowerCase()) ? n : ''));
 function randomNames(count, rand = Math.random, keep = []) {
   const out = [], used = new Set();
   const free = (n) => typeof n === 'string' && n && n.toLowerCase() !== STAR && !used.has(n.toLowerCase());
   for (let k = 0; k < count; k++) {
     let n = typeof keep[k] === 'string' ? keep[k].trim().slice(0, 14) : '';
-    if (!KNOWN.has(n.toLowerCase()) || !free(n)) n = '';
+    if (!/^\S+$/.test(n) || !free(n)) n = '';
     out.push(n);
     if (n) used.add(n.toLowerCase());
   }
@@ -92501,7 +92503,7 @@ function byPace(racers, rand) {
   return shuffle(racers.slice(), rand).sort((a, b) => pace(a) - pace(b));
 }
 
-return { DRIVER_NAMES, nameSex, tierName, shuffle, randomNames, fieldNames, FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, fixOrder, withoutDriver, moveInOrder, releaseGroups, byPace };
+return { DRIVER_NAMES, nameSex, tierName, shuffle, listedNames, randomNames, fieldNames, FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, fixOrder, withoutDriver, moveInOrder, releaseGroups, byPace };
 })();
 
 const __mod_lookTable = (() => {
@@ -99040,7 +99042,7 @@ return { RACE_VISUAL_CONTRACT_VERSION, registerRaceVisual, hasRaceVisual, kartVi
 const __mod_raceHud = (() => {
 const { SKILL_TIERS, SKILL_TIER_IDS, RACE_SESSION, RACE_LENGTHS, RACE_TRACK_LIMITS } = __mod_raceConfig;
 const { randomTiers, sanitizeTiers } = __mod_raceSession;
-const { FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, randomNames, tierName, shuffle, fixOrder, moveInOrder, withoutDriver } = __mod_raceField;
+const { FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, listedNames, randomNames, tierName, shuffle, fixOrder, moveInOrder, withoutDriver } = __mod_raceField;
 const { KART_FIELDS, SIGNS_TO_TRY, SIGN_NAMES, truth } = __mod_kartLottery;
 const { mulberry32 } = __mod_geo;
 // js/race/raceHud.js - Race Mode's HTML: the mode, the tiles and the field on the main menu, the race HUD
@@ -99226,7 +99228,7 @@ function loadSetup() {
   fill.push(...shuffle(presetTiers('club', RACE_SESSION.maxBots - fill.length), mulberry32(8)));
   while (d.tiers.length < RACE_SESSION.maxBots) d.tiers.push(fill[d.tiers.length]);
   d.tiers = d.tiers.slice(0, RACE_SESSION.maxBots);
-  d.names = randomNames(RACE_SESSION.maxBots, Math.random, Array.isArray(names) ? names : []);     // names[k]: the k-th bot of the list
+  d.names = randomNames(RACE_SESSION.maxBots, Math.random, listedNames(names));     // names[k]: the k-th bot of the list
   // racer ids from pole to last, always of a full field (0 = the player: behind the bots until he is moved)
   d.order = fixOrder(Array.isArray(order) ? order : [...Array(RACE_SESSION.maxBots).keys()].map((k) => k + 1), RACE_SESSION.maxBots + 1);
   return d;
@@ -112531,7 +112533,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 18, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 19, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 

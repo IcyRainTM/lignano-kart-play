@@ -1,11 +1,11 @@
 {
-  "build": 18,
+  "build": 19,
   "date": "2026-12-27",
-  "title": "1.100",
+  "title": "1.101",
   "news": [
-    "- Old bot names in saved race setups"
+    "- Wrong names in race night"
   ],
-  "file": "game-18-d14c1dc6.html",
-  "size": 34604955,
-  "hash": "d14c1dc65811b4fd06eb6094af3e0b3212eb5658401d5209e036c516db19bc07"
+  "file": "game-19-47fc1137.html",
+  "size": 34605202,
+  "hash": "47fc1137be15045b351587c48db67c46325a12e6e2b14e9e85a62e8f8b6a06a5"
 }
