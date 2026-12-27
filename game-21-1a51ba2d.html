@@ -88867,6 +88867,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     let c = nextC[0];
     while (drop[c] < 1.5) c = (c + 1) % nC;             // (the first corner that is one)
     begin = plan && { ...plan, c, turn: turnsAt[c] * ds, side: inner[c], t: 0, look: 0, shut: 0, from: null, home: 0, to: null, off: null, noted: false };
+    if (begin && st.corner === c) st.corner = -1;       // (how he takes it was settled in qualifying: he thinks again, with the day's mood)
   }
   /** m from the start line, below 0 before it. */
   const fromLine = (s) => (s > L / 2 ? s - L : s);
@@ -105700,10 +105701,14 @@ function nextStep(card, score) {
 const ORDINAL = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 const ordinal = (n) => ORDINAL[n] || n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
 const secs = (x) => (Math.abs(x) < 0.95 ? Math.max(0.1, Math.abs(x)).toFixed(1) : Math.abs(x).toFixed(Math.abs(x) % 1 < 0.05 ? 0 : 1)) + ' s';
+/** A gap at the line that is less than 0.05 s, to the thousandth: 0.1 would be more than it was. */
+const hair = (x) => (Math.abs(x) < 0.05 ? Math.abs(x).toFixed(3) + ' s' : secs(x));
+/** A lead smaller than that, for somebody who has been ahead already: the hundredths it takes, else null ('ahead' says it). has: his points. */
+const thin = (C, x, has) => (x > 0 && x < 0.05 && has >= along(C, 0) ? (Math.ceil(x * 100 - 1e-6) / 100).toFixed(2) + ' s' : null);
 const metres = (x) => Math.ceil(x / 10 - 1e-6) * 10 + ' m';
 const lapsOf = (x) => { const s = x.toFixed(1).replace(/\.0$/, ''); return s + (s === '1' ? ' lap' : ' laps'); };
-/** What so many points take, for the board and the end card: 'second place', 'a win by 2 s', '3.4 laps in front of him', 'a lap of 51.20'. ft: the game's time format. */
-function needText(card, points, ft) {
+/** What so many points take, for the board and the end card: 'second place', 'a win by 2 s', '3.4 laps in front of him', 'a lap of 51.20'. ft: the game's time format. has: the points he has. */
+function needText(card, points, ft, has = 0) {
   const G = card.goal, C = card.curve, them = G.rivals && G.rivals.length > 1 ? 'them' : 'him';
   if (G.type === 'place') {
     const win = C[C.length - 1][1];
@@ -105712,12 +105717,12 @@ function needText(card, points, ft) {
   }
   const x = needFor(card, points);
   if (G.type === 'stay') return x > C[C.length - 2][0] ? 'getting past him cleanly' : 'staying with him for ' + metres(x);
-  if (G.type === 'gap') return x > 0.05 ? 'being ' + secs(x) + ' ahead of ' + them : x > -0.05 ? 'finishing ahead of ' + them : 'being at most ' + secs(x) + ' behind ' + them;
+  if (G.type === 'gap') return thin(C, x, has) ? 'being ' + thin(C, x, has) + ' ahead of ' + them : x > 0.05 ? 'being ' + secs(x) + ' ahead of ' + them : x > -0.05 ? 'finishing ahead of ' + them : 'being at most ' + secs(x) + ' behind ' + them;
   if (G.type === 'hold') return x > card.race.laps - 0.05 ? 'all ' + card.race.laps + ' laps in front of ' + them : lapsOf(Math.ceil(x * 10 - 1e-6) / 10) + ' in front of ' + them;
   return (G.type === 'time' ? 'a run of ' : G.type === 'worst' ? 'a slowest lap of ' : 'a lap of ') + ft(x);
 }
 /** The same as it is seen beside a medal: 'P2', 'P1 +2 s', '3.4 laps', '0:51.200'. */
-function needShort(card, points, ft) {
+function needShort(card, points, ft, has = 0) {
   const C = card.curve, T = card.goal.type, signed = (x) => (x < 0 ? '\u2212' : '+') + secs(x);
   if (T === 'place') {
     for (let p = C[0][0]; p >= 1; p--) if (along(C, p) >= points - 1e-9) return 'P' + p;
@@ -105726,7 +105731,7 @@ function needShort(card, points, ft) {
   }
   const x = needFor(card, points);
   if (T === 'stay') return x > C[C.length - 2][0] ? 'Past him' : metres(x);
-  return T === 'gap' ? (Math.abs(x) < 0.05 ? 'Ahead' : signed(x)) : T === 'hold' ? lapsOf(Math.min(card.race.laps, Math.ceil(x * 10 - 1e-6) / 10)) : ft(x);
+  return T === 'gap' ? (thin(C, x, has) ? '+' + thin(C, x, has) : Math.abs(x) < 0.05 ? 'Ahead' : signed(x)) : T === 'hold' ? lapsOf(Math.min(card.race.laps, Math.ceil(x * 10 - 1e-6) / 10)) : ft(x);
 }
 /** What was achieved: 'P2, 0.4 s behind Marco'. */
 function didText(card, facts, ft) {
@@ -105735,7 +105740,7 @@ function didText(card, facts, ft) {
   if (G.type === 'stay') return m >= card.curve[card.curve.length - 1][0] ? 'Past him' : 'Stayed ' + Math.floor(m) + ' m';
   if (takenBy(card, facts)) return 'P' + m;                       // (whom he is behind now is only on paper)
   if (G.type === 'place') return 'P' + m + (m > 1 && f.ahead != null && f.ahead > -30 && f.before ? ', ' + secs(f.ahead) + ' behind ' + f.before : m === 1 && f.behind != null && f.after ? (f.behind >= marginOf(card) ? ', over ' + marginOf(card) + ' s ahead of ' : ', ' + secs(f.behind) + ' ahead of ') + f.after : '');
-  if (G.type === 'gap') return secs(m) + (m >= 0 ? ' ahead' : ' behind');
+  if (G.type === 'gap') return hair(m) + (m >= 0 ? ' ahead' : ' behind');
   if (G.type === 'hold') return 'Held ' + (m >= card.race.laps ? 'all ' + lapsOf(card.race.laps) : lapsOf(Math.floor(m * 10) / 10));
   return GOALS[G.type].name + ' ' + ft(m);
 }
@@ -105859,7 +105864,7 @@ const LOCKS = { 2: { title: 1, cards: 2, medals: 2, colour: 'bronze', from: [1],
 const BEFORE = { 3: { title: 1, medals: 2, colour: 'bronze', from: [1, 2] }, 4: { title: 2, medals: 2, colour: 'bronze', from: [3] }, 5: { title: 4, medals: 2, colour: 'silver', from: [4] } };
 /** The locks of patch 1.92 and 1.93: the same without `cards`. */
 const BEFORE_STEPS = Object.fromEntries(Object.entries(LOCKS).map(([n, { cards, ...l }]) => [n, l]));
-const RULES = 4;
+const RULES = 5;
 const FIRST_TITLE = 3, FIRST_CARDS = 5;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), pointsOf = (colour) => { const c = COLOURS.find((q) => q[1] === colour); return c ? c[0] : null; };
 
@@ -105876,7 +105881,7 @@ function locksOf({ best, tried = (id) => best(id) != null, title, cards = PATH, 
     // (the title is there, the medals are not: only they are shown)
     return L ? { ...L, ...(L.cards ? { won: played() } : null), ...(L.cards && title >= L.title && !enough(L.cards) ? { byMedals: true } : null), from: [...L.from], have: cards.filter((c) => L.from.includes(c.level) && medal(c, pointsOf(L.colour))).length } : null;
   };
-  const cardNeed = (id) => { const c = cards.find((x) => x.id === id); return !c ? null : c.after ? { card: c.after, medals: 1, colour: 'bronze', from: [], byMedals: true, have: (best(c.after) || 0) >= pointsOf('bronze') ? 1 : 0 } : need(c.level) && { ...need(c.level), title: titleFor(c) }; };
+  const cardNeed = (id) => { const c = cards.find((x) => x.id === id); return !c ? null : c.after ? { card: c.after, medals: 1, colour: 'bronze', from: [], byMedals: true, have: (best(c.after) || 0) >= pointsOf('bronze') ? 1 : 0 } : need(c.level) && { ...need(c.level), title: titleFor(c), ...(c.id === FIRST && locks[c.level].cards ? { cards: FIRST_CARDS } : null) }; };
   const stageOpen = (n) => { const q = need(n); return !q ? cards.some((c) => c.level === n) : kept(n) || ((title >= q.title && enough(q.cards || 0)) || q.have >= q.medals); };
   const cardOpen = (id) => { const c = cards.find((x) => x.id === id); return !!c && (!!c.under || (c.after ? cardNeed(id).have > 0 : stageOpen(c.level)) || (id === FIRST && title >= FIRST_TITLE && enough(locks[5].cards ? FIRST_CARDS : 0)) || !!tried(id)); };
   return { need, cardNeed, stageOpen, cardOpen };
@@ -105885,15 +105890,21 @@ function locksOf({ best, tried = (id) => best(id) != null, title, cards = PATH, 
 const titleFor = (card) => (card.id === FIRST ? FIRST_TITLE : LOCKS[card.level] ? LOCKS[card.level].title : 0);
 
 /** A stored state of the challenges (js/challengestore.js) with the mark of these locks; one from before keeps in `had` what was open in it.
- *  value(id, best): what a best is worth today. A state in which nothing was ever driven or seen has nothing to keep. */
+ *  value(id, best): what a best is worth today. A state in which nothing was ever driven or seen has nothing to keep.
+ *  THE LAPS ALONE give a title too. Rules 4 (patches 1.99 and 2.0) forgot that where no challenge was ever driven: whoever comes from 4 gets back,
+ *  once, what his lap alone gave under the bars before, also when he has scored in a challenge since. `seen` is the lap (as `quick`) that was looked at: a better one without it was driven in an older version
+ *  (another PC, joined there with a copy that already had the new mark). Never from cards: those are judged by the new bars since 4. */
 function upgrade(state, value = (id, best) => best.score) {
-  if (!state || state.rules >= RULES) return state;
+  if (!state) return state;
+  const quick = Number.isFinite(state.quick) && state.quick < -1 ? state.quick : null, seen = quick == null ? null : { seen: quick };
+  if (state.rules >= RULES && (quick == null || state.seen >= quick)) return state;
   const cards = state.cards || {}, words = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
-  if (!Object.keys(cards).length && !state.shown && !state.title) return { ...state, rules: RULES };
+  if (!Object.keys(cards).length && !state.shown && !state.title && quick == null) return { ...state, rules: RULES };
   const best = (id) => { const e = own(cards, id) ? cards[id] : null, b = e && e.best; return b && Number.isFinite(b.score) ? value(id, b) : null; };
-  const all = withSteps(best, Number.isFinite(state.quick) ? -state.quick : null), had = Number.isInteger(state.title) ? Math.max(0, Math.min(6, state.title)) : 0, title = Math.max(had, titleBefore(PATH, all));      // (the bars rose with 4: the title he had stays)
-  const kept = title ? { ...state, title } : { ...state };
-  if (state.rules === 3) return { ...kept, rules: RULES };
+  if (state.rules >= RULES && Object.keys(cards).some((id) => best(id) != null)) return { ...state, ...seen };
+  const all = withSteps(state.rules >= 4 ? () => null : best, quick == null ? null : -quick), had = Number.isInteger(state.title) ? Math.max(0, Math.min(6, state.title)) : 0, title = Math.max(had, titleBefore(PATH, all));      // (the bars rose with 4: the title he had stays)
+  const kept = { ...state, ...(title ? { title } : null), ...seen };
+  if (state.rules >= 3) return { ...kept, rules: Math.max(state.rules, RULES) };
   const L = locksOf({ best: all, lit: () => false, title, locks: state.rules === 2 ? BEFORE_STEPS : BEFORE });
   return { ...kept, rules: RULES, had: [...new Set([...words(state.had), ...CARDS.filter((c) => !c.young && L.cardOpen(c.id)).map((c) => c.id)])].sort() };
 }
@@ -107159,14 +107170,14 @@ function createRaceJudge(card, session) {
   let offences = 0, resets = P.resets, lapsSeen = 0, metres = 0, over = '', overAt = Infinity, pastT = 0, crawlT = 0, tricks = 0, dirt = 0, seen = 0, leans = 0;
   let foulAt = Infinity, foulWhy = '', black = Infinity;                                  // m: the hold as the check sees it ended here; race time of the hundredth point
   let voids = P.voidLaps, far = null, stayed = 0, fairly = 0, goneT = 0, frontM = 0, lucky = false, past = false, goneAt = null;          // stay: m that count, with and without a hit; the pass
-  const laps = [], ends = [], lapOffs = [], notes = [], stolen = new Map(), chain = [], won = [], lost = [], front = new Map();
+  const laps = [], ends = [], lapOffs = [], notes = [], stolen = new Map(), chain = [], won = [], lost = [], front = new Map(), kinds = new Set();
 
   // (the game's own three warnings are more generous; whoever races somebody to the line pays for tricks in front of him too)
   const extra = () => Math.max(0, Math.max(0, P.offences - FAIR.free) * FAIR.seconds - P.penalty) + (G.type === 'gap' ? Math.max(0, tricks - 1) * FAIR.seconds : 0);
   const mine = () => (P.finishTime == null ? null : P.finishTime + P.penalty + extra());
   const cutoff = () => Math.min(overAt, P.finishTime ?? Infinity);
   function end(why, who = null) { if (over) return; over = why; overAt = now(); news.push({ type: 'over', why, who: who ? who.name : '' }); }
-  function trick(why) { if (!(hold || G.type === 'gap') || over) return; tricks++; if (hold && tricks >= HOLD_RULES.tricks) end(why); else news.push({ type: 'trick', why, count: tricks }); }
+  function trick(why) { if (!(hold || G.type === 'gap') || over) return; tricks++; kinds.add(why); if (hold && tricks >= HOLD_RULES.tricks) end(kinds.size > 1 ? 'tricks' : why); else news.push({ type: 'trick', why, count: tricks }); }
 
   // ---------------------------------------------------------------- in front of somebody: weaving, brake tests, standing in the way
   const W = { zone: false, dir: 0, ext: 0, moves: 0, told: false };
@@ -107316,17 +107327,17 @@ function createRaceJudge(card, session) {
     const top = card.curve[card.curve.length - 1][0], first = stay && (past || (P.finished && !over && !lucky && (!rivals[0].finished || P.finishPos < rivals[0].finishPos))), most = stay ? card.curve[card.curve.length - 2][0] : 0, count = (m, all) => (!stay ? null : all ? top : P.finished && !over && m > most - 30 ? most : Math.min(most, Math.round(m)));
     const next = (l) => l.slice(-8), nearest = (sign) => { let top = null, most = Infinity; if (P.finished) for (const o of others) { const g = gapTo(o) * sign; if (g >= 0 && g < most) { most = g; top = o; } } return top ? top.name : ''; };
     return { state: 'ok', finished: !!P.finished, of: racers.length, ...classified(false), held: h, over, ...(stay ? { stayed: count(stayed, first), goneAt } : null), laps: [...laps], lapOffs: laps.map((_, k) => lapOffs[k] || 0), offs: P.offences, voidLaps: P.voidLaps, resets: P.resets,
-      best: laps.length ? Math.min(...laps) : null, worst: G.type === 'worst' && (laps.length >= G.laps || (P.finished && laps.length > 1)) && !P.voidLaps ? +Math.max(...laps.map((t, k) => t + FAIR.seconds * (lapOffs[k] || 0)).slice(1, G.laps)).toFixed(3) : null, time: mine(), passed: [], splits: [], won: next(won), lost: next(lost), wins: won.length, losses: lost.length, before: nearest(-1), after: nearest(1),
+      best: laps.length ? Math.min(...laps) : null, worst: G.type === 'worst' && (laps.length >= G.laps || (P.finishTime != null && laps.length > 1)) && !P.voidLaps ? +Math.max(...laps.map((t, k) => t + FAIR.seconds * (lapOffs[k] || 0)).slice(1, G.laps)).toFixed(3) : null, time: mine(), passed: [], splits: [], won: next(won), lost: next(lost), wins: won.length, losses: lost.length, before: nearest(-1), after: nearest(1),
       dirt, notes: [...notes].sort((a, b) => b.n - a.n).slice(0, 12), fair: { ...classified(true), ...(stay ? { stayed: count(fairly, first && !stolen.has(rivals[0])) } : null), held: h == null ? null : +Math.min(held, foulAt / L).toFixed(3), why: foulAt < metres ? foulWhy : '', taken: [...stolen.keys()].map((o) => o.name), black: black < Infinity } };
   }
   return {
     step, facts,
     news() { return news.splice(0); },
     /** Left or started again now: the contacts that wait are judged with what there is, as at the end of a race. */
-    close() { ref.finish(); verdicts(); },
+    close() { if (P.finished) step(0); ref.finish(); verdicts(); },                     // (the lap that ended with the flag, between two looks of this judge)
     get over() { return over; },
-    /** The part of the facts that grows with every metre (a hold, 'stay with him'), and where he is, m from the first crossing of the line. */
-    get live() { return hold ? { held: metres / L } : stay ? { stayed: Math.min(card.curve[card.curve.length - 2][0], stayed), fair: { stayed: Math.min(card.curve[card.curve.length - 2][0], fairly) } } : null; }, get metres() { return prog(P); }, get lapBad() { return false; }, get spoilt() { return G.type === 'worst' && P.voidLaps > 0; },
+    /** The part of the facts that grows with every metre (a hold, 'stay with him'), and where he is, m from the first crossing of the line. With what the contacts judged so far cost. */
+    get live() { return hold ? { held: metres / L, dirt, fair: { held: Math.min(metres, foulAt) / L } } : stay ? { stayed: Math.min(card.curve[card.curve.length - 2][0], stayed), dirt, fair: { stayed: Math.min(card.curve[card.curve.length - 2][0], fairly) } } : null; }, get metres() { return prog(P); }, get lapBad() { return false; }, get spoilt() { return G.type === 'worst' && P.voidLaps > 0; },
     /** The race is run or the hold is over, whoever decides the points has crossed the line, and the contacts from before it are judged. */
     get done() {
       if (!over && !P.finished) return false;
@@ -107366,6 +107377,7 @@ const { GONE, STEPS } = __mod_challengecards;
 //   s.had(id)                     open before the locks became harder (js/progress.js upgrade()): it stays open
 //   s.lap, s.keepLap(t)           his best lap ever for the lap steps (js/challengecards.js STEPS), s: it stays when the lap is deleted. Stored as `quick`, below 0,
 //                                 because every version of the game, old ones too, keeps the higher number of two
+//                                 `seen`: the same lap, once upgrade() (js/progress.js) has looked at it
 //   s.lit(id)                     this step is reached. s.best('step-2') has its points
 //   s.film, s.seeFilm()           his entrance (js/entrance.js) has been shown, or skipped: it comes once
 //   s.part                        for store.addBackupPart('challenges', s.part) (js/store.js)
@@ -107417,7 +107429,8 @@ function merge(a, b, value = (id, best) => best.score) {
   const met = [...new Set([...metIn(a), ...metIn(b)])], x = shownIn(a), y = shownIn(b), shown = x && y ? { ...y, ...x, title: Math.max(x.title, y.title), open: [...new Set([...x.open, ...y.open])] } : x || y;
   const had = [...new Set([...words(a.had), ...words(b.had)])].sort(), rules = Math.max(a.rules || 0, b.rules || 0);
   const quick = Math.max(quickIn(a) ?? -Infinity, quickIn(b) ?? -Infinity);
-  return { ...b, ...a, ...(quick > -Infinity ? { quick } : null), ...(rules ? { rules } : null), ...(had.length ? { had } : null), ...(title ? { title } : null), ...(met.length ? { met } : null), ...(shown ? { shown } : null), ...(a.film === true || b.film === true ? { film: true } : null), cards };
+  const seen = Math.max(Number.isFinite(a.seen) ? a.seen : -Infinity, Number.isFinite(b.seen) ? b.seen : -Infinity);
+  return { ...b, ...a, ...(quick > -Infinity ? { quick } : null), ...(seen > -Infinity ? { seen } : null), ...(rules ? { rules } : null), ...(had.length ? { had } : null), ...(title ? { title } : null), ...(met.length ? { met } : null), ...(shown ? { shown } : null), ...(a.film === true || b.film === true ? { film: true } : null), cards };
 }
 
 function createChallengeStore({ cards, phys = 1, storage = null, now = () => new Date().toISOString() }) {
@@ -107470,7 +107483,7 @@ function createChallengeStore({ cards, phys = 1, storage = null, now = () => new
     entry: (id) => state.cards[id] || null,
     older(id) { const e = state.cards[id], c = cardOf(id); return !!(e && e.best && c && (e.best.cardV !== c.v || e.best.phys !== phys)); },
     get lap() { return lapIn(); },
-    keepLap(t) { if (!(t > 1) || !(t < (lapIn() ?? Infinity))) return; state.quick = -t; save(); changed(); },
+    keepLap(t) { if (!(t > 1) || !(t < (lapIn() ?? Infinity))) return; state.quick = state.seen = -t; save(); changed(); },
     lit(id) { const s = STEPS.find((q) => q.id === id), t = lapIn(); return !!s && t != null && t < s.under; },
     /** Has anything ever been driven? */
     get empty() { return !Object.keys(state.cards).length; },
@@ -108226,7 +108239,7 @@ const FLASH = 1600;                        // ms: the same for a hold that is ov
 const GOAL = { lap: 'Best lap counts', worst: 'Slowest lap counts, not the first', time: 'Total time counts', place: 'Your place counts' };
 const goalOf = (card) => { const n = (card.goal.rivals || []).length, him = n > 1 ? 'them all' : 'him', T = card.goal.type; return T === 'gap' ? 'Beat ' + him + ' to the flag' : T === 'hold' ? 'Keep ' + him + ' behind you' : T === 'stay' ? 'Stay with him' : card.family === 'lap' ? 'Last lap' : GOAL[T]; };
 /** How a hold ends (the message adds ': hold over'), and as a fact on the end card. */
-const OVER = { 'off the track': ['Off again', 'Off the track twice.'], 'put back': ['Put back', 'Put back on the track.'], 'in the way': ['Stood in his way', 'Stood in his way.'], weaving: ['Weaving again', 'Weaved in front of him twice.'], braking: ['Braked in his way again', 'Braked in front of him twice.'], 'too slow': ['Lap too slow', ''], gone: ['He is gone', ''] };
+const OVER = { 'off the track': ['Off again', 'Off the track twice.'], 'put back': ['Put back', 'Put back on the track.'], 'in the way': ['Stood in his way', 'Stood in his way.'], weaving: ['Weaving again', 'Weaved in front of him twice.'], braking: ['Braked in his way again', 'Braked in front of him twice.'], tricks: ['In his way again', 'Weaved and braked in front of him.'], 'too slow': ['Lap too slow', ''], gone: ['He is gone', ''] };
 /** What was not right, and after it what it costs. */
 const TRICK = { weaving: 'Weaving', braking: 'Braked in his way' }, ONCE = ': once is free, then 3 s each', LAST = ': once more ends the hold';
 /** Does Verstappen drive in it? Then he comes out for it (js/entrance.js), once. */
@@ -108257,7 +108270,7 @@ function createChallenges(env) {
 
   const races = () => !!card && !!card.race.bots;
   /** The next colour and what it takes, in words. */
-  const step = (c, score) => { const n = nextStep(c, score); return n && { ...n, text: needText(c, n.points, ft), short: needShort(c, n.points, ft) }; };
+  const step = (c, score) => { const n = nextStep(c, score); return n && { ...n, text: needText(c, n.points, ft, score), short: needShort(c, n.points, ft, score) }; };
   // ------------------------------------------------------------------ what is open, what he has seen of it
   let gear = null;
   const stand = () => { const s = standing(PATH, store.best, store.title); return { ...s, from: wayFrom(s) }; };
@@ -108291,7 +108304,7 @@ function createChallenges(env) {
     ...(env.runs ? { watch: (id) => see(id), clip: (id) => see(id, true) } : null) });
   /** The card that a medal in this one opens. */
   const after = (c) => CARDS.find((x) => x.after === c.id && progress.cardOpen(x.id)) || null;
-  const end = env.end({ again: () => launch(true), next() { const c = after(card), was = card; if (!c) return; settle(); card = c; launch(['tyre', 'weather', 'light'].every((k) => c.race[k] === was.race[k])); }, board: () => menu.leave('challenges'), ...(env.runs ? { watch: (hit) => see(null, false, hit), clip: () => see(null, true) } : null) });
+  const end = env.end({ again: () => launch(true), next() { const c = after(card), was = card; if (!c) return; settle(); card = c; entrance(launch(['tyre', 'weather', 'light'].every((k) => c.race[k] === was.race[k]))); }, board: () => menu.leave('challenges'), ...(env.runs ? { watch: (hit) => see(null, false, hit), clip: () => see(null, true) } : null) });
   /** A recorded run in the replay; id null: the one that is under the end card; hit: at this contact. It comes back to where it was opened. */
   function see(id, clip = false, hit = null) {
     if (moment && moment.open) return;
@@ -108448,10 +108461,10 @@ function createChallenges(env) {
     if (n.type === 'void') { if (n.spoilt) { const N = globalThis.navigator, pad = !!N && !!N.getGamepads && [...N.getGamepads()].some(Boolean); if (hud.prompt) hud.prompt({ title: 'Section skipped: start again', text: pad ? 'Gamepad: B' : '', keys: ['R'] }); else bad('Section skipped: start again'); } return; }
     if (n.type !== 'lap') return;
     if (judge.live) return;                                         // (it grows with every metre: live())
-    if (G === 'gap') { aim(scoreOf(card, { ...f, finished: true, fair: null, dirt: 0 })); return; }
+    if (G === 'gap') { aim(scoreOf(card, { ...f, finished: true })); return; }
     if (f.laps.length >= card.race.laps) return;                   // (the end card says it)
     if (G === 'lap') aim(scoreOf(card, f) || null);
-    else if (G === 'worst' && !judge.spoilt) { if (n.lap > 1) aim(scoreOf(card, { worst: Math.max(...f.laps.map((t, k) => (k ? t + 3 * f.lapOffs[k] : 0))) })); }
+    else if (G === 'worst' && !judge.spoilt) { if (n.lap > 1) aim(scoreOf(card, { dirt: f.dirt, worst: Math.max(...f.laps.map((t, k) => (k ? t + 3 * f.lapOffs[k] : 0))) })); }
     else if (G === 'time') {
       const e = store.entry(card.id), old = e && e.best && e.best.facts, t = f.passed[n.lap - 1] + 3 * Math.max(0, f.offs - 1);
       if (n.lap > 1) { const usual = [...f.laps.slice(1)].sort((a, b) => a - b)[(f.laps.length - 1) >> 1]; aim(scoreOf(card, { time: t + (card.race.laps - n.lap) * usual })); }
@@ -108478,6 +108491,8 @@ function createChallenges(env) {
 
   /** The number he has in the race that was just built: the film shows the same. */
   const hisPlate = () => { const him = session && session.racers.find((r) => r.tierId === 'verstappen'); return him ? him.number : undefined; };
+  /** He comes out before his first race, once, whichever way it was started. */
+  function entrance(started) { if (started && withHim(card) && !store.film && env.film && env.film(null, hisPlate())) store.seeFilm(); }
   const api = {
     board, end, store, model, progress, moment, cards: CARDS,
     get gear() { return gear; }, set gear(g) { gear = g || null; if (!board.el.hidden) api.refresh(); }, strengths: STRENGTHS,
@@ -108506,7 +108521,7 @@ function createChallenges(env) {
       less: () => !!board.picking && (board.away(), board.look(), true),
       /** The d-pad on the board: true when it was used. */
       move: (code) => !(moment && moment.open) && !board.el.hidden && !!board.move && board.move(code),
-      start(o = {}) { card = cardOf(o.card) || card || CARDS[0]; on = true; if (launch(false) && withHim(card) && !store.film && env.film && env.film(null, hisPlate())) store.seeFilm(); },
+      start(o = {}) { card = cardOf(o.card) || card || CARDS[0]; on = true; entrance(launch(false)); },
       restart() { launch(true); },
       /** Left in any way. The player's own tyres, weather and light come back by themselves (js/main.js quitToMenu). */
       stop() { settle(); on = false; opts = null; away(); if (env.proof) env.proof.drop(); if (env.cone) env.cone(null); },
@@ -110940,7 +110955,7 @@ const { RACE_ZONES, RACE_SESSION, RACE_TRACK_LIMITS } = __mod_raceConfig;
 
 
 const TICK_HZ = 120;
-const DUEL_RULES = 3;
+const DUEL_RULES = 4;
 const SUB = 2, DT = 1 / 240, TICK = SUB * DT, LIM = RACE_TRACK_LIMITS, SKIP = LIM.skipMetres, OFF_MU = 0.8, LATE = 90, NEVER = -1e9, LINGER = 10, QLATE = 80, AWAY = 6;        // LINGER: s that bots may still take to the line when the players are home; QLATE: s for the last lap of the qualifying; AWAY: s until the kart of somebody who has left is taken off the track
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -113392,7 +113407,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 20, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 21, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 

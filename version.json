@@ -1,17 +1,14 @@
 {
-  "build": 20,
+  "build": 21,
   "date": "2026-12-27",
-  "title": "2.0",
+  "title": "2.01",
   "news": [
-    "+ Online: three players, up to 17 karts",
-    "+ Online: qualifying, or drag the grid",
-    "+ The race goes on when somebody leaves",
-    "+ Dirty driving costs points: from Clean to Despicable",
-    "+ Little films of your worst contacts",
-    "+ Three stars beyond the Verstappen title",
-    "- Empty bar at the top title"
+    "+ Titles lost with 2.0 are back",
+    "- 95 points for one fast lap and parking",
+    "- Lost last lap when restarting at the flag",
+    "- 9 bugs in all"
   ],
-  "file": "game-20-d9d7aa29.html",
-  "size": 34692852,
-  "hash": "d9d7aa299a2e28f6bef53b7af46fb9853f91084179c0ddbd4d2155d57557c5e5"
+  "file": "game-21-1a51ba2d.html",
+  "size": 34695326,
+  "hash": "1a51ba2d5b0b11f58b572fd76cb90c156def9d728365890bbc7b8ab155fc7460"
 }
