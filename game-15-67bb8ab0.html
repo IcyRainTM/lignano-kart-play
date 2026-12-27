@@ -87523,7 +87523,7 @@ function createRacecraft({ frame, baseLine, KART, cfg, grip = 1, pace = 1, brake
   }
 
   // ---------------------------------------------------------------- the driver
-  const st = { then: -1, on: false, lane: cfg.lanes, r: 0, rs: 0, a: 0, D: 20, next: 0, launch: false, launchN: 0, best: 0, coverSide: 0, coverFrom: cfg.lanes, cover: false, aside: false, hang: 0, hold: -1 };      // (hold: a lane he is told to keep to, tools/lane_laps.mjs)
+  const st = { then: -1, on: false, lane: cfg.lanes, r: 0, rs: 0, a: 0, D: 20, next: 0, launch: false, launchN: 0, best: 0, coverSide: 0, coverFrom: cfg.lanes, cover: false, aside: false, hang: 0, hold: -1, wish: null };      // (hold: a lane he is told to keep to, tools/lane_laps.mjs; wish: { n, w } where he would like to be at the start, and what a metre beside it is worth)
   const out = { n: 0, psi: 0, kap: 0, v: 99, off: 0, home: false };
   function reset() { st.on = false; st.launch = true; st.launchN = NaN; st.lane = cfg.lanes; st.r = 0; st.rs = 0; st.a = 0; st.hang = 0; st.next = 0; seen.clear(); }
 
@@ -87661,6 +87661,7 @@ function createRacecraft({ frame, baseLine, KART, cfg, grip = 1, pace = 1, brake
     else if (z * (cur.shift - lanes[st.coverFrom].shift) > 0.4) st.cover = true;
     if (!st.cover && z === 0) st.coverFrom = st.lane;
     vals.fill(-1e9);
+    const jw = idx(s + 1.2 * v), W = st.wish;
     // The wide lanes are for getting past somebody clearly slower, or through a crowd. Round somebody of his own speed they only cost him places.
     let wide = !near2 || !cfg.wideBelow || minSlide < cfg.minSlide, crowd = 0;
     if (!wide) for (const w of near) if (w.d > -LEN && w.d < 25) { if (w.stuck || w.pace < cfg.wideBelow) wide = true; if (w.d > 0 && w.d < 16) crowd++; }
@@ -87671,7 +87672,7 @@ function createRacecraft({ frame, baseLine, KART, cfg, grip = 1, pace = 1, brake
       const r0 = n - lanes[q].n[j], rs0 = clamp(slope - lanes[q].dn[j], -0.25, 0.25);
       for (let c = 0; c < cfg.slideTimes.length; c++) {
         const D = Math.max(minSlide, v * cfg.slideTimes[c]);
-        const own = -cfg.wCross * crosses(lanes[q], s, v, n, slope, D) - cfg.wShift * Math.abs(lanes[q].shift) - cfg.wMove * Math.abs(lanes[q].shift - cur.shift) + (q === st.lane ? cfg.stay : 0);
+        const own = -cfg.wCross * crosses(lanes[q], s, v, n, slope, D) - cfg.wShift * Math.abs(lanes[q].shift) - cfg.wMove * Math.abs(lanes[q].shift - cur.shift) + (q === st.lane ? cfg.stay : 0) - (W ? W.w * Math.min(4, Math.abs(lanes[q].n[jw] - W.n)) : 0);
         // right behind them, or a few metres back to take a run at them out of the corner
         for (let f = 0; f < cfg.hang.length; f++) {
           if (f > 0 && (!tail || c > 0 || quali || Math.abs(lanes[q].shift) > 1.6)) break;
@@ -88146,18 +88147,22 @@ const MIND = {
   calm: 6, rise: 1.2,  // s for the stress to go and to come
 };
 
+/** What the day (js/race/startPlan.js formOf) moves: shares of the tier's spread from lap to lap and from corner to corner, of his patience; confidence. */
+const TODAY = { pace: 0.8, wait: 0.35, base: 0.06, corner: 0.5 };
+
 /** Traits a regular can bring along (self), beside `corner`. */
 const TRAITS = ['flair', 'nerve', 'greed', 'temper', 'control', 'raw', 'tau', 'base', 'wait', 'plan', 'cover'];
 
 /**
- * createTemperament({ tierId, seed, corners, self }) -> the driver's head (verstappen has only the memory).
+ * createTemperament({ tierId, seed, corners, self, day }) -> the driver's head (verstappen has only the memory).
+ * day: { rand, form } of js/race/startPlan.js: who he is comes from the seed, how it goes today from these. Null: all of it from the seed.
  * self: somebody who is the same every evening (race night, js/race/nightPeople.js), or null: a stranger, drawn from `seed`.
  *   { seed: his character comes from it, not from tonight's race; any of TRAITS and corner { index: share of pace }: that one is fixed;
  *     opinion { racer id: -1..1 }: what he already thinks of the others; laps: how many he knows the track for }
  */
-function createTemperament({ tierId, seed = 1, corners = 0, self = null }) {
+function createTemperament({ tierId, seed = 1, corners = 0, self = null, day = null }) {
   const T = TEMPER[tierId] === undefined ? TEMPER.average_consistent : TEMPER[tierId], cold = T === null;
-  const rand = mulberry32((seed ^ 0x1f83d9ab) >>> 0);
+  const rand = mulberry32((seed ^ 0x1f83d9ab) >>> 0), chance = day ? day.rand : rand;
   let dice = self && self.seed != null ? mulberry32((self.seed ^ 0x1f83d9ab) >>> 0) : rand;       // (until his character is drawn)
   const gauss = () => { let u = 0; while (u === 0) u = dice(); return clamp(Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * dice()), -2.6, 2.6); };
   const draw = (r) => r[0] + (r[1] - r[0]) * 0.5 * (dice() + dice());
@@ -88169,9 +88174,15 @@ function createTemperament({ tierId, seed = 1, corners = 0, self = null }) {
     for (const k of TRAITS) if (Number.isFinite(self[k])) who[k] = self[k];
     for (const [c, v] of Object.entries(self.corner || {})) if (+c >= 0 && +c < corners && Number.isFinite(v)) who.corner[c] = v;
   }
-  dice = rand;
+  dice = chance;
   // talent: how fast he dares a corner, and how much of the road he uses (aiRacer.js, his line)
   if (!cold) who.pace = 1 + 2 * T.pace * who.flair;
+  // his day: well within what his laps differ by anyway
+  if (day && !cold) {
+    const f = day.form, at = (u) => Math.floor(u * corners) % corners;
+    who.pace *= 1 + TODAY.pace * T.lap * f.pace; who.wait *= 1 + TODAY.wait * f.wait; who.base += TODAY.base * f.base;
+    if (corners) { who.corner[at(f.good)] *= 1 + TODAY.corner * T.corner; who.corner[at(f.bad)] *= 1 - TODAY.corner * T.corner; }
+  }
   // the greedy ones without much self-control answer a spin with more of the same
   const hothead = () => { who.fighter = !cold && who.greed * (1.25 - who.control) > 0.62; };
   hothead();
@@ -88320,6 +88331,151 @@ function createTemperament({ tierId, seed = 1, corners = 0, self = null }) {
 return { TEMPER, LEAN, leanOf, MIND, createTemperament };
 })();
 
+const __mod_startPlan = (() => {
+const { mulberry32 } = __mod_geo;
+const { SKILL_TIERS } = __mod_raceConfig;
+const { createTemperament } = __mod_temperament;
+// js/race/startPlan.js - how it goes today. A race has two numbers: `seed` says WHO is there (names, clothes, characters, grid, weather), `day`
+// says HOW it goes this time (js/race/raceSession.js opts.day). This file makes two things of the day. Pure: no scene, no DOM, no Math.random.
+//
+//   formOf(day, k)      the day of racer k: a little quicker or slower, more or less patient, a corner that suits him and one that does not
+//   planStarts(...)     what everybody has in mind for the start, once the grid stands: how he reacts to the lights, how well his foot gets the
+//                       kart off, where he wants to go on the way to the first corner and how late he means to brake for it
+//   createDays()        which day comes next when the same race is driven again and again: another one each time, nobody lucky for long
+//
+// A plan comes from who he is (temperament.js), from where he stands and from the day. It is only what he WANTS: js/race/aiRacer.js drives it with
+// the wheel and the pedals, looks a few times a second whether it still works, and drops it when the gap has closed.
+//   line    over to the racing line, as soon as it goes
+//   hold    straight on in his own lane first, the others may sort themselves out; then the line
+//   wide    along the outside to the first corner
+//   inside  down the inside of the first corner: to win a place, or so that nobody else gets one there
+//   gap     wherever there is most road in front of him
+//
+// REACTION AND FOOT  A tier's `reaction` (raceConfig.js) stays what he loses at the lights in all, so the average start is as good as ever. A part of
+// it he now loses with his foot: he does not give full throttle at once (START.foot).
+
+
+
+
+
+const START = {
+  first: 0.15,                   // s: nobody reacts quicker
+  foot: [0.45, 1.15],            // least throttle of a clumsy start; s it costs for every s of full throttle that is missing (measured over the first 45 m)
+  every: 0.45,                   // s between two looks whether the plan still works
+};
+/**
+ * Per tier. foot: the share of what he loses at the lights that he may lose with his foot. sleep: chance to miss the lights, for `nap` s more.
+ * free: 0..1 how much he goes his own way (0: always the racing line). late: m, how much the day moves his braking point for the first corner.
+ * wish: metres that one metre beside the place he would like is worth to the planner of Verstappen and the Pros (js/race/racecraft.js).
+ */
+const HABITS = {
+  verstappen: { foot: 0, sleep: 0, free: 0.75, late: 0, wish: 0.22 },
+  pro_consistent: { foot: 0.25, sleep: 0.003, free: 0.55, late: 0.4, wish: 0.3 },
+  fast_inconsistent: { foot: 0.5, sleep: 0.012, free: 0.75, late: 1.0 },
+  average_consistent: { foot: 0.5, sleep: 0.015, free: 0.6, late: 0.9 },
+  slow_consistent: { foot: 0.6, sleep: 0.02, free: 0.6, late: 0.9 },
+  bad_inconsistent: { foot: 0.7, sleep: 0.035, free: 0.8, late: 1.3 },
+  complete_noob: { foot: 0.7, sleep: 0.05, free: 0.65, late: 1.4 },
+};
+const NAP = [0.35, 1.1];
+const KINDS_OF_START = ['line', 'hold', 'wide', 'inside', 'gap'];
+
+const mixed = (a, b) => { let h = Math.imul((a >>> 0) ^ 0x9e3779b1, 0x85ebca6b) ^ Math.imul((b + 1) >>> 0, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x27d4eb2f); return (h ^ (h >>> 13)) >>> 0; };
+/** The random numbers of racer k today; what: a stream of its own for each use. */
+const dayStream = (day, k, what = 0) => mulberry32(mixed(mixed(day, k), what));
+/** What makes racer k who he is, in the race with this seed (js/race/raceSession.js). */
+const botSeed = (seed, k) => (seed >>> 0) * 31 + k * 977 + 5;
+const bell = (rand) => rand() + rand() + rand() - 1.5;                     // (sd 0.5, never beyond 1.5)
+
+/** -1.5..1.5 each (sd 0.5); js/race/temperament.js knows what that is worth for his tier. good, bad: which corner, 0..1. */
+function formOf(day, k) {
+  const r = dayStream(day, k, 1);
+  return { pace: bell(r), wait: bell(r), base: bell(r), good: r(), bad: r() };
+}
+
+/**
+ * planStarts({ day, racers, inner }) -> Map id -> { kind, react, foot, w, x, late, eager, asleep, z }
+ *   racers: [{ id, isPlayer, tierId, tier, slot (0 = pole), side: -1 left, 1 right, who (temperament.js) or null, grudge(id) }]
+ *   inner: the inside of the first corner, 1 right, -1 left
+ *   react: s after the lights; foot: s until the throttle is down; w: m from the middle of the road; x: m from his box until he leaves his lane;
+ *   late: m; eager: how steeply he crosses the road, 1 = as usual; z: how well he gets away, -1 very well .. 1 badly
+ */
+function planStarts({ day, racers, inner }) {
+  const out = new Map(), at = new Map(racers.map((r) => [r.slot, r]));
+  for (const r of racers) {
+    if (r.isPlayer) continue;
+    const H = HABITS[r.tierId] || HABITS.average_consistent, rand = dayStream(day, r.id, 2), [lo, hi] = r.tier.reaction, cold = !r.who || r.tierId === 'verstappen';
+    const nerve = cold ? 1 : r.who.nerve, greed = cold ? 0.8 : r.who.greed, control = cold ? 1 : r.who.control, cover = cold ? 1 : r.who.cover, think = cold ? 1 : r.who.plan;
+    // ---- the lights: all he loses there, and how much of it with his foot
+    const u = rand(), asleep = rand() < H.sleep, nap = asleep ? NAP[0] + (NAP[1] - NAP[0]) * rand() : 0;
+    const all = lo + (hi - lo) * u - H.sleep * 0.5 * (NAP[0] + NAP[1]), clumsy = H.foot * rand() * Math.max(0, all - START.first - 0.05);
+    const react = Math.max(START.first, all - clumsy) + nap;
+    // ---- the way to the first corner: what speaks for each, for him, from this box
+    const front = at.get(r.slot - 1), ahead = at.get(r.slot - 2), next = at.get(r.slot + 1), back = at.get(r.slot + 2), near = r.side === inner;
+    const quicker = (o) => !!o && !o.isPlayer && o.tier.pace > r.tier.pace + 0.01, foe = (o) => (o && r.grudge ? r.grudge(o.id) : 0);
+    const f = H.free, last = Math.min(1, r.slot / 6);
+    const want = {
+      line: 1.1 + (1 - f) * 2.5 + 0.5 * control,
+      hold: f * (0.35 + 0.9 * (1 - nerve) + (near ? 0.1 : 0.45)),
+      wide: f * last * (near ? 0.15 : 1.1) * (0.5 + 0.7 * think),
+      inside: f * ((near ? 0.6 : 0.2) * (0.25 + greed) + (r.slot < 3 ? 0.6 * cover : 0) + (quicker(next) || quicker(back) ? 0.4 * cover : 0) + 0.8 * Math.max(foe(front), foe(ahead), foe(next))),
+      gap: f * last * (0.25 + 0.9 * greed),
+    };
+    let pick = rand() * KINDS_OF_START.reduce((n, k) => n + want[k], 0), kind = 'line';
+    for (const k of KINDS_OF_START) { pick -= want[k]; if (pick < 0) { kind = k; break; } }
+    // the day moves his braking point a little; whoever goes down the inside knows that it is tighter there
+    const late = H.late * bell(rand) - (kind === 'inside' ? 0.8 * control : 0);
+    out.set(r.id, { kind, react, foot: 2 * clumsy / (START.foot[1] * (1 - START.foot[0])), w: kind === 'inside' ? 1.7 + 0.9 * rand() : 1.4 + 1.3 * rand(), x: 25 + 65 * rand(), late, eager: 0.8 + 0.5 * rand(), asleep, wish: H.wish || 0, z: Math.min(1.5, 2 * u - 1 + 2 * nap) });
+  }
+  return out;
+}
+
+/**
+ * The day after the last ones, for somebody who drives the same race over and over: of a few days drawn at random the one that is least like the
+ * last few tries and evens out who has had good starts and who bad ones. Days that are much easier or harder than usual do not come at all.
+ *   const days = createDays({ rand })      days.next(key, plansOf) -> day      plansOf(day) -> { plans: Map, forms: Map id -> formOf } or null
+ */
+function createDays({ rand = Math.random, draws = 14, back = 6, luck = 0.38 } = {}) {
+  const runs = new Map(), number = () => Math.floor(rand() * 0x100000000) >>> 0;
+  const signOf = (d) => [...d.plans].map(([id, p]) => ({ id, z: p.z, kind: p.kind, w: p.w, late: p.late, form: d.forms.get(id).pace }));
+  /** 0 the same .. about 1 nothing alike. */
+  const apart = (a, b) => a.reduce((n, p, i) => n + (p.kind === b[i].kind ? 0 : 0.5) + 0.4 * Math.min(1, Math.abs(p.z - b[i].z)) + 0.1 * Math.min(1, Math.abs(p.late - b[i].late)), 0) / a.length;
+  /** Above 0: a good day for whoever races against them. */
+  const ease = (s) => s.reduce((n, p) => n + 0.5 * p.z - 0.5 * p.form, 0) / Math.sqrt(s.length);
+  return {
+    next(key, plansOf) {
+      const run = runs.get(key) || { last: [], sums: new Map(), ease: 0 };
+      let best = null;
+      for (let q = 0; q < draws; q++) {
+        const day = number(), d = plansOf(day);
+        if (!d || !d.plans.size) return day;
+        const sign = signOf(d), e = ease(sign);
+        let near = 1; run.last.forEach((s, i) => { near = Math.min(near, apart(sign, s) + 0.04 * i); });
+        const even = sign.reduce((n, p) => n + Math.abs(0.7 * (run.sums.get(p.id) || 0) + p.z), 0) / sign.length;
+        const score = near - 0.25 * even - 0.5 * Math.abs(0.7 * run.ease + e) - 4 * Math.max(0, Math.abs(e) - luck);
+        if (!best || score > best.score) best = { day, sign, e, score };
+      }
+      for (const p of best.sign) run.sums.set(p.id, 0.7 * (run.sums.get(p.id) || 0) + p.z);
+      run.ease = 0.7 * run.ease + best.e; run.last = [best.sign, ...run.last].slice(0, back);
+      runs.set(key, run);
+      return best.day;
+    },
+  };
+}
+
+/**
+ * The days of one fixed race, for its driver: dayMaker(seed, { bots, grid }) -> next() -> day. Everybody's character is worked out as the race itself does it.
+ * The racers as js/race/raceSession.js has them: 0 the player, k the k-th bot.
+ */
+function dayMaker(seed, { bots, grid }, rand = Math.random, days = createDays({ rand })) {
+  const field = !bots.length || !grid ? null : grid.map((id, slot) => ({ id, slot, isPlayer: id === 0, side: slot % 2 ? 1 : -1, tierId: id ? bots[id - 1] : null, tier: id ? SKILL_TIERS[bots[id - 1]] : null, who: id ? createTemperament({ tierId: bots[id - 1], seed: botSeed(seed, id) }).who : null })), inner = 1;
+  const plansOf = (day) => field && { plans: planStarts({ day, racers: field, inner }), forms: new Map(field.filter((r) => r.id).map((r) => [r.id, formOf(day, r.id)])) };
+  return () => days.next('', plansOf);
+}
+
+return { START, HABITS, KINDS_OF_START, dayStream, botSeed, formOf, planStarts, createDays, dayMaker };
+})();
+
 const __mod_aiRacer = (() => {
 const { mulberry32 } = __mod_geo;
 const { wrapAngle, deriveLine, findCorners, lapDelta } = __mod_referenceLine;
@@ -88327,6 +88483,7 @@ const { RACECRAFT } = __mod_raceConfig;
 const { createRacecraft, brakingOf } = __mod_racecraft;
 const { createQualifier } = __mod_qualifying;
 const { createTemperament, leanOf } = __mod_temperament;
+const { START } = __mod_startPlan;
 // js/race/aiRacer.js - AIRacerController: the racing brain of a race bot. Pure JS (no three.js, no DOM).
 //
 // FAIRNESS: a controller only ever writes { steer -1..1, throttle 0..1, brake 0..1 }, the inputs js/kart.js takes from
@@ -88362,6 +88519,7 @@ const { createTemperament, leanOf } = __mod_temperament;
 //             by it, and it is renewed every few seconds. He takes the way round that looks quickest: off the rubber when it
 //             is wet, back to the dry line as it dries.
 //   Recovery  off the track: slow down and come back at a shallow angle; spun round: stop, turn, rejoin.
+
 
 
 
@@ -88425,11 +88583,13 @@ function leaning(cfg, c) {
 /**
  * road: the road in a weather (js/race/wetRoad.js) or null: no weather, a dry warm track. tyres: this kart's own (js/weather.js),
  * of which he feels how warm they are. self: a regular with a head of his own (js/race/temperament.js), or null.
+ * day: { rand(what) -> random numbers, form } (js/race/startPlan.js): his character comes from the seed, everything that is chance from the day.
+ * Null: everything from the seed.
  * grip: the tyre set's grip factor (js/tyreset.js; 1 = fresh, what the reference lap was driven on). Worn tyres carry
  * sqrt(grip) of the reference speed through a corner and brake at grip x the deceleration, and bends that are flat out
  * on fresh tyres may need a lift: every tier's plan is scaled by the same physics, so the pecking order stays.
  */
-function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1, cleanliness = null, road = null, tyres = null, self = null }) {
+function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1, cleanliness = null, road = null, tyres = null, self = null, day = null }) {
   const follow = baseLine.follow && baseLine.follow[tierId];
   const kR0 = tier.kR ?? 0;                          // (his yaw damping when he is not on that lap)
   if (follow) {
@@ -88438,7 +88598,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
   }
   const rel = grip / (baseLine.grip || 1), worn = Math.abs(rel - 1) > 1e-9, vGrip = worn ? Math.sqrt(rel) : 1;   // (against the tyres of the reference lap)
   const pace0 = tier.pace * vGrip * (baseLine.pace || 1), gRef = road ? road.ref : null;   // (gRef: grip that is in the reference speeds already)
-  const rand = mulberry32(seed >>> 0);
+  const rand = day ? day.rand(3) : mulberry32(seed >>> 0);
   const gauss = () => {
     let u = 0, v = 0;
     while (u === 0) u = rand();
@@ -88456,7 +88616,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
   const { corners, cornerOf } = findCorners(baseLine);
   const nC = corners.length;
   // the driver's head. nextC[j]: the corner whose apex comes next; turnsAt[c]: where he starts to turn; big[c]: a real braking zone
-  const mind = createTemperament({ tierId, seed, corners: nC, self }), human = !mind.cold;
+  const mind = createTemperament({ tierId, seed, corners: nC, self, day: day && { rand: day.rand(4), form: day.form } }), human = !mind.cold;
   const flair = human ? mind.who.flair : 0;
   if (flair) tier = { ...tier, lineBlend: (tier.lineBlend || 0) * (1 - 0.75 * flair), thrGain: tier.thrGain * (1 + 0.4 * flair) };      // (the good ones of a tier use more of the road)
   const nextC = new Int16Array(M).fill(-1), turnsAt = new Int32Array(nC), drop = new Float64Array(nC), inner = new Int8Array(nC);
@@ -88495,14 +88655,16 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
   })();
 
   // how clean this driver races (0 dirty .. 1 clean), drawn once from the tier's range with a random stream of its own
-  const own = mulberry32((seed ^ 0x5bd1e995) >>> 0), range = tier.cleanliness || [0.5, 0.5];
+  let own = mulberry32((seed ^ 0x5bd1e995) >>> 0);
+  const range = tier.cleanliness || [0.5, 0.5];
   let clean = cleanliness ?? range[0] + (range[1] - range[0]) * own();
+  if (day) own = day.rand(5);
 
   // what the driver makes of the weather: g = the grip he reckons with round his line (1 = dry), old = what he has seen of it
   // so far, way = the line he drives (road.lines), feel = warmth of his tyres, trust = less for a while after a slide
   const wk = road ? { ...NO_WET, ...tier.wet } : null;
   const wet = road ? { way: 0, to: 0, g: new Float64Array(M).fill(1), old: new Float64Array(M).fill(1), mean: 1, late: 1, dry: 1, feel: 0.85, warm: 0.85, trust: 1, err: new Float64Array(nC),
-    next: WEATHER.every * mulberry32((seed ^ 0x2545f491) >>> 0)(), rand: mulberry32((seed ^ 0x6a09e667) >>> 0) } : null;
+    next: WEATHER.every * (day ? day.rand(6) : mulberry32((seed ^ 0x2545f491) >>> 0))(), rand: day ? day.rand(7) : mulberry32((seed ^ 0x6a09e667) >>> 0) } : null;
   /** What he makes of grip factor t near corner c. */
   const reckon = (t, c) => Math.max(0.12, 1 - (1 - t) * (1 + wk.care + (c >= 0 ? wet.err[c] : 0))) * wet.warm * wet.trust;
 
@@ -88697,12 +88859,60 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     }
   }
 
+  // ---------------------------------------------------------------- the start (js/race/startPlan.js)
+  /** What he has in mind for the start, handed over on the grid; it lasts until he turns into the first corner. */
+  let begin = null;
+  function plans(plan) {
+    let c = nextC[0];
+    while (drop[c] < 1.5) c = (c + 1) % nC;             // (the first corner that is one)
+    begin = plan && { ...plan, c, turn: turnsAt[c] * ds, side: inner[c], t: 0, look: 0, shut: 0, from: null, home: 0, to: null, off: null, noted: false };
+  }
+  /** m from the start line, below 0 before it. */
+  const fromLine = (s) => (s > L / 2 ? s - L : s);
+  /** m of free road in front of him if he went to n. */
+  function roadAt(n, others, nOthers) {
+    let d = 28;
+    for (let k = 0; k < nOthers; k++) { const o = others[k]; if (o.active && o.ds > -1.6 && o.ds < d && Math.abs(o.n - n) < RACECRAFT.kartWidth + 0.15) d = Math.max(0, o.ds); }
+    return d;
+  }
+  /** Every control step of the start: where across the road he would like to be (begin.to), null: on the racing line. Looks up only now and then. */
+  function beginning(s, n, hw, others, nOthers, dt) {
+    const B = begin, x = fromLine(s);
+    if (B.from === null) { B.from = x; B.home = n; }
+    if (x > B.turn || x < B.from - 5) { begin = null; if (craft) craft.st.wish = null; return; }
+    B.t += dt; B.look -= dt;
+    if (B.look > 0) return;
+    B.look = START.every;
+    const most = hw - 1.0, side = B.side;
+    let to = null;
+    if (B.kind === 'hold') to = x < B.from + B.x ? B.home : null;
+    else if (B.kind === 'wide') to = x < B.turn - 25 ? -side * Math.min(B.w, most) : null;
+    else if (B.kind === 'inside') to = x > B.turn - 62 ? side * Math.min(B.w, most) : null;
+    else if (B.kind === 'gap' && x < B.turn - 40) {
+      // (he stays with the gap he has chosen unless another one is clearly longer)
+      let best = -1;
+      for (const w of [n, -0.55 * most, 0, 0.55 * most]) { const d = roadAt(w, others, nOthers) - 1.5 * Math.abs(w - n) + (B.to !== null && Math.abs(w - B.to) < 0.8 ? 4 : 0); if (d > best) { best = d; to = w; } }
+    }
+    // somebody is there already, or on his way: he waits a moment for it, the greedy one longer, then he thinks again
+    if (to !== null && Math.abs(to - n) > 0.6) {
+      const d = Math.sign(to - n);
+      let shut = false;
+      for (let k = 0; k < nOthers; k++) { const o = others[k], gap = (o.n - n) * d; if (o.active && o.ds > -2.6 && o.ds < 3.2 && gap > 0.6 && gap < Math.abs(to - n) + RACECRAFT.kartWidth) shut = true; }
+      B.shut = shut ? B.shut + 1 : 0;
+      if (B.shut > 1 + 2 * (human ? mind.who.greed : 1)) { B.shut = 0; if (B.kind === 'wide' || B.kind === 'gap') { B.kind = 'hold'; B.home = n; B.x = x - B.from + 25; to = n; } else { B.kind = 'line'; to = null; } }
+    }
+    B.to = to;
+    if (craft) craft.st.wish = to === null ? null : { n: to, w: B.wish };
+  }
+
   /** On the way out of a corner: how he is going to take the next one. */
   function nextCorner(c) {
     st.corner = c;
     const p = mind.decide(c, st.passSide !== 0 ? 1 : 0);
     cmul[c] = p.mul;
-    st.late = p.late; st.gas = clamp(0.5 * p.err + 0.6 * p.brave, -4, 5); st.over = 0;
+    st.late = p.late;
+    if (begin && c === begin.c) st.late = clamp(st.late + begin.late, -9, 7);
+    st.gas = clamp(0.5 * p.err + 0.6 * p.brave, -4, 5); st.over = 0;
     if (wet) wetPlan(); else buildPlan(false);
   }
 
@@ -88798,6 +89008,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     const lim = hw - RACECRAFT.edgeMargin;
     const offTrackNow = Math.abs(pos.n) > hw + 1.0;
     feel(s, v, j0, kart, others, nOthers, dt);
+    if (begin) beginning(s, pos.n, hw, others, nOthers, dt);
     const timed = qualifier && info && info.qualifying ? qualifier.control(s, v, others, nOthers, info, dt) : null;
     // the flag: he takes a moment to see it, then slows down gently, so that nobody runs into him from behind
     st.flagT = yellow === null ? 0 : st.flagT + dt;
@@ -89035,6 +89246,9 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
       }
       if (st.cover !== 0) { if (c !== st.coverC || (mind.who.plan < 0.6 && toTurn < 4) || (toTurn > 90 && ((corners[c].apex - j0 + M) % M) * ds < 5)) st.cover = 0; else if (st.aside <= 0) bias = st.cover; }
     } else { st.cover = 0; st.aside = 0; }
+    // the start: where he has planned to go, as long as nothing else keeps him busy
+    const heading = begin && begin.to !== null && human && st.passSide === 0 && st.cover === 0 && st.spin === 0 && !offTrackNow && !flagged && !st.launch;
+    if (heading) bias = begin.to - lineN;
     // How far beside my line the road lets me be, now and over the next second: the line swings across the road, and an
     // offset that fits at the entry of a bend can lie on the grass at its exit. (The line itself is always allowed.)
     let roadMin = -Infinity, roadMax = Infinity;
@@ -89056,7 +89270,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     let goalOff = 0;
     if (offMin > -Infinity || offMax < Infinity) {
       if (offMin > offMax) goalOff = myOff;                                    // boxed in: hold where I am
-      else goalOff = clamp(0, offMin, offMax);
+      else goalOff = clamp(heading ? bias : 0, offMin, offMax);
       goalOff = clamp(goalOff, Math.min(0, -lim - lineN), Math.max(0, lim - lineN));
     } else if (bias !== 0) goalOff = clamp(bias, Math.min(0, -lim - lineN), Math.max(0, lim - lineN));
     else if (towing) {
@@ -89066,7 +89280,7 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     st.offGoal = goalOff; const offWas = st.off;
     const dOff = st.offGoal - st.off, mOff = RACECRAFT.lateralRate * dt * (0.5 + 0.5 * clamp(v / 8, 0, 1)) * (towing ? 0.5 : 1);
     if (st.merge && (Math.abs(dOff) < 0.15 || v > 16 || st.passSide !== 0 || offMin > -Infinity || offMax < Infinity)) st.merge = false;
-    const mNow = st.merge ? Math.min(mOff, RACECRAFT.mergeSlope * v * dt) : mOff;
+    const mNow = begin && st.passSide === 0 ? Math.min(mOff, RACECRAFT.mergeSlope * begin.eager * v * dt) : st.merge ? Math.min(mOff, RACECRAFT.mergeSlope * v * dt) : mOff;
     st.off += clamp(dOff, -mNow, mNow);
     if (st.off > roadMax) st.off = Math.max(roadMax, st.off - 5 * dt); else if (st.off < roadMin) st.off = Math.min(roadMin, st.off + 5 * dt);
     // Beside his line and near the edge: he goes where the place he aims for is going, not where the line points. The line may be on its
@@ -89270,6 +89484,9 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     // stuck: wants to go but is not moving
     st.stuckT = speed < 0.6 && st.thr > 0.2 ? st.stuckT + dt : 0;
 
+    // the first moment: his foot is not down yet
+    if (begin && begin.t < begin.foot && st.thr > 0) st.thr = Math.min(st.thr, START.foot[0] + (1 - START.foot[0]) * begin.t / begin.foot);
+
     out.steer = clamp(steer, -1, 1);
     out.throttle = clamp(st.thr, 0, 1);
     out.brake = clamp(brk, 0, 1);
@@ -89285,7 +89502,9 @@ function createAIRacer({ frame, baseLine, tierId, tier, KART, seed = 1, grip = 1
     touched(id, closing, mine) { if (closing > 0.6) { if (st.touchT > 0.5 || closing > st.touchHard) { st.touchId = id; st.touchHard = closing; st.touchMine = mine; } st.touchT = 0; } return mind.hit(id, closing, mine); },
     /** 0 dirty .. 1 clean: how much contact this driver risks (raceConfig.js). */
     get cleanliness() { return clean; },
-    meet,
+    meet, plans,
+    /** What is left of his plan for the start, or null. */
+    get begin() { return begin; },
     get line() { return line; },
     get baseLine() { return baseLine; },
     state: st,
@@ -92682,6 +92901,7 @@ const { castPeople } = __mod_wardrobe;
 const { fieldNames, fixOrder, releaseGroups, byPace } = __mod_raceField;
 const { RACE_ZONES, RACE_SESSION, SKILL_TIERS, SKILL_TIER_IDS, RACE_TRACK_LIMITS, RACECRAFT, hisNumber } = __mod_raceConfig;
 const { paramsOf } = __mod_kartLottery;
+const { botSeed, dayStream, formOf, planStarts } = __mod_startPlan;
 const { STRICT, tellTrouble } = __mod_steady;
 // js/race/raceSession.js - one Race Mode session: karts, bots, phases, timing, positions. Pure JS (no three.js, no DOM),
 // so the whole loop also runs in Node (tests/race_sim.mjs).
@@ -92730,6 +92950,7 @@ const { STRICT, tellTrouble } = __mod_steady;
 //                               | 'impact' | 'retired' { racer, impact, laps } | 'yellow' { on, s, racer } | 'sendIn' | 'inLap' | 'parked'
 //   session.incidents: contacts, wall hits, spins, excursions, overtakes and retirements so far (js/race/raceEvents.js)
 //   session.impacts: what every hit did to a kart (js/race/impacts.js)   session.recovery: retired karts   session.team: the marshals
+
 
 
 
@@ -92810,6 +93031,8 @@ function sanitizeTiers(tiers) {
  *                         first corner. Only without qualifying; state.rolling is true then. resetPlayer gets the speed as a fourth argument
  *   opts.people           regulars instead of strangers (race night), or nothing: people[k] drives as racer k + 1:
  *                         { number, look, tint, clean: 0..1, self }; self: js/race/temperament.js. His tier and name stand in bots and names
+ *   opts.day              how it goes today, a whole number (js/race/startPlan.js): opts.seed says who is there, where he stands and what the weather does, the day how
+ *                         everybody starts, feels and drives, and when the lights go out. Null: all of it comes from the seed, as in the races of before
  *   opts.seed, opts.config (overrides of RACE_SESSION), opts.hooks { marshal, startingLights, onEvent }
  */
 function createRaceSession(opts) {
@@ -92820,7 +93043,9 @@ function createRaceSession(opts) {
   const qualifying = cfg.qualifyingSeconds > 0;
   const rand = mulberry32((opts.seed >>> 0) || 1);
   const rnd = (a, b) => a + (b - a) * rand();
-  const bounceRand = mulberry32(((opts.seed >>> 0) ^ 0x5eadb0b) || 1);   // (its own numbers: who rocks changes nothing else)
+  const day = opts.day == null ? null : opts.day >>> 0, lightsRand = day === null ? rand : dayStream(day, 0, 8);
+  const todayOf = (k) => (day === null ? null : { rand: (what) => dayStream(day, k, what), form: formOf(day, k) });
+  const bounceRand = day !== null ? dayStream(day, 0, 9) : mulberry32(((opts.seed >>> 0) ^ 0x5eadb0b) || 1);   // (its own numbers: who rocks changes nothing else)
   const frame = makeTrackFrame(track);
   const L = frame.length;
   const baseLine = lineFromReference(frame, typeof opts.reference === 'function' ? opts.reference(grip, weather) : opts.reference) || lineFromOptimal(frame, track);
@@ -92865,7 +93090,7 @@ function createRaceSession(opts) {
       number: isPlayer ? 7 : (who && who.number) || (tierId === 'verstappen' ? hisNumber(opts.seed) : 10 + k),
       colour: isPlayer ? 0xff4f00 : tier.colour,
       kart, dirt, tyres, lottery: drawn,
-      ai: isPlayer ? null : createAIRacer({ frame, ...wayOf(tier), tierId, tier, KART, seed: (opts.seed >>> 0) * 31 + k * 977 + 5, grip, tyres, ...(who ? { self: who.self || null, cleanliness: who.clean ?? null } : null) }),
+      ai: isPlayer ? null : createAIRacer({ frame, ...wayOf(tier), tierId, tier, KART, seed: botSeed(opts.seed, k), grip, tyres, day: todayOf(k), ...(who ? { self: who.self || null, cleanliness: who.clean ?? null } : null) }),
       transit: createTransit(KART),
       ctl: 'hold', input: { steer: 0, throttle: 0, brake: 1 },
       pos: { i: 0, s: 0, n: 0 }, prevS: 0, prevX: 0, prevZ: 0, far: 0, backCross: 0, crossings: 0,
@@ -93068,10 +93293,19 @@ function createRaceSession(opts) {
   /** Everybody stands on the grid: the lights are next, and the player's kart is the player's. */
   function beginStart() {
     S.lightsAt = S.clock + cfg.lightsDelay; S.lit = 0; S.cue = '';
+    if (day !== null) planTheStart();
     setMarshal('flag', 'IDLE');
     player.ctl = 'grid';
     setPlayerAutopilot(false, 'grid');
     setPhase('START_SEQUENCE');
+  }
+  /** Everybody has had a look at who stands where. */
+  function planTheStart() {
+    const c = baseLine.kappa, from = Math.round(120 / baseLine.ds), to = Math.round(200 / baseLine.ds);
+    let bend = 0;
+    for (let j = from; j < to; j++) bend += c[j];                              // (the way the first corner goes)
+    const plans = planStarts({ day, inner: bend > 0 ? 1 : -1, racers: racers.map((r) => ({ id: r.id, isPlayer: r.isPlayer, tierId: r.tierId, tier: r.tier, slot: r.gridSlot, side: r.pos.n > 0 ? 1 : -1, who: r.ai && r.ai.mind.who, grudge: r.ai && r.ai.mind.grudge })) });
+    for (const r of racers) if (r.ai) { r.begin = plans.get(r.id); r.ai.plans(r.begin); }
   }
   /** opts.rolling: no lights, everybody is on his way already. */
   function beginRolling() {
@@ -93623,7 +93857,7 @@ function createRaceSession(opts) {
         S.lit++;
         lights.setState(S.lit, false);
         emit('lights', { lit: S.lit, green: false });
-        if (S.lit === lc.count) S.goAt = S.clock + rnd(lc.holdMin, lc.holdMax);
+        if (S.lit === lc.count) S.goAt = S.clock + lc.holdMin + (lc.holdMax - lc.holdMin) * lightsRand();
       }
       if (S.lit === lc.count && S.clock >= S.goAt) {
         S.green = true; S.greenAt = S.clock; S.lightsOffAt = S.clock + lc.greenSeconds;
@@ -93636,7 +93870,7 @@ function createRaceSession(opts) {
           const late = waitOf(r);
           if (late) r.leaveAt = S.clock + late;
           if (r.isPlayer) { if (!late) r.ctl = 'player'; }        // (late: the brake stays held, below)
-          else { r.launchAt = S.clock + rnd(r.tier.reaction[0], r.tier.reaction[1]) + late; r.launchT = null; r.bounces = bounceRand() < (r.tier.launchBounce || 0); }
+          else { r.launchAt = S.clock + (r.begin ? r.begin.react : rnd(r.tier.reaction[0], r.tier.reaction[1])) + late; r.launchT = null; r.bounces = bounceRand() < (r.tier.launchBounce || 0); }
         }
         setPhase('RACE_ACTIVE');
         emit('start', {});
@@ -93869,7 +94103,7 @@ function createRaceSession(opts) {
   }
 
   return {
-    state: S, racers, player, order, frame, baseLine, config: cfg,
+    state: S, racers, player, order, frame, baseLine, config: cfg, day,
     /** What happened so far, oldest first (js/race/raceEvents.js): read only. */
     incidents: incidents.list,
     /** What every hit did, oldest first (js/race/impacts.js); impactsOf(id): one kart's of the last seconds. Read only. */
@@ -94018,7 +94252,7 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
   const pt = { x: 0, z: 0, psi: 0 }, minds = new Map();
   for (const r of racers) {
     if (r.isPlayer) continue;
-    const rand = mulberry32(0x51ed270b ^ (r.id * 7919 + (r.tierId || '').length * 104729));
+    const rand = mulberry32((session.day ?? 0) ^ 0x51ed270b ^ (r.id * 7919 + (r.tierId || '').length * 104729));
     minds.set(r, {
       a: ATTENTION[r.tierId] || ATTENTION.average_consistent, rand, yaw: 0, pitch: -6, look: '', speed: 0.3, target: null, side: 0,
       until: 0, next: 1 + 3 * rand(), corner: -1, decided: false, plan: null, beside: new Map(), noticed: null, gesture: null, lastGesture: -99, grudge: null, told: false, bounce: -1, sign: null, wants: null, waved: false,
@@ -99801,7 +100035,7 @@ function createRaceMode(env) {
 
     /**
      * Start a session: karts to the pit lane, bots and visuals built. The caller has loaded RACE_LAYOUT.
-     * opts, all optional: bots, names, grid, seed, config, waits as js/race/raceSession.js has them, and
+     * opts, all optional: bots, names, grid, seed, day, config, waits as js/race/raceSession.js has them, and
      *   own: true      a race of a mode: nothing comes from the race setup of the main menu or the URL. Without more: the player
      *                  alone, no qualifying, no retirement of the player
      *   quiet: true    no results card, winner's picture, offer to watch on; nothing in the list of races
@@ -99820,9 +100054,11 @@ function createRaceMode(env) {
      */
     begin(opts = {}) {
       race.end();
-      const { own, quiet: silent, bots, names, grid, seed: given, sky, config: wanted, say, onFlag, onOver, limits, best, lottery: dealt, sameKarts, ...rest } = opts;
+      const { own, quiet: silent, bots, names, grid, seed: given, day: dayGiven, sky, config: wanted, say, onFlag, onOver, limits, best, lottery: dealt, sameKarts, ...rest } = opts;
       options = opts; quiet = !!silent; flagged = over = false; crashAt = null;
       const seed = given != null ? given : overrides.seed != null && !own ? overrides.seed : (Math.random() * 0xffffffff) >>> 0;
+      // how it goes today (js/race/startPlan.js): a race with a given seed and no day is the one it always was
+      const day = dayGiven != null ? dayGiven : given != null || (overrides.seed != null && !own) ? null : (Math.random() * 0xffffffff) >>> 0;
       // the setup on the start screen < the URL < the caller
       const config = own ? { qualifyingSeconds: 0, playerRetires: false, ...(wanted || {}) } : { playerRetires: ui.setup.crashOut, ...ui.config(), ...overrides.config, ...(wanted || {}) };
       const order = grid !== undefined ? grid : own ? null : ui.gridOrder();
@@ -99830,7 +100066,7 @@ function createRaceMode(env) {
       const tiers = bots || (own ? [] : ui.botTiers());
       lottery = dealt || (own ? null : drawKarts(seed, [null, ...tiers], sameKarts));
       if (lottery) { fitted = true; env.playerKart.fit(paramsOf(KART, lottery.karts[0].fault)); }       // (put back by end(), on every way out)
-      const tapeInfo = { seed, ...(env.getTapeInfo ? env.getTapeInfo() : {}), ...(lottery ? { lottery: { ...lottery } } : {}), ...(options.limits === false ? { limits: false } : {}) };
+      const tapeInfo = { seed, ...(day != null ? { day } : {}), ...(env.getTapeInfo ? env.getTapeInfo() : {}), ...(lottery ? { lottery: { ...lottery } } : {}), ...(options.limits === false ? { limits: false } : {}) };
       drawnOnTape = tapeInfo.lottery || null;
       tape = createRaceRecorder(tapeInfo); kept = false;
       session = (opts.session || createRaceSession)({
@@ -99838,7 +100074,7 @@ function createRaceMode(env) {
         track: TRACKS[RACE_LAYOUT], KART, Kart: env.Kart, createTyreDirt: env.createTyreDirt,
         surfaceAt: env.getSurfaceAt(), colliders: env.getColliders() || [],
         reference: referenceFor, playerKart: env.playerKart, resetPlayer: env.resetPlayer,
-        lottery, bots: tiers, names: names || (own ? null : ui.botNames()), grid: order, seed, config, grip: env.getTyreGrip ? env.getTyreGrip() : 1, restPlayer: env.restTyres,
+        lottery, bots: tiers, names: names || (own ? null : ui.botNames()), grid: order, seed, day, config, grip: env.getTyreGrip ? env.getTyreGrip() : 1, restPlayer: env.restTyres,
         weather: env.beginWeather ? env.beginWeather(sky && sky.seed != null ? sky.seed : seed, sky ? sky.from : undefined) : null,
         hooks: tape.hooks({ marshal: visuals.marshal, startingLights: visuals.startingLights, onEvent }),
         info: tapeInfo,
@@ -107728,6 +107964,7 @@ const { DIRT, GOALS, colourOf, didText, easiest, ladder, measure, needShort, nee
 const { createChallengeJudge, createRaceJudge } = __mod_challengejudge;
 const { advice, usual } = __mod_challengecoach;
 const { createProgress } = __mod_progress;
+const { dayMaker } = __mod_startPlan;
 // js/challengerunner.js - drives the challenges: a driving mode with a board of its own (js/menu.js addMode). It lends tyres,
 // weather and light to a card, starts it as a race with nobody else in it, lets the judge watch, and shows the score.
 // No physics, no three.js; everything of the game is asked through env.
@@ -107749,6 +107986,7 @@ const { createProgress } = __mod_progress;
 // -> the end card. R, Enter or its button -> launch() again. Esc or 'All challenges' -> menu.leave('challenges') -> mode.stop().
 // With others on the track the flag is not the end yet: who came in behind him, and whose fault the last contact was, is known a few
 // seconds later (judge.done). A hold is over when he is past, wherever that is: the race goes on under the end card.
+
 
 
 
@@ -107790,6 +108028,8 @@ function createChallenges(env) {
   let card = null, opts = null, judge = null, session = null;
   let waiting = 0, flagAt = null, pauses = 0, lost = { at: null, wall: 0, sim: 0 }, lastBest = null, ended = false, on = false;
   const memory = {};                       // by card: the last attempt of this visit with its advice
+  const days = new Map();                  // by card: how it goes the next time. The same people in the same places, but not the same race again (js/race/startPlan.js)
+  const dayOf = (c) => { if (!days.has(c.id)) days.set(c.id, dayMaker(c.race.seed, fieldOf(c), env.random)); return days.get(c.id)(); };
 
   const races = () => !!card && !!card.race.bots;
   /** The next colour and what it takes, in words. */
@@ -107847,7 +108087,7 @@ function createChallenges(env) {
     ended = false; flagAt = null; pauses = 0; lastBest = null; lost = { at: null, wall: 0, sim: 0 };
     const r = card.race;
     opts = {
-      own: true, quiet: true, challenge: card.id, ...fieldOf(card), seed: r.seed,
+      own: true, quiet: true, challenge: card.id, ...fieldOf(card), seed: r.seed, day: races() ? dayOf(card) : null,
       config: { qualifyingSeconds: 0, raceLaps: r.laps, playerRetires: false, botsRetire: false, ...(again ? QUICK : null) },
       say, onFlag: races() ? flagged : finish, limits: false, ...(races() ? null : { best: () => (judge ? judge.facts().best : lastBest) }),       // (the HUD: no warnings of a normal race, no lap that does not count)
     };
@@ -109407,7 +109647,7 @@ function createNightRace({ race, physics, wet = () => false }) {
     const mine = { what, onLights, laps: new Map(), home: new Map(), hits: [], last: new Map(), knocked: new Map(), passes: [], feel: new Map(), before: new Map(), held: new Map(), wet: false, look: 0, session: null, vx: [], vz: [] };
     next = mine;
     return {
-      own: true, quiet: true, tape: 'Race night', night: mine, people: what.people, bots: what.people.map((p) => p.tier), names: what.people.map((p) => p.name), grid: what.grid.slice(), seed: what.seed, sky: what.sky, waits: what.waits || {},
+      own: true, quiet: true, tape: 'Race night', night: mine, people: what.people, bots: what.people.map((p) => p.tier), names: what.people.map((p) => p.name), grid: what.grid.slice(), seed: what.seed, day: what.seed, sky: what.sky, waits: what.waits || {},
       config: { qualifyingSeconds: 0, raceLaps: what.laps, playerRetires: true }, onFlag,
     };
   }
@@ -110700,6 +110940,7 @@ const { lineFromReference, lapDelta } = __mod_referenceLine;
 const { SKILL_TIERS, SKILL_TIER_IDS, RACE_SESSION } = __mod_raceConfig;
 const { fieldNames, shuffle, tierName } = __mod_raceField;
 const { dressField } = __mod_wardrobe;
+const { botSeed, dayStream, formOf, planStarts } = __mod_startPlan;
 const { LOOK_TABLE } = __mod_lookTable;
 const { pack, TICK_HZ } = __mod_duelsim;
 // js/duelbots.js - bots in a 1v1 (js/duelmode.js): who they are, where they start, and on the host's computer their heads. Pure JS.
@@ -110711,7 +110952,8 @@ const { pack, TICK_HZ } = __mod_duelsim;
 //   field: { tiers: [...], start: 'back' | 'front' | 'mixed' } where the two friends start; packField(field) <-> readField(text)
 //   castField(field, id) -> [{ tier, name, look, tint, person }]     from the id of the invitation: the same on both sides
 //   gridOf(field, id, pole) -> racer ids from pole (0 host, 1 guest, 2.. the bots)
-//   const heads = createBotHeads({ sim, tiers, people, seed, KART, reference })      heads.think(out)  words for this tick     heads.contact(i, j, closing)
+//   const heads = createBotHeads({ sim, tiers, people, seed, who, KART, reference })      heads.think(out)  words for this tick     heads.contact(i, j, closing)
+
 
 
 
@@ -110737,6 +110979,7 @@ function readField(text) {
   if (tiers.includes(undefined) || SKILL_TIER_IDS.some((id) => SKILL_TIERS[id].maxPerRace && tiers.filter((t) => t === id).length > SKILL_TIERS[id].maxPerRace)) return null;
   return { tiers, start: STARTS[+text[0]] };
 }
+/** Who the bots of an invitation are. */
 const seedOf = (id) => parseInt(id, 16) >>> 0 || 1;
 function castField(field, id) {
   const names = fieldNames(field.tiers, null, seedOf(id)), clothes = dressField(seedOf(id), field.tiers.map((tier, k) => ({ id: k + 2, tier, name: names[k] })), LOOK_TABLE);
@@ -110753,14 +110996,21 @@ function gridOf(field, id, pole) {
   return out;
 }
 
-function createBotHeads({ sim, tiers, people, seed, KART, reference }) {
+/** seed: this race; who: the bots of this evening (seedOf), the same people in every race of it. Without `who` all of it comes from the seed, as it did before. */
+function createBotHeads({ sim, tiers, people, seed, who = null, KART, reference }) {
   const { racers, frame } = sim, N = racers.length, L = frame.length, lines = new Map(), rand = mulberry32((seed ^ 0x626f7473) >>> 0 || 1), dt = EVERY / TICK_HZ;
   const lineOf = (tier) => { const ref = reference(1, null, tier); if (!lines.has(ref)) lines.set(ref, lineFromReference(frame, ref) || lineFromReference(frame, reference(1, null))); return lines.get(ref); };
   const bots = tiers.map((id, k) => {
-    const tier = SKILL_TIERS[id], ai = createAIRacer({ frame, baseLine: lineOf(tier), tierId: id, tier, KART, seed: (seed >>> 0) * 31 + (k + 1) * 977 + 5, grip: 1, tyres: null });
+    const tier = SKILL_TIERS[id], ai = createAIRacer({ frame, baseLine: lineOf(tier), tierId: id, tier, KART, seed: botSeed(who ?? seed, k + 1), day: who === null ? null : { rand: (what) => dayStream(seed, k + 1, what), form: formOf(seed, k + 1) }, grip: 1, tyres: null });
     if (people[k].person) ai.meet(people[k].person);
     return { r: racers[k + 2], ai, tier, launch: sim.green + tier.reaction[0] + (tier.reaction[1] - tier.reaction[0]) * rand(), off: false, still: 0, resetAt: -1e9, input: { steer: 0, throttle: 0, brake: 1 }, pos: { i: 0, s: 0, n: 0 } };
   });
+  if (who !== null) {
+    // (the two friends are 0 and 1, the bots from 2 on; who stands where is seen on the grid)
+    const order = racers.map((r) => r.id).sort((a, b) => sim.progress(racers[b]) - sim.progress(racers[a]));
+    const plans = planStarts({ day: seed, inner: 1, racers: racers.map((r) => { const b = bots[r.id - 2]; return { id: r.id, isPlayer: !b, tierId: b ? tiers[r.id - 2] : null, tier: b ? b.tier : null, slot: order.indexOf(r.id), side: r.n > 0 ? 1 : -1, who: b ? b.ai.mind.who : null, grudge: null }; }) });
+    for (const b of bots) { const p = plans.get(b.r.id); b.ai.plans(p); b.launch = sim.green + p.react; }
+  }
   const world = racers.map(() => ({ vx: 0, vz: 0, along: 0, done: 0 })), views = bots.map(() => racers.map((r) => ({ id: r.id, ds: 0, n: 0, v: 0, up: 0, active: true })));
   const screen = { qualifying: false, left: 0, lapT: null, valid: true, best: null, table: [] };
   const aiOf = (id) => (id >= 2 && bots[id - 2].off && !racers[id].done ? bots[id - 2].ai : null);
@@ -110809,7 +111059,7 @@ function createBotHeads({ sim, tiers, people, seed, KART, reference }) {
   };
 }
 
-return { MAX_BOTS, STARTS, NO_FIELD, packField, readField, castField, fieldText, gridOf, createBotHeads };
+return { MAX_BOTS, STARTS, NO_FIELD, packField, readField, seedOf, castField, fieldText, gridOf, createBotHeads };
 })();
 
 const __mod_dueltape = (() => {
@@ -111308,7 +111558,7 @@ const { createImpacts } = __mod_impacts;
 const { RACE_CONTACT, RACE_TRACK_LIMITS, RACE_SESSION, SKILL_TIERS, SKILL_TIER_IDS } = __mod_raceConfig;
 const { createDuelSim, DUEL_RULES, TICK_HZ } = __mod_duelsim;
 const { createDuelPeer } = __mod_duelcore;
-const { createBotHeads, castField, fieldText, gridOf, packField, readField, MAX_BOTS, STARTS } = __mod_duelbots;
+const { createBotHeads, castField, fieldText, gridOf, packField, readField, seedOf: whoOf, MAX_BOTS, STARTS } = __mod_duelbots;
 const { presetTiers, tierName } = __mod_raceField;
 const { createDuelTape, createFollowed, racersOf, seenAs, freshState, follow } = __mod_dueltape;
 const { createDuelNet } = __mod_duelnet;
@@ -111375,7 +111625,7 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
  * people: the bots (js/duelbots.js castField), on both sides the same; only the host has their heads.
  * renew({ seed, grid, race }): the same two on the grid again, a new race with a fresh state; what is drawn stays as it is.
  */
-function createDuelSession(o, { side, seed, grid, laps, race, him, people = [], dirt, net, now, audio, friendWears = null, watch = null }) {
+function createDuelSession(o, { side, seed, who = null, grid, laps, race, him, people = [], dirt, net, now, audio, friendWears = null, watch = null }) {
   // by their numbers on the screen: 0 the player, 1 his friend, then the bots (seenAs)
   const N = 2 + people.length, real = [o.playerKart], dirts = [dirt];
   for (let k = 1; k < N; k++) { real.push(new o.Kart(o.KART)); dirts.push(o.createTyreDirt()); real[k].dirt = dirts[k].dirt; }
@@ -111414,7 +111664,7 @@ function createDuelSession(o, { side, seed, grid, laps, race, him, people = [], 
     o.resetPlayer(0, 0, 0);                            // (the pedals, the wheel, the sound and the skid marks too)
     const stage = { track: o.track, surfaceAt: o.surfaceAt, colliders: o.colliders, reference: o.reference(1, null), laps, seed, grid };
     sim = createDuelSim({ karts: inSim(real), dirts: inSim(dirts), fresh: new o.Kart(o.KART), ...stage });
-    const heads = side === 0 && people.length ? createBotHeads({ sim, tiers: people.map((q) => q.tier), people, seed, KART: o.KART, reference: o.reference }) : null;
+    const heads = side === 0 && people.length ? createBotHeads({ sim, tiers: people.map((q) => q.tier), people, seed, who, KART: o.KART, reference: o.reference }) : null;
     peer = createDuelPeer({ sim, heads, side, race, now, send: (b) => net.fast(b), sendState: (b) => net.sure(b) });
     peer.on.contact = onContact; peer.on.wall = onWall;
     impacts = createImpacts({ racers, state: { get clock() { return sim.clock; } } });
@@ -111781,7 +112031,7 @@ function createDuel(env) {
     if (drive.lend({ tyreSet: 'fresh', weather: 'standard', daylight: deal.light }) === false && drive.lend({ tyreSet: 'fresh', weather: 'standard' }) === false) { number--; return false; }
     let session = null;
     const ok = drive.race({ own: true, quiet: true, bots: tiersOf, names, people: [null, ...people], seed, config: { raceLaps: env.testLaps || deal.laps }, say: words,
-      session: (o) => (session = createDuelSession(o, { side, seed, grid: gridOf(deal.field, deal.id, pole), people, laps: env.testLaps || deal.laps, race: number, him: friend || 'Friend', dirt: env.playerDirt, net: { fast: (b) => net && net.fast(b), sure: (b) => net && net.sure(b) }, now, audio: env.audio, friendWears: hisLook, watch: env.laps })) });
+      session: (o) => (session = createDuelSession(o, { side, seed, who: whoOf(deal.id), grid: gridOf(deal.field, deal.id, pole), people, laps: env.testLaps || deal.laps, race: number, him: friend || 'Friend', dirt: env.playerDirt, net: { fast: (b) => net && net.fast(b), sure: (b) => net && net.sure(b) }, now, audio: env.audio, friendWears: hisLook, watch: env.laps })) });
     if (ok === false || !session) { number--; return false; }
     live = { session, here: false, hand: true, from: now() };
     race.visuals.marshal.object.visible = false;                      // (nobody is there but the two)
@@ -112264,7 +112514,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 14, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 15, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 

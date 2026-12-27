@@ -1,15 +1,12 @@
 {
-  "build": 14,
+  "build": 15,
   "date": "2026-12-27",
-  "title": "1.96",
+  "title": "1.97",
   "news": [
-    "+ Two open windows no longer undo each other",
-    "- Parts left behind by karts taken off the grid",
-    "- Old clothes on a new Verstappen",
-    "- Late replays that ended your drive",
-    "- 21 bugs in all"
+    "+ No two starts are the same",
+    "+ Challenges: same rivals, a new race every try"
   ],
-  "file": "game-14-aba9aae9.html",
-  "size": 34585170,
-  "hash": "aba9aae902f0024083996a1b73e3b594aeae4f9f870046ab761efcdc20efe0e5"
+  "file": "game-15-67bb8ab0.html",
+  "size": 34603789,
+  "hash": "67bb8ab0b99218b991119051ffb2d4432dbfbb9a907822e945995f0c79299d74"
 }
