@@ -1,14 +1,18 @@
 {
-  "build": 10,
-  "date": "2026-12-26",
-  "title": "1.92",
+  "build": 11,
+  "date": "2026-12-27",
+  "title": "1.93",
   "news": [
-    "+ Challenges open one stage after the other",
-    "- Too many open at the start",
-    "+ Titles in the points list",
-    "- Cut-off picture in the points list"
+    "+ One lap to go, Stay with him: new challenges",
+    "+ Watch and clip your challenges",
+    "+ Best laps count in every mode",
+    "+ 78 new karts, helmets and clothes",
+    "+ New paints and visors",
+    "+ Laps are safer after a crash",
+    "- Colours breaking through sleeves",
+    "- Best lap lost by Undo on another PC"
   ],
-  "file": "game-10-392a9d4a.html",
-  "size": 31419687,
-  "hash": "392a9d4a79b3a3ce2305cc50064a79af679560d0d5a0b78fc43467db36c93db0"
+  "file": "game-11-3138e7c9.html",
+  "size": 34359587,
+  "hash": "3138e7c96695af20446ffba54af41414f68f2f0749d90ec92ac97984c1b948c2"
 }
