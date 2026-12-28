@@ -1,16 +1,12 @@
 {
-  "build": 25,
+  "build": 26,
   "date": "2026-12-28",
-  "title": "2.05",
+  "title": "2.06",
   "news": [
-    "+ Five ranks: Noob, Slow, Average, Fast, Pro",
-    "+ Five stars beyond Pro, they open the best gear",
-    "+ Bots: the same names, slow to fast",
-    "+ Surprise grid: you do not know who is who",
-    "+ One lap to go: a moment to settle in",
-    "- The ranks Bad and Verstappen"
+    "+ Surprise grid: drag yourself and your friends to any place",
+    "+ In single player too, your place is remembered"
   ],
-  "file": "game-25-d60fd811.html",
-  "size": 35093165,
-  "hash": "d60fd811d669b52c40e441d5b25a9a578f2ef8bd48cb8d2c48712bd3103ba194"
+  "file": "game-26-0483fdcc.html",
+  "size": 35096666,
+  "hash": "0483fdcc4246bd0fdf0d96171fce476e76662f53bc3754ccfc446e5e0b438be7"
 }

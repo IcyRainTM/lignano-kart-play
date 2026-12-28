@@ -92802,6 +92802,20 @@ function moveInOrder(order, id, to) {
   out.splice(Math.max(0, Math.min(out.length, to)), 0, id);
   return out;
 }
+/** Racer `id` at place `to`, whoever stood there takes his: nobody else moves (the surprise grid, where only the players' places are known). */
+function swapInOrder(order, id, to) {
+  const out = order.slice(), a = out.indexOf(id), b = Math.max(0, Math.min(out.length - 1, to));
+  [out[a], out[b]] = [out[b], out[a]];
+  return out;
+}
+/** An order of `karts` ids with the players (0 ...) at these places, the bots in between. A place beyond the end is the last one, one that is taken the next free one before it; null: nowhere yet, behind the last of the players. */
+function orderByPlaces(places, karts) {
+  const out = Array(karts).fill(null), put = (id, at) => { let k = Math.min(at, karts - 1); while (k >= 0 && out[k] !== null) k--; out[k < 0 ? out.indexOf(null) : k] = id; };
+  places.map((at, id) => ({ at, id })).filter((q) => q.at != null).sort((a, b) => b.at - a.at).forEach((q) => put(q.id, q.at));
+  places.forEach((at, id) => { if (at != null) return; const last = Math.max(...out.map((q, k) => (q === null ? -1 : k))), k = out.indexOf(null, last + 1); put(id, k < 0 ? karts - 1 : k); });
+  let bot = places.length;
+  return out.map((q) => (q === null ? bot++ : q));
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Qualifying
@@ -92818,7 +92832,7 @@ function byPace(racers, rand) {
   return shuffle(racers.slice(), rand).sort((a, b) => pace(a) - pace(b));
 }
 
-return { DRIVER_NAMES, nameSex, tierName, STRENGTH_TIERS, strengthOfTier, drawTier, sameField, NOBODY, newCharacters, surpriseField, shuffle, listedNames, randomNames, fieldNames, FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, fixOrder, withoutDriver, moveInOrder, releaseGroups, byPace };
+return { DRIVER_NAMES, nameSex, tierName, STRENGTH_TIERS, strengthOfTier, drawTier, sameField, NOBODY, newCharacters, surpriseField, shuffle, listedNames, randomNames, fieldNames, FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, fixOrder, withoutDriver, moveInOrder, swapInOrder, orderByPlaces, releaseGroups, byPace };
 })();
 
 const __mod_zoneSign = (() => {
@@ -99433,13 +99447,13 @@ const { moveInOrder } = __mod_raceField;
 // js/race/gridDrag.js - a driver on a starting grid is dragged to another place: his box follows the pointer, the others make room. The grid of a
 // race (js/race/raceHud.js) and the one of a race over the internet (js/duelgrid.js). DOM only.
 //
-//   const d = createGridDrag({ field (the element with the boxes), box(id) -> { lab, grip, place }, list() -> ids from pole, move(id, to), stay() })
+//   const d = createGridDrag({ field (the element with the boxes), box(id) -> { lab, grip, place }, list() -> ids from pole, move(id, to), stay(), order(list, id, to) -> the grid when he is there (or none: the others close up) })
 //     move: he was let go at another place; stay: he was picked up and is back where he was (Esc, too)
 //   d.start(e, id)       at a pointerdown      d.dragged       the press that has just ended was a drag, not a click (d.fresh() before the next one)
 //   d.held               a finger is on a box
 
 
-function createGridDrag({ field, box, list, move, stay }) {
+function createGridDrag({ field, box, list, move, stay, order = moveInOrder }) {
   let held = null;                             // the finger that drags: another one changes nothing
   let dragged = false;
   /** The order changes when it is let go (Esc: it does not). */
@@ -99457,7 +99471,7 @@ function createGridDrag({ field, box, list, move, stay }) {
       const dx = px - x0, dy = py - y0 + (port ? port.scrollTop - s0 : 0), a = spots[from], cx = a.x + dx, cy = a.y + dy;
       let best = Infinity;
       spots.forEach((p, k) => { const d = Math.hypot((p.x - cx) * 0.7, p.y - cy); if (d < best) { best = d; to = k; } });
-      const now = moveInOrder(now_, id, to);
+      const now = order(now_, id, to);
       els.forEach((n, k) => { const p = spots[now.indexOf(now_[k])]; n.style.transform = n === me ? 'translate(' + dx + 'px,' + dy + 'px)' : 'translate(' + (p.x - spots[k].x) + 'px,' + (p.y - spots[k].y) + 'px)'; });
       now.forEach((q, k) => { box(q).place.value = String(k); });
     }
@@ -99472,7 +99486,7 @@ function createGridDrag({ field, box, list, move, stay }) {
       window.removeEventListener('pointermove', moved); window.removeEventListener('pointerup', drop); window.removeEventListener('pointercancel', stop); window.removeEventListener('keydown', esc, true);
       field.classList.remove('sorting'); me.classList.remove('moving');
       for (const n of els) n.style.transform = '';
-      if (ok && to !== from && list().join() === now_.join()) move(id, to);              // (somebody else may have changed the grid meanwhile: then the drag was for one that is gone) else if (dragged) stay();
+      if (ok && to !== from && list().join() === now_.join()) move(id, to); else if (dragged) stay();              // (somebody else may have changed the grid meanwhile: then the drag was for one that is gone)
     }
     const drop = (q) => { if (q.pointerId === held) end(true); }, stop = (q) => { if (q.pointerId === held) end(false); }, esc = (k) => { if (k.code === 'Escape') { k.preventDefault(); k.stopPropagation(); end(false); } };
     window.addEventListener('pointermove', moved); window.addEventListener('pointerup', drop); window.addEventListener('pointercancel', stop); window.addEventListener('keydown', esc, true);
@@ -99486,7 +99500,7 @@ return { createGridDrag };
 const __mod_raceHud = (() => {
 const { SKILL_TIERS, RACE_SESSION, RACE_LENGTHS, RACE_TRACK_LIMITS } = __mod_raceConfig;
 const { randomTiers, sanitizeTiers } = __mod_raceSession;
-const { FIELD_PRESETS, LEVELS, NOBODY, STRENGTH_TIERS, drawTier, newCharacters, nearestLevel, presetTiers, listedNames, randomNames, sameField, strengthOfTier, surpriseField, tierName, shuffle, fixOrder, moveInOrder, withoutDriver } = __mod_raceField;
+const { FIELD_PRESETS, LEVELS, NOBODY, STRENGTH_TIERS, drawTier, newCharacters, nearestLevel, presetTiers, listedNames, randomNames, sameField, strengthOfTier, surpriseField, tierName, shuffle, fixOrder, moveInOrder, swapInOrder, withoutDriver } = __mod_raceField;
 const { zoneOf } = __mod_temperament;
 const { zoneSign } = __mod_zoneSign;
 const { KART_FIELDS, SIGNS_TO_TRY, SIGN_NAMES, truth } = __mod_kartLottery;
@@ -99529,7 +99543,7 @@ const CSS = `
   .fieldctl .surprise { appearance: none; border: 0; color: var(--text); cursor: pointer; width: auto; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: .55rem; font: 700 1rem/1.2 var(--font); font-stretch: 82%; } .fieldctl .surprise:hover { background: #313435; }
   .fieldctl .surprise[aria-pressed=true] { box-shadow: inset 0 -.2rem var(--accent-2); } .race-tiles .fieldctl .surprise b { display: none; } .fieldctl .surprise b { font-size: 1rem; }
   .fieldctl .surprise .pic { display: flex; } .fieldctl .surprise .pic i { width: 1.25rem; margin-right: -.3rem; background: #9a9c98; } .fieldctl .surprise .pic i:last-child { margin-right: 0; } .fieldctl .surprise[aria-pressed=true] .pic i { background: var(--accent-2); }
-  .fieldctl .hard:has(:disabled) { opacity: .45; } .field.secret .strength, .field.secret .off, .field.secret .grip { display: none; } .field.secret .slot { cursor: default; }
+  .fieldctl .hard:has(:disabled) { opacity: .45; } .field.secret .strength, .field.secret .off, .field.secret .slot:not(.you, .pal) .grip { display: none; } .field.secret .slot:not(.you, .pal), .field.secret .place:disabled { cursor: default; } .field.secret .place:disabled { opacity: 1; background: none; }
   .morebtn { appearance: none; border: 0; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: .5rem; min-height: 3.4rem; font: 700 1.05rem/1.2 var(--font); font-stretch: 78%; }
   .morebtn:hover { background: #313435; } .morebtn[aria-expanded="true"] { box-shadow: inset 0 -.2rem var(--accent-2); }
   .morebtn svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -99737,7 +99751,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
   // everybody anew at every start, and nobody knows who they are until the result
   const secret = el('button', 'tile surprise'), masks = el('span', 'pic');
   secret.type = 'button'; masks.append(el('i', 'helmet'), el('i', 'helmet'), el('i', 'helmet')); secret.append(masks, el('b', '', 'Surprise grid')); secret.title = secret.ariaLabel = 'Surprise grid: other drivers at every start, how strong they are is shown with the result';
-  secret.addEventListener('click', () => { setup.surprise = !setup.surprise; save(); syncSetup(); });
+  secret.addEventListener('click', () => { const now = line(); setup.surprise = !setup.surprise; setOrder(now); });
   ctl.append(secret); tiles.append(ctl);
   // a tile that opens the grid: the helmets of all who are on it
   const fieldBtn = el('button', 'tile pick fieldbtn'), dots = el('span', 'dots');
@@ -99796,7 +99810,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
   const madeOf = (id) => sameField(presetTiers(id, setup.count), setup.tiers.slice(0, setup.count));
   const active = () => (preset && madeOf(preset) ? preset : (FIELD_PRESETS.find((p) => madeOf(p.id)) || {}).id || null);
   function fillField(list) { list.forEach((t, k) => { setup.tiers[k] = t; }); fixTiers(setup); }
-  const take = (id) => { preset = id; setup.surprise = false; fillField(presetTiers(id, setup.count)); save(); syncSetup(); };
+  const take = (id) => { preset = id; if (setup.surprise) { const now = line(); setup.surprise = false; setOrder(now); } fillField(presetTiers(id, setup.count)); save(); syncSetup(); };
   hard.addEventListener('input', () => take(LEVELS[+hard.value].id));
   hard.addEventListener('click', () => { if (active() !== LEVELS[+hard.value].id) take(LEVELS[+hard.value].id); });       // (it stood there already, but for a field of his own)
   /** Three helmets: the picture of a field. */
@@ -99806,18 +99820,21 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
   // the starting order, when there is no qualifying
   const gridRow = el('div', 'gridrow'), gridSeg = el('div', 'tri seg');
   let lastQuali = setup.quali || RACE_SESSION.qualifyingSeconds;        // (what the tile said before he chose an order by hand)
-  const gridBy = (v) => () => { if (v === 'own') setup.surprise = false; if (v === 'quali') setup.quali = setup.quali || lastQuali; else { lastQuali = setup.quali || lastQuali; setup.quali = 0; setup.grid = v; } save(); syncSetup(); };
+  const gridBy = (v) => () => { if (v === 'quali') setup.quali = setup.quali || lastQuali; else { lastQuali = setup.quali || lastQuali; setup.quali = 0; setup.grid = v; } save(); syncSetup(); };
   const gridQuali = button('', 'Qualifying', '', gridBy('quali')), gridRandom = button('', 'Random', '', gridBy('random')), gridOwn = button('', 'My order', '', gridBy('own'));
   gridSeg.role = 'group'; gridSeg.ariaLabel = 'Starting grid';
   gridSeg.append(gridQuali, gridRandom, gridOwn);
   const mix = button('btn', 'Shuffle', '', () => setOrder(shuffle(fixOrder(setup.order, setup.count + 1))));
   gridRow.append(gridSeg, mix);
   const bots = el('div', 'field');
-  const own = () => !setup.quali && setup.grid === 'own' && !setup.surprise;
+  const own = () => !setup.quali && setup.grid === 'own';
+  /** The grid as it is shown: with a surprise only his own place counts, and it stays when the number of karts changes. */
+  const line = () => (setup.surprise ? moveInOrder(fixOrder(setup.order, setup.count + 1), 0, setup.order.indexOf(0)) : fixOrder(setup.order, setup.count + 1));
+  const moved = (l, id, to) => (setup.surprise ? swapInOrder : moveInOrder)(l, id, to);
   /** The order of the karts that take part; the others keep their place behind them for when the field grows again. */
   function setOrder(now) { setup.order = now.concat(setup.order.filter((id) => !now.includes(id))); save(); syncSetup(); }
   /** Whoever is put somewhere by hand makes it his own order, whatever decided the grid before. */
-  const move = (id, to) => { if (setup.surprise) return; if (!own()) { lastQuali = setup.quali || lastQuali; setup.quali = 0; setup.grid = 'own'; } setOrder(moveInOrder(fixOrder(setup.order, setup.count + 1), id, to)); };
+  const move = (id, to) => { if (setup.surprise && id) return; if (!own()) { lastQuali = setup.quali || lastQuali; setup.quali = 0; setup.grid = 'own'; } setOrder(moved(line(), id, to)); };
   function leaveOut(id) {
     if (setup.count <= RACE_SESSION.minBots || setup.surprise) return;
     Object.assign(setup, withoutDriver(setup, id - 1, setup.count)); setup.count--; preset = null;
@@ -99830,7 +99847,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     const lab = el('div', 'slot'), grip = el('button', 'grip'), place = el('select', 'place'), how = el('span', 'how'), who = el('label', 'who'), dot = el('i', 'helmet'), nameEl = el('b', 'name');
     lab.dataset.id = String(id);
     grip.type = 'button'; grip.tabIndex = -1; grip.title = 'Drag to another place (or Alt and the arrow keys)';
-    lab.addEventListener('pointerdown', (e) => { dragging.fresh(); if (setup.surprise) return; if (!CAN_OPEN && e.target.tagName === 'SELECT') return; if (e.pointerType !== 'touch' || grip.contains(e.target) || how.contains(e.target)) dragging.start(e, id); });      // (a finger beside the grip scrolls the list)
+    lab.addEventListener('pointerdown', (e) => { dragging.fresh(); if (setup.surprise && id) return; if (!CAN_OPEN && e.target.tagName === 'SELECT') return; if (e.pointerType !== 'touch' || grip.contains(e.target) || how.contains(e.target)) dragging.start(e, id); });      // (a finger beside the grip scrolls the list)
     // (a list opens at the press: here only at the click, so that the press can become a drag)
     lab.addEventListener('mousedown', (e) => { if (CAN_OPEN && !e.button && e.target.tagName === 'SELECT') { e.preventDefault(); e.target.focus({ preventScroll: true }); } });
     lab.addEventListener('click', (e) => {
@@ -99838,7 +99855,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
       if (CAN_OPEN && e.target.tagName === 'SELECT' && e.detail) try { e.target.showPicker(); } catch (x) { /* open already, or not possible: the keys do it */ }
     }, true);
     place.addEventListener('change', () => move(id, +place.value));
-    const at = () => fixOrder(setup.order, setup.count + 1).indexOf(id);
+    const at = () => line().indexOf(id);
     who.append(dot, nameEl);
     const box = { lab, grip, place, how, dot, nameEl, sel: null, tierEl: null, zoneEl: null, off: null };
     if (id) {
@@ -99860,7 +99877,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     });
     boxes.push(box);
   }
-  const dragging = createGridDrag({ field: bots, box: (id) => boxes[id], list: () => fixOrder(setup.order, setup.count + 1), move, stay: () => syncSetup() });
+  const dragging = createGridDrag({ field: bots, box: (id) => boxes[id], list: line, move, stay: () => syncSetup(), order: moved });
   const foot = el('div', 'foot');
   // a severe crash ends the player's race too
   const outLab = el('label', 'check'), outBox = el('input');
@@ -99883,14 +99900,14 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     radios.trial.checked = setup.mode === 'trial'; radios.race.checked = setup.mode === 'race';
     cnt.value = String(setup.count + 1); cntVal.textContent = String(setup.count + 1);
     qualiSel.parentNode.classList.toggle('none', !setup.quali); qualiSel.value = String(setup.quali); lapsSel.value = String(setup.laps); kartsSel.value = trying || setup.karts;
-    const mine = own(), order = fixOrder(setup.order, setup.count + 1), on = setup.surprise ? null : active(), made = FIELD_PRESETS.find((p) => p.id === on);
+    const mine = own(), order = line(), on = setup.surprise ? null : active(), made = FIELD_PRESETS.find((p) => p.id === on);
     for (const p of special) chipOf[p.id].ariaPressed = String(p.id === on);
     hard.value = String(made && made.level != null ? made.level : nearestLevel(setup.tiers.slice(0, setup.count)));
     hardVal.textContent = made ? made.short || made.label : '\u2248 ' + LEVELS[+hard.value].label; hard.ariaValueText = made ? made.label : 'Your own'; hard.disabled = setup.surprise; if (setup.surprise) hardVal.textContent = '?';
     secret.ariaPressed = String(setup.surprise); names.hidden = setup.surprise;
     fieldBtn.ariaLabel = 'The grid: ' + setup.count + ' drivers and you';
     tellMore();
-    mix.hidden = !mine;
+    mix.hidden = !mine || setup.surprise;
     gridQuali.ariaPressed = String(!!setup.quali); gridRandom.ariaPressed = String(!setup.quali && !mine); gridOwn.ariaPressed = String(mine);
     dots.replaceChildren();
     dots.className = setup.count > 9 ? 'dots many' : 'dots';
@@ -99923,7 +99940,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     order.forEach((id, k) => {
       const b = boxes[id], name = id ? b.nameEl.textContent : 'your kart';
       if (b.place.options.length !== order.length) { b.place.replaceChildren(); for (let q = 0; q < order.length; q++) { const o = el('option', '', 'P' + (q + 1)); o.value = String(q); b.place.append(o); } }
-      b.place.value = String(k);
+      b.place.value = String(k); b.place.disabled = setup.surprise && id > 0;
       b.place.ariaLabel = 'Place of ' + name; b.grip.ariaLabel = 'Move ' + name;
     });
     if (onSetup) onSetup();
@@ -100226,7 +100243,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     /** The field of a surprise grid, another one at every call; null: it is off. */
     deal: () => (setup.surprise ? surpriseField(setup.count) : null),
     /** Racer ids from pole to last (0 = the player, k = the k-th bot); null: drawn at random, or by qualifying. */
-    gridOrder: () => (setup.grid === 'own' && !setup.surprise ? fixOrder(setup.order, setup.count + 1) : null),
+    gridOrder: () => (setup.grid === 'own' ? line() : null),
     /** The session length picked on the start screen (overrides of RACE_SESSION). */
     config: () => ({ qualifyingSeconds: setup.quali, raceLaps: setup.laps }),
     /** The karts the setup asks for: 'equal', 'rental', or the sign that is tried (SIGNS_TO_TRY). */
@@ -111323,7 +111340,7 @@ const { RACE_ZONES, RACE_SESSION, RACE_TRACK_LIMITS } = __mod_raceConfig;
 
 
 const TICK_HZ = 120;
-const DUEL_RULES = 7;
+const DUEL_RULES = 8;
 const SUB = 2, DT = 1 / 240, TICK = SUB * DT, LIM = RACE_TRACK_LIMITS, SKIP = LIM.skipMetres, OFF_MU = 0.8, LATE = 90, NEVER = -1e9, LINGER = 10, QLATE = 80, AWAY = 6;        // LINGER: s that bots may still take to the line when the players are home; QLATE: s for the last lap of the qualifying; AWAY: s until the kart of somebody who has left is taken off the track
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -111650,7 +111667,7 @@ const { mulberry32 } = __mod_geo;
 const { createAIRacer } = __mod_aiRacer;
 const { lineFromReference, lapDelta } = __mod_referenceLine;
 const { SKILL_TIERS, SKILL_TIER_IDS, RACE_SESSION } = __mod_raceConfig;
-const { fieldNames, shuffle, surpriseField, tierName } = __mod_raceField;
+const { fieldNames, orderByPlaces, shuffle, surpriseField, tierName } = __mod_raceField;
 const { dressField } = __mod_wardrobe;
 const { botSeed, dayStream, formOf, planStarts } = __mod_startPlan;
 const { zoneOf, zoned } = __mod_temperament;
@@ -111665,6 +111682,7 @@ const { pack, TICK_HZ } = __mod_duelsim;
 //   field: { tiers: [...], start: 'back' | 'front' | 'mixed' } where the two friends start, or { tiers, start: 'own', order: [racer ids from pole] }:
 //          exactly like that; quali: minutes of qualifying first, 0 or not there: none; packField(field) <-> readField(text)
 //          surprise: true: nobody knows who they are until the result, tiers only says how many: 'x' and the number of bots in the text. Another field for every race (dealt)
+//          with start: 'own' the players stand where the order has them, 'x7.' and their places in the text; the bots around them are nobody in particular
 //   castField(field, id, race) -> [{ tier, name, look, tint, person, zone }] and for a surprise { hidden, guise }     from the id of the invitation: the same on both sides
 //   castSeed(field, id, race): what makes them who they are, for createBotHeads (who)
 //   gridOf(field, id, pole, race, players = 2) -> racer ids from pole (0 host, 1 (and 2) guests, then the bots); pole: which player is the first of them; race: its number, for another random grid every time
@@ -111693,14 +111711,20 @@ const NO_FIELD = Object.freeze({ tiers: [], start: 'back' });
 const EVERY = 2;                                          // ticks between two decisions: 60 a second, as in every race
 
 const QUALIS = [3, 5];
-const packField = (f) => (f.quali ? 'q' + f.quali : '') + (f.surprise && f.tiers.length ? 'x' + f.tiers.length.toString(36) : f.start === 'own' || f.start === 'mixed' || f.tiers.length ? STARTS.indexOf(f.start) + '' + f.tiers.map((t) => SKILL_TIER_IDS.indexOf(t)).join('') + (f.start === 'own' ? '.' + f.order.map((q) => q.toString(36)).join('') : '') : '');
+/** Where the players of a field with an order stand, 0 = pole. */
+const placesOf = (f, players = f.order.length - f.tiers.length) => Array.from({ length: players }, (_, p) => f.order.indexOf(p));
+const packField = (f) => (f.quali ? 'q' + f.quali : '') + (f.surprise && f.tiers.length ? 'x' + f.tiers.length.toString(36) + (f.start === 'own' ? '.' + placesOf(f).map((k) => k.toString(36)).join('') : '') : f.start === 'own' || f.start === 'mixed' || f.tiers.length ? STARTS.indexOf(f.start) + '' + f.tiers.map((t) => SKILL_TIER_IDS.indexOf(t)).join('') + (f.start === 'own' ? '.' + f.order.map((q) => q.toString(36)).join('') : '') : '');
 /** null: not a field. */
 function readField(text, players = 2) {
   if (text === '') return NO_FIELD;
   const q = typeof text === 'string' && /^q(\d)(.*)$/.exec(text);
   if (q) { const f = QUALIS.includes(+q[1]) ? readField(q[2], players) : null; return f && { ...f, quali: +q[1] }; }
-  const x = typeof text === 'string' && /^x([1-9a-e])$/.exec(text);
-  if (x) return { tiers: Array(parseInt(x[1], 36)).fill('average_consistent'), start: 'mixed', surprise: true };
+  const x = typeof text === 'string' && /^x([1-9a-e])(?:\.([0-9a-g]+))?$/.exec(text);
+  if (x) {
+    const tiers = Array(parseInt(x[1], 36)).fill('average_consistent'), at = x[2] ? [...x[2]].map((c) => parseInt(c, 36)) : null, N = tiers.length + players;
+    if (at && (at.length !== players || new Set(at).size !== players || at.some((k) => k >= N))) return null;
+    return at ? { tiers, start: 'own', order: orderByPlaces(at, N), surprise: true } : { tiers, start: 'mixed', surprise: true };
+  }
   const m = typeof text === 'string' && /^(?:([0-2])([0-9]*)|(3)([0-9]*)\.([0-9a-z]+))$/.exec(text);
   if (!m) return null;
   const tiers = [...(m[2] || m[4] || '')].map((c) => SKILL_TIER_IDS[+c]), order = m[5] ? [...m[5]].map((c) => parseInt(c, 36)) : null;
@@ -111729,14 +111753,16 @@ function gridOf(field, id, pole, race = 0, players = 2) {
 function fieldFor(field, players) {
   const had = field.order ? field.order.length - field.tiers.length : 2, tiers = field.tiers.slice(0, MAX_BOTS);
   if (!field.order || had === players) return { ...field, tiers };
+  if (field.surprise) return { ...field, tiers, order: orderByPlaces(Array.from({ length: players }, (_, p) => (p < had ? field.order.indexOf(p) : null)), tiers.length + players) };
   const kept = field.order.filter((q) => q < Math.min(had, players) || (q >= had && q - had < tiers.length)).map((q) => (q < had ? q : q - had + players));
   for (let p = had; p < players; p++) kept.splice(Math.max(...kept.map((q, k) => (q < p ? k : -1))) + 1, 0, p);
   return { ...field, tiers, order: kept };
 }
 
-/** The same field when other people sit in the seats: was, will: who sits where (anything that can be compared). Everybody keeps his place in an order of one's own; who is gone leaves it, who is new stands behind the last of the players. */
+/** The same field when other people sit in the seats: was, will: who sits where (anything that can be compared). Everybody keeps his place in an order of one's own; who is gone leaves it, who is new stands behind the last of the players. With a surprise the places themselves stay: nobody moves up. */
 function reseat(field, was, will) {
   if (!field.order || field.order.length !== field.tiers.length + was.length) return fieldFor(field, will.length);
+  if (field.surprise && was.join() !== will.join()) { const at = placesOf(field, was.length); return { ...field, tiers: field.tiers.slice(), order: orderByPlaces(will.map((w) => (was.includes(w) ? at[was.indexOf(w)] : null)), field.tiers.length + will.length) }; }
   const P = will.length, order = field.order.flatMap((q) => { const k = q < was.length ? will.indexOf(was[q]) : q - was.length + P; return k < 0 ? [] : [k]; });
   for (let p = 0; p < P; p++) if (!order.includes(p)) order.splice(Math.max(-1, ...order.map((q, k) => (q < P ? k : -1))) + 1, 0, p);
   return { ...field, tiers: field.tiers.slice(), order };
@@ -112714,7 +112740,7 @@ return { createDuelPact };
 
 const __mod_duelgrid = (() => {
 const { SKILL_TIERS } = __mod_raceConfig;
-const { FIELD_PRESETS, LEVELS, STRENGTH_TIERS, drawTier, nearestLevel, presetTiers, sameField, strengthOfTier, tierName, fixOrder, moveInOrder, withoutDriver } = __mod_raceField;
+const { FIELD_PRESETS, LEVELS, STRENGTH_TIERS, drawTier, nearestLevel, presetTiers, sameField, strengthOfTier, tierName, fixOrder, moveInOrder, orderByPlaces, swapInOrder, withoutDriver } = __mod_raceField;
 const { zoneSign } = __mod_zoneSign;
 const { createGridDrag } = __mod_gridDrag;
 const { MAX_BOTS, PLAYER_COLOURS, QUALIS } = __mod_duelbots;
@@ -112742,7 +112768,7 @@ function createFieldSetup({ get, set, grid, people, us }) {
   const put = (o) => { const c = get(); set({ tiers: c.tiers, start: c.start, order: c.order, quali: c.quali || 0, surprise: !!c.surprise, ...o }); draw(); };
   const isMade = (id, l) => l.length > 0 && sameField(presetTiers(id, l.length), l);
   const made = (l) => (preset && isMade(preset, l) ? preset : (FIELD_PRESETS.find((p) => isMade(p.id, l)) || {}).id || null);
-  const ordered = (tiers) => { const c = get(); return c.order ? fixOrder(c.order, tiers.length + P) : null; };
+  const ordered = (tiers) => { const c = get(); return !c.order ? null : c.surprise && c.order.length !== tiers.length + P ? orderByPlaces(us.map((_, p) => c.order.indexOf(p)), tiers.length + P) : fixOrder(c.order, tiers.length + P); };
   const fill = (tiers) => put({ tiers, order: ordered(tiers) });
 
   // ------------------------------------------------------------------ how many, how strong
@@ -112774,27 +112800,28 @@ function createFieldSetup({ get, set, grid, people, us }) {
   minutes.role = 'group'; minutes.ariaLabel = 'Length of the qualifying';
   for (const [id, text, title] of [['back', 'At the back', we + ' at the back'], ['front', 'At the front', we + ' at the front'], ['mixed', 'Random', 'Another grid every time'], ['own', 'My order', 'Exactly as below: drag anybody']]) {
     const b = starts[id] = el('button', '', text); b.title = title; b.dataset.start = id;
-    b.addEventListener('click', () => { const c = get(); put({ start: id, quali: 0, ...(id === 'mixed' ? null : { surprise: false }), order: id === 'own' ? ordered(c.tiers) || grid(c) : c.order }); }); seg.append(b);
+    b.addEventListener('click', () => { const c = get(); put({ start: id, quali: 0, ...(id === 'mixed' || id === 'own' ? null : { surprise: false }), order: id === 'own' ? ordered(c.tiers) || shown() : c.order }); }); seg.append(b);
   }
-  const shown = () => { const c = get(); return grid(c.surprise ? { ...c, start: 'back' } : c); };
-  /** Whoever is put somewhere by hand makes it his own order, whatever it was before. */
-  const move = (id, to) => !get().surprise && put({ start: 'own', quali: 0, order: moveInOrder(shown(), id, to) });
+  const shown = () => { const c = get(); return grid(c.surprise && c.start !== 'own' ? { ...c, start: 'back' } : c); };
+  /** Whoever is put somewhere by hand makes it his own order, whatever it was before. With a surprise that is only for the players, and the others stay where they are. */
+  const fixed = (id) => id >= P && !!get().surprise, moved = (l, id, to) => (get().surprise ? swapInOrder : moveInOrder)(l, id, to);
+  const move = (id, to) => !fixed(id) && put({ start: 'own', quali: 0, order: moved(shown(), id, to) });
   function leaveOut(id) {
     const c = get(); if (c.surprise) return;
     const k = id - P, n = c.tiers.length, tiers = withoutDriver({ tiers: c.tiers, names: [], order: [] }, k, n).tiers.slice(0, -1), gone = (l) => l && l.filter((q) => q !== id).map((q) => (q > id ? q - 1 : q));
     preset = null; put({ tiers, order: gone(c.start === 'own' ? shown() : c.order) });
     const b = boxes[Math.min(id, boxes.length - 1)]; if (b) b.grip.focus({ preventScroll: true });
   }
-  const dragging = createGridDrag({ field, box: (id) => boxes[id], list: shown, move, stay: () => draw() });
+  const dragging = createGridDrag({ field, box: (id) => boxes[id], list: shown, move, stay: () => draw(), order: moved });
   const CAN = typeof HTMLSelectElement !== 'undefined' && 'showPicker' in HTMLSelectElement.prototype;
   function box(id, order, tiers, names) {
     const lab = el('div', 'slot' + (id === me ? ' you' : id < P ? ' pal' : '')), grip = el('button', 'grip'), place = el('select', 'place'), how = el('span', 'how'), who = el('label', 'who'), dot = el('i', 'helmet'), tier = id < P ? null : tiers[id - P];
     const hidden = !!tier && !!get().surprise, name = id < P ? us[id] : hidden ? '?' : names[id - P].name, colour = hidden ? '#9a9c98' : tier ? helmetOf(tier) : PLAYER_COLOURS[id === me ? 0 : id < me ? id + 1 : id];
     lab.dataset.id = String(id); grip.tabIndex = -1; grip.title = 'Drag to another place (or Alt and the arrow keys)'; grip.ariaLabel = 'Move ' + name;
     order.forEach((_, q) => { const o = el('option', '', 'P' + (q + 1)); o.value = String(q); place.append(o); });
-    place.value = String(order.indexOf(id)); place.ariaLabel = 'Place of ' + name; place.addEventListener('change', () => move(id, +place.value));
+    place.value = String(order.indexOf(id)); place.ariaLabel = 'Place of ' + name; place.disabled = hidden; place.addEventListener('change', () => move(id, +place.value));
     tint(lab, colour); tint(dot, colour); who.append(dot, el('b', 'name', name)); lab.append(grip, place, how, who);
-    lab.addEventListener('pointerdown', (e) => { dragging.fresh(); if (get().surprise) return; if (!CAN && e.target.tagName === 'SELECT') return; if (e.pointerType !== 'touch' || grip.contains(e.target) || how.contains(e.target)) dragging.start(e, id); });
+    lab.addEventListener('pointerdown', (e) => { dragging.fresh(); if (fixed(id)) return; if (!CAN && e.target.tagName === 'SELECT') return; if (e.pointerType !== 'touch' || grip.contains(e.target) || how.contains(e.target)) dragging.start(e, id); });
     lab.addEventListener('mousedown', (e) => { if (CAN && !e.button && e.target.tagName === 'SELECT') { e.preventDefault(); e.target.focus({ preventScroll: true }); } });      // (a list opens at the click, so that the press can become a drag)
     lab.addEventListener('click', (e) => { if (dragging.dragged && e.detail) { e.preventDefault(); e.stopPropagation(); return; } if (CAN && e.target.tagName === 'SELECT' && e.detail) try { e.target.showPicker(); } catch (x) { /* the keys do it */ } }, true);
     lab.addEventListener('keydown', (e) => {
@@ -112818,10 +112845,10 @@ function createFieldSetup({ get, set, grid, people, us }) {
     cnt.value = String(n + P); cntVal.textContent = cnt.value;
     hard.disabled = !n || !!c.surprise; secret.ariaPressed = String(!!c.surprise && n > 0); hard.value = String(p && p.level != null ? p.level : n ? nearestLevel(c.tiers) : 2); hardVal.textContent = !n ? '\u2013' : p ? p.short || p.label : '\u2248 ' + LEVELS[+hard.value].label; if (c.surprise && n) hardVal.textContent = '?'; hard.ariaValueText = hardVal.textContent;
     for (const id of Object.keys(chipOf)) chipOf[id].ariaPressed = String(id === on);
-    for (const id of Object.keys(starts)) starts[id].ariaPressed = String(c.quali ? id === 'quali' : id === (c.surprise ? 'mixed' : c.start));
+    for (const id of Object.keys(starts)) starts[id].ariaPressed = String(c.quali ? id === 'quali' : id === (c.surprise && c.start !== 'own' ? 'mixed' : c.start));
     minutes.hidden = !c.quali; for (const b of minutes.children) b.ariaPressed = String(+b.dataset.min === c.quali);
     const a = field.contains(document.activeElement) ? document.activeElement : null, at = a && [a.closest('.slot').dataset.id, a.className];
-    field.className = 'field ' + (c.quali ? 'quali' : c.start === 'mixed' || c.surprise ? 'random' : 'own') + (c.surprise ? ' secret' : '');
+    field.className = 'field ' + (c.quali ? 'quali' : c.start === 'mixed' || (c.surprise && c.start !== 'own') ? 'random' : 'own') + (c.surprise ? ' secret' : '');
     boxes = Array.from({ length: n + P }, (_, id) => box(id, order, c.tiers, names));
     field.replaceChildren(...order.map((id) => boxes[id].lab));
     if (at && boxes[+at[0]]) { const b = [...boxes[+at[0]].lab.querySelectorAll('button, select')].find((q) => q.className === at[1]); if (b) b.focus({ preventScroll: true }); }        // (it stays on the driver who has moved)
@@ -113335,7 +113362,7 @@ function createDuel(env) {
     show('together'); start_();
   }
   // ------------------------------------------------------------------ what is going to be driven
-  const fieldOf = (C) => ({ tiers: C.tiers.slice(), start: C.start, ...(C.start === 'own' ? { order: C.order.slice() } : null), ...(C.quali ? { quali: C.quali } : null), ...(C.surprise && C.tiers.length ? { surprise: true, start: 'mixed', order: undefined } : null) }), partsOf = (f) => ({ tiers: f.tiers.slice(), start: f.start, quali: f.quali || 0, surprise: !!f.surprise, ...(f.order ? { order: f.order.slice() } : null) });
+  const fieldOf = (C) => ({ tiers: C.tiers.slice(), start: C.start, ...(C.start === 'own' ? { order: C.order.slice() } : null), ...(C.quali ? { quali: C.quali } : null), ...(C.surprise && C.tiers.length ? { surprise: true, ...(C.start === 'own' ? null : { start: 'mixed' }) } : null) }), partsOf = (f) => ({ tiers: f.tiers.slice(), start: f.start, quali: f.quali || 0, surprise: !!f.surprise, ...(f.order ? { order: f.order.slice() } : null) });
   /** A race as it is told to the others, for the people in these seats; and what they tell. */
   const packed = (q, ids) => ({ id: q.id, laps: q.laps, field: packField(reseat(q.field, q.who, ids)), players: ids.length, light: q.light });
   function readPlan(o, ids) { const f = o && o.players === ids.length && readField(o.field, o.players); return f && typeof o.id === 'string' && /^[0-9a-f]{8}$/.test(o.id) && DUEL_LAPS.includes(o.laps) && typeof o.light === 'string' && Object.hasOwn(env.lights, o.light) ? { id: o.id, laps: o.laps, field: f, light: o.light, who: ids.slice() } : null; }
@@ -113900,7 +113927,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 25, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 26, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
