@@ -1,17 +1,14 @@
 {
-  "build": 28,
+  "build": 29,
   "date": "2026-12-28",
-  "title": "2.08",
+  "title": "2.09",
   "news": [
-    "+ Your own name in the running order and results",
-    "+ Your circle shows your rank in every race",
-    "+ Friends see all your points and stars",
-    "+ One lap to go: always full throttle at the start",
-    "+ Gamepad: long lap lists scroll",
-    "- Invitations nobody could read",
-    "- Laps that opened after you went back"
+    "+ Every driver looks around in his own way",
+    "+ After a hit they show you what they think",
+    "+ The grid is alive while you wait",
+    "+ Online: bots look around and give signs, too"
   ],
-  "file": "game-28-28d77d95.html",
-  "size": 35101830,
-  "hash": "28d77d9550fb97e4e2150cf425c1f884d5651e59fceb8d1334f5d2605095a0e7"
+  "file": "game-29-91b358fd.html",
+  "size": 35146590,
+  "hash": "91b358fdcfef103d027bc0efa0e51a86152d6c9c6e87189db4aab4aac32a2973"
 }

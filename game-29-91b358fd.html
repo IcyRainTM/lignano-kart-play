@@ -90833,7 +90833,7 @@ const __mod_raceRecording = (() => {
 //   racers      [{ id, isPlayer, tierId, name, short, number, colour, gridPos, rank? (a player: js/dueltape.js tierOfRank) }]
 //   events      [{ type, t, ... }] in order: every session event as it was sent, a racer being its id. Also what the scene was
 //               told: 'post' { pos, look, state, target } (the marshal), 'lamps' { lit, green }, 'launch' { racer, bounces },
-//               'gesture' { racer, kind, hand, until }, 'win' { racer }
+//               'gesture' { racer, kind, hand, until, nth, most, heat: his own time through it, js/race/manner.js timeline }, 'win' { racer }
 //   incidents   session.incidents (js/race/raceEvents.js) of the race
 //   impacts     session.impacts, if the session has such a list
 //   marshals    where the three marshals are (session.team.men): [{ id, keys }], keys = [t, x, z, psi, speed, act, face x, face z, end],
@@ -90900,8 +90900,8 @@ const RACE_CHANNELS = (() => {
   add('pos', 'u8', 1, (r) => r.position); add('gap', 'i16', 0.01, (r) => (r.gap == null ? NO_GAP : r.gap)); add('gapLaps', 'u8', 1, (r) => r.gapLaps);
   add('laps', 'u8', 1, (r) => r.lapsDone); add('pen', 'u8', 1, (r) => r.penalty);
   add('ctl', 'u8', 1, (r) => { const i = CTL.indexOf(r.ctl); return i < 0 ? CTL.indexOf('other') : i; });
-  // the driver's head (degrees to his left), and whether he is looking at somebody
-  add('look', 'i8', 1, (r, k, m) => (m.mind ? m.mind.yaw : 0)); add('lookOn', 'u8', 1, (r, k, m) => (m.mind && m.mind.look ? 1 : 0));
+  // the driver's head (degrees to his left), and whether he is looking at somebody: 1, or 1 + LOOK of js/race/manner.js
+  add('look', 'i8', 1, (r, k, m) => (m.mind ? m.mind.yaw : 0)); add('lookOn', 'u8', 1, (r, k, m) => (m.mind && m.mind.look ? 1 + (m.mind.how || 0) : 0));
   return c;
 })();
 const SMOOTH = new Set(['x', 'z', 'psi', 'dist']);        // stored as differences of differences
@@ -90963,7 +90963,7 @@ function createRaceRecorder(info = {}, most = TAPE_MOST) {
       if (g !== m.gesture) {
         if (m.sign) m.sign.until = clock();
         m.gesture = g; m.sign = null;
-        if (g) events.push(m.sign = { type: 'gesture', t: clock() - g.t, racer: r.id, kind: g.kind, hand: g.hand });
+        if (g) events.push(m.sign = { type: 'gesture', t: clock() - g.t, racer: r.id, kind: g.kind, hand: g.hand, ...(g.line ? { nth: g.nth, most: g.most, heat: g.heat } : null) });
       }
     }
     if (winner && !wonSeen && winner.time >= 0) { wonSeen = true; events.push({ type: 'win', t: clock() - winner.time, racer: winner.hero.id }); }
@@ -93446,7 +93446,8 @@ function createRaceSession(opts) {
     if (!isPlayer && weather) weather.fit(kart);
     const tyres = !isPlayer && weather ? weather.createTyres() : null;
     const r = {
-      id: racers.length, isPlayer, tierId: tierId || null, tier, zone, ...(hidden ? { hidden, guise: opts.guises[k - 1] } : null),
+      id: racers.length, isPlayer, tierId: tierId || null, tier, zone, born: who && who.self && who.self.seed != null ? who.self.seed : made,      // (born: what makes him himself, js/race/manner.js)
+      ...(hidden ? { hidden, guise: opts.guises[k - 1] } : null),
       name: isPlayer ? 'You' : names[k - 1], short: isPlayer ? 'YOU' : who || hidden ? '' : tier.short,        // (everybody knows how quick a regular is)
       number: isPlayer ? 7 : (who && who.number) || (tierId === 'verstappen' && !hidden ? hisNumber(opts.seed) : 10 + k),
       colour: isPlayer ? 0xff4f00 : hidden ? NOBODY : tier.colour,
@@ -94532,32 +94533,163 @@ function createRaceSession(opts) {
 return { randomTiers, sanitizeTiers, createRaceSession };
 })();
 
+const __mod_manner = (() => {
+const { mulberry32 } = __mod_geo;
+// js/race/manner.js - the manner of one driver: about 20 small numbers that make him move like himself and not like the next one of his strength.
+// Pure JS (no three.js, no DOM, no state). Pictures only: nothing that drives a kart reads any of this.
+//
+//   mannerOf({ seed, tier, who, person })      seed: his own (racer.born), so he moves alike in every race he is in. who: js/race/temperament.js
+//   packed(m) -> numbers, unpacked(numbers) -> m      for the tape of a race (js/race/raceMode.js info.manners). A tape without them plays as it always did.
+//
+// How a person is told from another by his movements, and where the sizes come from: docs/design/manners.md.
+// Character only leans: the part that is his own is always larger, so there are calm quick ones and slow hotheads. Nothing for sex or build (no evidence).
+//
+//   tempo    one speed for head and arms          sharp   0 melts into a movement .. 1 snaps, and goes a little too far
+//   reach    share of the way to somebody that the head does (the eyes do the rest)      trunk   how early the shoulders come along
+//   dwell    factor on how long he keeps looking      twice   chance that he looks once more      restless   0 sits still .. 1 cannot
+//   size     how far a hand goes      hand  1 right, -1 left, where nothing else decides      begin, end   pace of the way up and of the way back against the rest
+//   more     beats more or fewer      hold  s he leaves a hand standing      slouch, chin, tilt   degrees: how he sits
+//   habit    the one small thing he does while he waits (HABITS), or none
+//   whole    how much of body and head joins a sign      elbow  tucked in .. out      high, open   m the raised hand is higher, fingers straighter or curled
+//   shoulders   degrees they are raised with it (nervous)      express   how readily a feeling becomes a sign
+//   nerves   how he looks when it all gets too much: 0 darts to and fro, 1 stares at one kart, 2 peeps
+
+
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+const NUMBERS = ['tempo', 'sharp', 'reach', 'trunk', 'dwell', 'twice', 'restless', 'nerves', 'size', 'hand', 'begin', 'end', 'more', 'hold', 'slouch', 'chin', 'tilt', 'habit', 'whole', 'elbow', 'high', 'open', 'shoulders', 'express'];
+/** Small things people do with a hand or the head while they wait (js/race/gestures.js). */
+const HABITS = ['flex', 'visor', 'neck', 'shakeout', 'glove'];
+/** How practised a strength is: smaller movements, less fuss. */
+const PRACTICE = { pro_consistent: 0.9, fast_inconsistent: 0.72, average_consistent: 0.5, slow_consistent: 0.35, bad_inconsistent: 0.25, complete_noob: 0.1 };
+/** Verstappen: short, small, nothing for show, and he never looks a second time. */
+const HIS = { tempo: 1.12, sharp: 0.55, reach: 0.95, trunk: 0.5, dwell: 0.7, twice: 0, restless: 0, nerves: 1, size: 0.82, hand: 1, begin: 1.15, end: 1.1, more: 0, hold: 0.05, slouch: 0, chin: 0, tilt: 0, habit: -1, whole: 0.6, elbow: 0.85, high: 0, open: 0, shoulders: 0, express: 0.55 };
+
+/** who null: nothing of his character shows (a surprise grid). */
+function mannerOf({ seed = 1, tier = 'average_consistent', who = null, person = null }) {
+  if (tier === 'verstappen') return { ...HIS };
+  const rand = mulberry32((Math.imul(seed ^ 0x3c6ef372, 0x9e3779b1) ^ (seed >>> 13)) >>> 0), older = person && person.age === 'older' ? 1 : 0, skill = PRACTICE[tier] ?? 0.5;
+  const own = () => { let u = 0; while (u === 0) u = rand(); return clamp(Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand()), -2, 2); };
+  const { nerve = 0.5, greed = 0.5, temper = 0.4 } = who || {}, drive = 0.6 * (temper - 0.4) + 0.4 * (greed - 0.5), nervous = 0.5 - nerve;
+  // (always drawn in this order: a new number goes to the end, or everybody becomes somebody else)
+  return {
+    tempo: clamp(Math.exp(0.2 * own() + 0.45 * drive + 0.22 * nervous - 0.07 * older), 0.68, 1.45),
+    sharp: clamp(0.42 + 0.22 * own() + 0.7 * drive + 0.3 * nervous, 0, 1),
+    reach: clamp(0.84 + 0.12 * own() - 0.25 * Math.max(0, nervous), 0.6, 1.02),
+    trunk: clamp(0.5 + 0.22 * own() + 0.2 * older, 0.1, 1),
+    dwell: clamp(Math.exp(0.42 * own() - 0.9 * nervous + 0.5 * drive), 0.4, 2.2),
+    twice: clamp(0.12 + 0.1 * own() + nervous, 0, 0.6),
+    restless: clamp(0.35 + 0.2 * own() + 0.9 * nervous - 0.15 * skill, 0, 1),
+    nerves: Math.floor(3 * rand()),
+    size: clamp(Math.exp(0.18 * own() + 0.35 * drive - 0.3 * nervous - 0.12 * (skill - 0.5)), 0.62, 1.4),
+    hand: rand() < 0.88 ? 1 : -1,
+    begin: Math.exp(0.2 * own()), end: Math.exp(0.22 * own()),
+    more: clamp(Math.round(0.3 + 0.75 * own() + 1.6 * drive), -1, 2),
+    hold: clamp(0.12 + 0.22 * own() - 0.5 * nervous, 0, 0.8),
+    slouch: 5 * own(), chin: 3 * own(), tilt: 3 * own(),
+    habit: Math.floor(rand() * (HABITS.length + 1)) - 1,
+    whole: clamp(Math.exp(0.35 * own() + 0.6 * drive), 0.4, 1.7), elbow: clamp(0.85 + 0.25 * own() - 0.4 * nervous, 0.4, 1.3),
+    high: clamp(0.045 * own() + 0.06 * drive - 0.05 * nervous, -0.08, 0.08), open: 0.09 * own(), shoulders: clamp(12 * nervous, 0, 6),
+    express: clamp(0.55 + 0.2 * own() + 0.4 * drive, 0.2, 1),
+  };
+}
+
+const packed = (m) => NUMBERS.map((k) => Math.round(m[k] * 1000) / 1000);
+/** Null for anything that is no manner (an old tape, a damaged one). */
+function unpacked(list) {
+  if (!Array.isArray(list) || !list.length || !list.every(Number.isFinite)) return null;
+  const m = mannerOf({ seed: 1 });
+  NUMBERS.forEach((k, i) => { if (i < list.length) m[k] = list[i]; });
+  return m;
+}
+
+/** A look (mind.how, and on the tape): as always, a dart, a held gaze that lets go slowly. */
+const LOOK = { plain: 0, dart: 1, gaze: 2 };
+/** s until his head has turned by so many degrees: the further the longer, and nobody is quicker than a neck. */
+const turnSeconds = (m, degrees, how = LOOK.plain) => clamp((0.26 + 0.0042 * Math.abs(degrees)) / (m.tempo * (0.85 + 0.3 * m.sharp)) * (how === LOOK.dart ? 0.7 : 1), 0.2, 1.4);
+
+/**
+ * His own time through a movement of the hands (what: rise, fall, seconds and beat of js/race/gestures.js): a table from real seconds to the movement's
+ * own, made once when it begins. The way there, the beats, the standing still and the way back have paces of their own that run into each other, and no
+ * time is quite like the one before. nth: which time; everything comes from the manner, nth and the rest, so a replay gets the same from the tape.
+ * heat: how he feels, -1 low .. 1 furious: the same man, but quicker and larger. room: s there are for it (never more than LONGEST times the usual): first he leaves out the standing still and the extra beats, then he is quicker.
+ */
+function timeline(m, what, nth, room = 9, heat = 0) {
+  const most = Math.min(room, LONGEST * what.seconds);
+  let line = through(m, what, nth, 0, 1, heat);
+  if (line.seconds > most) line = through(m, what, nth, 1, 1, heat);
+  for (let k = 0, quicker = 1; k < 4 && line.seconds > most; k++) line = through(m, what, nth, 1, quicker *= 1.03 * line.seconds / most, heat);
+  return line;
+}
+const LONGEST = 1.7;
+/** How large his movements are when he feels like that. */
+const sizeOf = (m, heat) => clamp(m.size * Math.pow(1.2, heat), 0.66, 1.25);
+const HZ = 120;
+function through(m, { rise, fall, seconds, beat = null }, nth, hurry, quicker, heat) {
+  const own = mulberry32(Math.imul(nth + 1, 0x9e3779b1) >>> 0), about = (k) => 1 + k * (2 * own() - 1);
+  const large = sizeOf(m, heat);
+  // (who moves far cannot be as quick as who moves little)
+  const pace = clamp(m.tempo * about(0.11) * Math.pow(1.25, heat), 0.62, 1.32 / Math.max(1, large)) * quicker, up = clamp(pace * m.begin * about(0.12) * (0.74 + 0.36 * m.sharp), 0.5, 1.2 * quicker), down = clamp(pace * m.end * about(0.12) * (0.85 + 0.2 * m.sharp), 0.5, 1.4 * quicker);
+  const u = own(), extra = m.more + (u < 0.16 ? 1 : u > 0.88 ? -1 : 0), late = 0.16 * own(), size = large * about(0.08), high = 0.025 * (2 * own() - 1), back = seconds - fall, way = [0], done = [0];         // way: how far he is, every beat counted; done: what of it are beats done again (less: left out)
+  let more = beat && !hurry ? Math.max(0, extra) : 0, less = !!beat && (hurry > 0 || extra < 0), held = hurry ? 0 : m.hold * about(0.3), x = 0, r = up, d = 0;
+  for (let i = hurry ? 0 : Math.floor(late * HZ); i > 0; i--) { way.push(0); done.push(0); }
+  while (x < seconds && way.length < 8 * HZ) {
+    const stand = held > 0 && x > back - 0.06 && x <= back, want = x < rise ? up : x > back ? down : stand ? 0.12 : pace;
+    if (stand) held -= 1 / HZ;
+    r += (want - r) * (1 - Math.exp(-1 / HZ / 0.035)); x += r / HZ;
+    if (less && x > beat[0]) { x += beat[1]; d -= beat[1]; less = false; } else if (more > 0 && x > beat[0] + beat[1]) { x -= beat[1]; d += beat[1]; more--; }
+    x = Math.min(x, seconds); way.push(x + d); done.push(d);
+  }
+  return { seconds: (way.length - 1) / HZ, size, high,
+    /** Where in the movement he is after s. way: the same with every beat counted, for the way up, which is made once. */
+    way: 0, at(s) { const v = clamp(s * HZ, 0, way.length - 1), i = Math.min(way.length - 2, Math.floor(v)); this.way = way[i] + (way[i + 1] - way[i]) * (v - i); return this.way - done[i]; } };
+}
+/** The way up, x = 0..1 and beyond: melts into it, or snaps, goes a little too far and settles. */
+function attack(x, sharp) {
+  const s = clamp(x, 0, 1), soft = s * s * s * (s * (6 * s - 15) + 10), quick = 1 - Math.pow(1 - s, 2.6) * (1 + 2.6 * s);
+  return soft + (quick - soft) * 0.5 * sharp + (x > 0.8 ? 0.08 * sharp * Math.sin(Math.PI * clamp((x - 0.8) / 0.9, 0, 1)) ** 2 : 0);
+}
+
+return { HABITS, mannerOf, packed, unpacked, LOOK, turnSeconds, timeline, attack };
+})();
+
 const __mod_gestures = (() => {
 
 // js/race/gestures.js - the signs a driver gives with his hands and head: how long each takes and how many hands leave the
 // wheel. When he gives one: js/race/driverMind.js. What it looks like: js/race/driverMotion.js. No imports, no state.
 //
 //   mind.gesture = { kind, hand: 'L' | 'R' | 'B' (both: armsup only), t: seconds since it began }
-//   (shake keeps both hands on the wheel, whatever hand says)
+//   (a nod has no hand: ''; shake keeps both hands on the wheel, whatever hand says)
 
+/** rise, fall: s to get there and back; beat: [from, length] of the part of it that can be done once more, or left out. */
 const GESTURES = {
   frustration: { seconds: 1.55, hands: 1 },     // "what was that?": the hand up beside the helmet (Verstappen)
   ok: { seconds: 3.4, hands: 1 },               // thumb up: I am all right
-  thanks: { seconds: 1.4, hands: 1 },           // open hand beside the helmet, a short wave
-  sorry: { seconds: 1.8, hands: 1 },            // open palm held still, the head bows
-  fist: { seconds: 1.6, hands: 1 },             // shaken in anger
-  shake: { seconds: 1.6, hands: 0 },            // the head, in disbelief
-  thump: { seconds: 1.3, hands: 1 },            // twice on the wheel
-  pump: { seconds: 1.1, hands: 1 },             // a pass that worked
-  point: { seconds: 1.8, hands: 1 },            // "go past on this side"
-  easy: { seconds: 1.7, hands: 1 },             // palm down beside the kart: calm down
-  wave: { seconds: 2.6, hands: 1 },             // overhead, after the flag
-  armsup: { seconds: 2.2, hands: 2 },           // spun round by somebody: both arms up, only while he stands still
+  thanks: { seconds: 1.4, hands: 1, rise: 0.36, fall: 0.4, beat: [0.465, 0.370] },           // open hand beside the helmet, a short wave
+  sorry: { seconds: 1.8, hands: 1, rise: 0.42, fall: 0.48 },            // open palm held still, the head bows
+  fist: { seconds: 1.6, hands: 1, rise: 0.34, fall: 0.42, beat: [0.472, 0.345] },             // shaken in anger
+  shake: { seconds: 1.6, hands: 0, rise: 0.25, fall: 0.35, beat: [0.409, 0.758] },            // the head, in disbelief
+  thump: { seconds: 1.3, hands: 1, rise: 0.2, fall: 0.3 },            // twice on the wheel
+  pump: { seconds: 1.1, hands: 1, rise: 0.3, fall: 0.38 },             // a pass that worked
+  point: { seconds: 1.8, hands: 1, rise: 0.42, fall: 0.44 },            // "go past on this side"
+  easy: { seconds: 1.7, hands: 1, rise: 0.4, fall: 0.42, beat: [0.578, 0.476] },             // palm down beside the kart: calm down
+  wave: { seconds: 2.6, hands: 1, rise: 0.55, fall: 0.6, beat: [0.770, 0.820] },             // overhead, after the flag
+  nod: { seconds: 0.8, hands: 0, rise: 0.12, fall: 0.2 },              // to somebody he looks at: all is well between us
+  armsup: { seconds: 2.2, hands: 2, rise: 0.36, fall: 0.5 },           // spun round by somebody: both arms up, only while he stands still
+  // while he waits, before the start (js/race/manner.js HABITS)
+  flex: { seconds: 2, hands: 1, rise: 0.35, fall: 0.4, beat: [0.975, 0.625] },        // opens and closes the hand just above the rim
+  visor: { seconds: 1.8, hands: 1, rise: 0.5, fall: 0.5, beat: [0.52, 0.43] },        // two fingers at the edge of the visor: is it shut?
+  neck: { seconds: 2.7, hands: 0, rise: 0.5, fall: 0.6 },                             // rolls his head from one shoulder over the chest to the other
+  shakeout: { seconds: 2.3, hands: 1, rise: 0.55, fall: 0.6, beat: [0.76, 0.476] },   // lets the arm hang beside the kart and shakes it loose
+  glove: { seconds: 2, hands: 2, rise: 0.45, fall: 0.5, beat: [0.5, 0.45] },          // pulls at the wrist of the other glove
 };
 /** Seconds of a gesture (recordings from before there were kinds: the frustration). */
 const gestureSeconds = (kind) => (Object.hasOwn(GESTURES, kind) ? GESTURES[kind] : GESTURES.frustration).seconds;
+/** Seconds of this one: with a time of his own (js/race/manner.js timeline), or as always. */
+const lasts = (g) => (g.line ? g.line.seconds : gestureSeconds(g.kind));
 
-return { GESTURES, gestureSeconds };
+return { GESTURES, gestureSeconds, lasts };
 })();
 
 const __mod_driverMind = (() => {
@@ -94565,7 +94697,8 @@ const { recoveredAt } = __mod_jolt;
 const { mulberry32 } = __mod_geo;
 const { lapDelta, wrapLap } = __mod_referenceLine;
 const { BOUNCE } = __mod_launchBounce;
-const { gestureSeconds } = __mod_gestures;
+const { GESTURES, gestureSeconds, lasts } = __mod_gestures;
+const { HABITS, LOOK, mannerOf, packed, timeline, turnSeconds } = __mod_manner;
 // js/race/driverMind.js - what the bot drivers look at and the signs they give, and why. Looks only: it reads the race and never changes it, and
 // its chance comes from its own random streams, not from the session's. No scene and no DOM, so tests/race_awareness.mjs
 // can count the looks of a whole race.
@@ -94578,12 +94711,16 @@ const { gestureSeconds } = __mod_gestures;
 //   'gap'      the place beside the kart ahead he is about to go for: a pass he has ready (js/race/setMoves.js)
 //   'hit'      somebody has just run into him
 //   'around'   standing on the grid or in the pit lane, waiting; or out of the race, at the marshal who comes to him
+// While he waits he may also do some small thing with a hand (HABITS of js/race/manner.js: always the same one, it is his), never in step with a neighbour.
 //   'nerves'   a frightened driver whom it all gets too much: quick looks to both sides
 // Verstappen does not look for what cannot hurt him: a kart that is no match for him gets no look, and while he waits (in the
 // queue, on the grid) he stares straight ahead. The others steal a look at him.
 // SIGNS (js/race/gestures.js) come from what the drivers have done to each other (js/race/temperament.js, mind.signals): sorry, fist,
 // thumped wheel ... Only with a hand to spare, never two at once near each other, and seldom: what has waited too long is dropped.
-// The look follows the kart itself while it lasts. ATTENTION says how much of all this a driver notices.
+// The look follows the kart itself while it lasts. ATTENTION says how much of all this a driver notices; how he does it, how quick, how far,
+// how long, once or twice, is his own (js/race/manner.js), drawn from a stream of its own.
+// On a surprise grid nobody gives himself away: he looks round like the strength he is dressed as, Verstappen too.
+
 
 
 
@@ -94627,10 +94764,27 @@ const SIGNS = {
 /** Out of the race: s after the kart stands he raises a hand, for so long: he is all right. */
 const ALL_RIGHT = { after: 0.7, dazed: 0.4, seconds: 3.4 };      // dazed: s after he has sat up again (js/race/jolt.js)
 
+/** Habits while waiting: s before the first, s between two (longer every time), m around him in which nobody does the same within `alike` s. */
+const WAIT = { first: [2, 7], every: [8, 18], near: 15, alike: 7, still: 0.3 };
+
+/**
+ * What he does when he looks at the player, from what happened between the two of them in this race (js/race/temperament.js: grudge, likes):
+ *   stare  he has not forgotten: holds the gaze, s in the race and while they wait, then lets go slowly. Once in a race each, one at a time in the field
+ *   fear   he was hurt, or holds a grudge and has no nerve: the head darts there and back, and stops short
+ *   shame  he hit you, or you frighten him: he looks at you only when you cannot see it
+ *   nod    you two are fine: a short look and a small nod
+ */
+const BETWEEN = { stare: { grudge: 0.2, nerve: 0.4, race: [1, 1.8], wait: [2, 3.2], most: 1 }, fear: { grudge: 0.12, nerve: 0.35, for: 60 }, shame: { nerve: 0.2, for: 40, closing: 1.5 }, nod: { likes: 0.1, every: 90 }, seen: { angle: 48, far: 25 } };
+
+/** Signs given in anger; signs with which some turn to whom they mean. */
+const ANGRY = new Set(['fist', 'armsup', 'thump', 'shake']), TURNS = new Set(['fist', 'thanks', 'easy', 'sorry']);
+/** Looks he may do twice. */
+const TWICE = new Set(['behind', 'around']);
+
 /**
  * createDriverMinds(session, { onLook }) -> { of(racer) -> mind, update(dt), contact(a, b, closing) }
  *   mind = { yaw, pitch (degrees from straight ahead, yaw + = left), look: '' or the reason, speed: how fast the head
- *            goes (s), gesture: null or { kind: 'frustration' | 'ok', hand: 'L' | 'R', t (s), at: racer }, bounce: s since launch, or -1 when not rocking }
+ *            goes (s; only for whoever has no manner), manner, how: LOOK, gesture: null or { kind: 'frustration' | 'ok', hand: 'L' | 'R', t (s), at: racer }, bounce: s since launch, or -1 when not rocking }
  */
 function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
   const { frame, baseLine, racers, state } = session, L = frame.length;
@@ -94655,10 +94809,12 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
   }
   const pt = { x: 0, z: 0, psi: 0 }, minds = new Map();
   for (const r of racers) {
-    if (r.isPlayer) continue;
+    if (r.isPlayer || r.friend) continue;                      // (friend: another player, js/duelminds.js)
+    const as = r.hidden ? (r.guise && r.guise !== FRUSTRATION.tier ? r.guise : 'average_consistent') : r.tierId;
     const rand = mulberry32((session.day ?? 0) ^ 0x51ed270b ^ (r.id * 7919 + (r.tierId || '').length * 104729));
     minds.set(r, {
-      a: ATTENTION[r.tierId] || ATTENTION.average_consistent, rand, yaw: 0, pitch: -6, look: '', speed: 0.3, target: null, side: 0,
+      a: ATTENTION[as] || ATTENTION.average_consistent, rand, own: mulberry32((session.day ?? 0) ^ 0x2545f491 ^ (r.id * 6151)),
+      manner: mannerOf({ seed: r.born ?? r.id, tier: as, who: r.hidden || !r.ai ? null : r.ai.mind.who, person: r.person }), how: LOOK.plain, from: 0, reach: 1, began: -99, redo: null, again: null, clear: 9, owes: -999, hurt: -999, stares: 0, nodded: -999, nod: null, nth: 0, said: '', spins: 0, habitAt: 0, habits: 0, habitT: -99, waits: false, yaw: 0, pitch: -6, look: '', speed: 0.3, target: null, side: 0,
       until: 0, next: 1 + 3 * rand(), corner: -1, decided: false, plan: null, beside: new Map(), noticed: null, gesture: null, lastGesture: -99, grudge: null, told: false, bounce: -1, sign: null, wants: null, waved: false,
       counts: { nerves: 0, chances: 0, inside: 0, behind: 0, beside: 0, hit: 0, around: 0, gap: 0 },
     });
@@ -94672,7 +94828,7 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
     return out;
   }
   const b = { yaw: 0, d: 0, right: 0, fore: 0 };
-  const star = racers.find((r) => r.tierId === FRUSTRATION.tier) || null;
+  const star = racers.find((r) => r.tierId === FRUSTRATION.tier && !r.hidden) || null;
   const heard = new WeakSet();
   let lastSign = -99;
   /** Is o worth a look? To Verstappen only somebody who can keep up with him. */
@@ -94686,10 +94842,37 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
     for (const [o, m] of minds) if (o !== r && m.gesture && Math.hypot(o.kart.x - r.kart.x, o.kart.z - r.kart.z) < SIGNS.near) return false;
     return true;
   }
-  function give(r, m, kind, hand, at, now) {
-    m.gesture = { kind, hand, t: 0, at };
+  /** How he feels while he gives it, -1 .. 1: anger makes the same man quicker and larger, being sorry smaller. A second one to the same driver is smaller too. */
+  function heatOf(r, m, kind, to) {
+    if (r === star || !r.ai) return 0;
+    const again = m.said === kind + (to ? to.id : ''), h = r.ai.mind;
+    return Math.round(100 * ((ANGRY.has(kind) ? clamp(0.2 + (to ? h.grudge(to.id) : 0.6 * h.who.temper), 0, 1) : kind === 'sorry' ? -0.4 : 0) - (again ? 0.6 : 0))) / 100;
+  }
+  const next = (r, m) => (m.nth = r.id * 64 + ((m.nth + 1) & 63));
+  /** g with a time of his own; most: s there are for it. */
+  function timed(m, g, nth, most, heat = 0) { g.nth = nth; g.most = most; g.heat = heat; g.line = timeline(m.manner, GESTURES[g.kind], nth, most, heat); return g; }
+  function give(r, m, kind, hand, at, now, most) {
+    const was = m.sign, heat = was && was.kind === kind ? was.heat : heatOf(r, m, kind, at);
+    m.gesture = timed(m, { kind, hand, t: 0, at }, was && was.kind === kind ? was.nth : next(r, m), most, heat);
+    m.said = kind + (at ? at.id : '');
+    // some turn to the one it is for (nobody who would rather not be seen looking)
+    if (at && !m.look && TURNS.has(kind) && m.manner.whole > 0.95 && !(at.isPlayer && now - m.owes < BETWEEN.shame.for)) {
+      bearing(r.kart, at.kart.x, at.kart.z, b);
+      if (b.d < 25) { m.look = 'sign'; m.target = at; m.side = Math.sign(b.right) || 1; m.speed = m.a.turn; m.how = LOOK.plain; m.reach = Math.min(1, m.manner.reach); m.from = m.began = now; m.until = now + 0.6 * m.gesture.line.seconds; m.again = null; }
+    }
     m.lastGesture = lastSign = now; m.sign = null;
     if (onGesture) onGesture({ t: now, racer: r, kind, by: at });
+  }
+  /** A small thing he does while he waits, or nothing: true if he begins. */
+  function fidget(r, m, now) {
+    const kind = HABITS[m.manner.habit];
+    if (!m.waits) { m.waits = true; m.habits = 0; m.habitAt = now + WAIT.first[0] + (WAIT.first[1] - WAIT.first[0]) * m.own(); }
+    if (!kind || now < m.habitAt || (r.kart.speed || 0) > WAIT.still) return false;
+    if (stirring(r, now, 1.2)) { m.habitAt = now + 0.5 + m.own(); return false; }
+    for (const [o, q] of minds) if (o !== r && q.manner.habit === m.manner.habit && now - q.habitT < WAIT.alike && Math.hypot(o.kart.x - r.kart.x, o.kart.z - r.kart.z) < WAIT.near) { m.habitAt = now + 3 + 3 * m.own(); return false; }
+    m.habits++; m.habitT = m.began = now; m.habitAt = now + (WAIT.every[0] + (WAIT.every[1] - WAIT.every[0]) * m.own()) * (1 + 0.5 * m.habits) * (1.4 - 0.8 * m.manner.restless);
+    m.gesture = timed(m, { kind, hand: GESTURES[kind].hands === 2 ? 'B' : m.manner.hand > 0 ? 'R' : 'L', t: 0, at: null }, next(r, m));        // (a number of its own for every movement: no two alike, and the replay finds it again)
+    return true;
   }
   /** What he would like to say (temperament.js), and whether it comes to a sign. */
   function listen(r, m, now) {
@@ -94698,17 +94881,69 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
     for (const g of list) {
       if (heard.has(g)) continue;
       heard.add(g);
-      const to = g.to >= 0 ? racers[g.to] : null, chance = (SIGNS.chance[g.kind] ?? 0) * (to && to.isPlayer ? SIGNS.player : 1);
+      const to = g.to >= 0 ? racers[g.to] : null, chance = (SIGNS.chance[g.kind] ?? 0) * (to && (to.isPlayer || to.friend) ? SIGNS.player : 1) * (r === star ? 1 : clamp(m.manner.express / 0.55, 0.5, 1.5));
       if (r === star && (g.kind === 'thump' || g.kind === 'shake' || g.kind === 'fist')) continue;       // (he has a way of his own)
-      if (m.rand() < chance && now - m.lastGesture > SIGNS.own * (g.kind === 'sorry' || g.kind === 'armsup' ? 0.3 : 1)) m.sign = { kind: g.kind === 'passed' ? 'pump' : g.kind, to, t: now };
+      if ((r.luck ? r.luck(g) : m.rand()) < chance && now - m.lastGesture > SIGNS.own * (g.kind === 'sorry' || g.kind === 'armsup' ? 0.3 : 1)) {
+        const s = m.sign = { kind: g.kind === 'passed' ? 'pump' : g.kind, to, t: now, nth: next(r, m) };
+        s.heat = heatOf(r, m, s.kind, to); s.long = timeline(m.manner, GESTURES[s.kind], s.nth, undefined, s.heat).seconds;
+      }
     }
   }
 
-  function start(r, m, reason, target, side, hold) {
-    m.look = reason; m.target = target; m.side = side; m.speed = m.a.turn;
-    m.until = state.clock + m.a.turn * 1.6 + (hold ?? pick(m, m.a.hold));
+  /**
+   * He looks at target. o: hold: s he would keep looking, before his manner; most: s the driving leaves him in all; how: LOOK; reach: share of the
+   * way, instead of his own; again: how many more looks follow it at once; second: this is one of those
+   */
+  function start(r, m, reason, target, side, o = {}) {
+    let { hold, most = 9, how = LOOK.plain, reach, again = 0, second = false, exact = 0 } = o;
+    const M = m.manner, now = state.clock, own = m.own;
+    m.nod = null;
+    if (target.isPlayer && r !== star && r.ai && !second && !r.retired) {
+      const way = between(r, m, reason, target, Math.min(most, m.clear - 0.2));
+      if (!way) return;
+      ({ hold = hold, how = how, reach = reach, again = again, exact = 0 } = way);
+    }
+    bearing(r.kart, target.kart.x, target.kart.z, b);
+    m.look = reason; m.target = target; m.side = side; m.speed = m.a.turn; m.how = how;
+    m.reach = reach ?? Math.min(1, M.reach * (0.92 + 0.16 * own()));
+    const T = turnSeconds(M, Math.min(m.a.neck, Math.abs(b.yaw)) * m.reach, how), keep = clamp((hold ?? pick(m, m.a.hold)) * M.dwell * (0.85 + 0.3 * own()), 0.12, reason === 'around' ? 3.4 : 1.6);
+    // (nobody starts on the very moment; a look that would be cut short begins at once)
+    m.from = now + (second || most < T + keep + 0.25 ? 0 : 0.22 * own()); m.began = now;
+    m.until = m.from + Math.max(0.3, Math.min(0.75 * T + (exact || keep), most));
+    if (m.nod) m.nod.at = m.from + 0.8 * T;
+    m.again = again > 0 || exact || m.nod ? (again > 0 ? { reason, target, side, hold: 0.8 * keep / M.dwell, how, reach, left: again - 1 } : null) : !second && TWICE.has(reason) && own() < M.twice ? { reason, target, side, hold: 0.6 * keep / M.dwell, how, reach, left: 0 } : null;
+    m.redo = null;
     m.counts[reason]++;
-    if (onLook) onLook({ t: state.clock, racer: r, reason, target, side });
+    if (onLook) onLook({ t: now, racer: r, reason, target, side });
+  }
+  /** Would the player see his face now? */
+  function seenBy(p, r) { bearing(p.kart, r.kart.x, r.kart.z, b); return b.d < BETWEEN.seen.far && Math.abs(b.yaw) < BETWEEN.seen.angle; }
+  /** What becomes of a look at the player (BETWEEN): changes for start(), or null: he does not look. most: s he could look at all. */
+  function between(r, m, reason, p, most) {
+    if (reason === 'gap' || reason === 'inside') return {};                 // (that is driving)
+    const B = BETWEEN, now = state.clock, mind = r.ai.mind, nerve = mind.who.nerve, grudge = mind.grudge(p.id), seen = seenBy(p, r), waits = r.ctl === 'hold', own = m.own;
+    if (now - m.owes < B.shame.for || (now - m.hurt < B.shame.for && nerve < B.shame.nerve)) return seen ? null : {};
+    if (nerve >= B.stare.nerve && grudge > B.stare.grudge && m.stares < B.stare.most + (waits ? 1 : 0) && seen && ![...minds.values()].some((q) => q.look && q.how === LOOK.gaze)) {
+      const [lo, hi] = waits ? B.stare.wait : B.stare.race, s = lo + (hi - lo) * own();
+      if (most > lo + 0.5) { m.stares++; return { how: LOOK.gaze, reach: 1, exact: Math.min(s, most - 0.5) }; }
+    }
+    if (nerve < B.fear.nerve && (grudge > B.fear.grudge || now - m.hurt < B.fear.for)) return { how: LOOK.dart, reach: 0.6 + 0.15 * own(), hold: (0.15 + 0.12 * own()) / m.manner.dwell, again: own() < 0.4 ? 1 : 0 };
+    if (seen && mind.likes(p.id) > B.nod.likes && now - m.nodded > B.nod.every && most > 1) { m.nod = { to: p, at: Infinity }; return { exact: 0.8 + 0.3 * own(), reach: Math.max(0.9, m.manner.reach) }; }
+    return {};
+  }
+  /** Once more at the same one, if it still makes sense. */
+  function lookAgain(r, m, most) {
+    const g = m.redo;
+    m.redo = null;
+    bearing(r.kart, g.target.kart.x, g.target.kart.z, b);
+    if (b.d > 30 || (g.reason === 'behind' && b.fore >= 0)) return;
+    start(r, m, g.reason, g.target, g.side, { hold: g.hold, how: g.how, reach: g.reach, again: g.left, second: true, most });
+    m.next = Math.max(m.next, m.until + 1);
+  }
+  /** Has somebody beside him just begun to move? People who wait are never in step. */
+  function stirring(r, now, within) {
+    for (const [o, m] of minds) if (o !== r && now - m.began < within && Math.hypot(o.kart.x - r.kart.x, o.kart.z - r.kart.z) < 15) return true;
+    return false;
   }
 
   const was = new Map(racers.map((r) => [r, [0, 0]]));      // velocity (x, z) at the last update: contact() comes after the impulses
@@ -94760,15 +94995,24 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
         if (d + wrapLap(corners[i].end - corners[i].s, L) > L) turning = true;     // still in this one
       }
       const tTurn = toTurn / v;
+      m.clear = !racing ? 9 : turning ? (ay < a.load ? 1.7 : 0.8) : tTurn;
       if (c !== m.corner) { m.corner = c; m.decided = false; m.plan = null; }
 
       // ---- a look that is over, or that the driving no longer allows
-      if (m.look && (now >= m.until || (racing && m.look !== 'hit' && ay > a.load * 1.7))) {
-        m.look = ''; m.target = null;
+      if (m.look && (now >= m.until || (racing && m.look !== 'hit' && ay > a.load * 1.7 && now - m.from > 0.25))) {
+        // (never within the first moment: a head that has hardly moved and turns back is a twitch)
+        if (m.again && now >= m.until) { m.redo = m.again; m.redo.at = now + (m.how === LOOK.dart ? 0.12 : 0.4) + 0.3 * m.own(); }
+        m.look = ''; m.target = null; m.again = null;
         m.next = Math.max(m.next, now + 0.35);
       }
       const free = !m.look && !m.gesture;
+      // (the last red lights: hands on the wheel, eyes ahead)
+      const calm = state.raceStart == null && (state.phase !== 'START_SEQUENCE' || state.lit < 3);
+      if (r.ctl !== 'hold') m.waits = false;
+      else if (free && r !== star && calm && state.lit < 2 && state.phase !== 'RACE_FINISH' && fidget(r, m, now)) m.next = Math.max(m.next, now + m.gesture.line.seconds + 0.4);
 
+      // (after a spin his eyes stay on the road for a while)
+      if (racing && r.ai.mind.spins !== m.spins) { m.spins = r.ai.mind.spins; if (r !== star) { m.next = Math.max(m.next, now + 5); m.redo = null; } }
       if (racing && free) {
         const inside = c >= 0 ? corners[c].inside : 0;
         // somebody ran into him
@@ -94776,20 +95020,20 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
           const o = m.noticed.by;
           m.noticed = null;
           bearing(k, o.kart.x, o.kart.z, b);
-          if (b.d < 12 && ay < a.load * 1.5) start(r, m, 'hit', o, Math.sign(b.right) || 1);
+          if (b.d < 12 && ay < a.load * 1.5) start(r, m, 'hit', o, Math.sign(b.right) || 1, { hold: pick(m, a.hold) * (1 + (r.ai.mind.grudge ? r.ai.mind.grudge(o.id) : 0)) });
         }
         // Verstappen, before he moves across: is there somebody on that side, just behind his shoulder?
         if (r === star && r.ai.craft && r.ai.craft.st.on) {
           const go = r.ai.craft.st.lane, to = Math.sign(go - (m.lane ?? go));
           if (!m.look && Math.abs(go - (m.lane ?? go)) > 1 && ay < a.load && now - (m.mirror ?? -9) > 2.5) {
             const o = along && alongSide === to ? along : near && gap < 7 && (side === 0 || side === to) ? near : null;
-            if (o) { m.mirror = now; start(r, m, o === along ? 'beside' : 'behind', o, to, 0.12); }
+            if (o) { m.mirror = now; start(r, m, o === along ? 'beside' : 'behind', o, to, { hold: 0.17 }); }
           }
           m.lane = go;
         }
         // a pass he has ready (js/race/setMoves.js): a look at the gap he is going for, a moment before he goes
         const plan = r.ai && r.ai.craft && r.ai.craft.moves && r.ai.craft.moves.state.on;
-        if (plan && m.gapFor !== plan) { m.gapFor = plan; const o = racers.find((q) => q.id === plan.id); if (o && !m.look && ay < a.load * 1.3) start(r, m, 'gap', o, plan.spot.side, 0.3); }
+        if (plan && m.gapFor !== plan) { m.gapFor = plan; const o = racers.find((q) => q.id === plan.id); if (o && !m.look && ay < a.load * 1.3) start(r, m, 'gap', o, plan.spot.side, { hold: 0.3, most: 1 }); }
         // before turning in: is anybody coming down the inside?
         if (!m.look && !m.decided && tTurn < 1.35 + a.turn && tTurn > 0.45 + a.turn) {
           m.decided = true;
@@ -94798,7 +95042,7 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
           if (threat && m.rand() < a.inside) m.plan = along && alongSide === inside ? along : near;
         }
         if (!m.look && m.plan && tTurn < 1.1 + a.turn && ay < a.load) {
-          start(r, m, 'inside', m.plan, inside, a.hold[0] * (0.8 + 0.5 * m.rand()));
+          start(r, m, 'inside', m.plan, inside, { hold: a.hold[0] * (0.8 + 0.5 * m.rand()), most: tTurn - 0.15 });
           m.plan = null;
           m.next = now + pick(m, a.every) * 0.5;
         }
@@ -94807,34 +95051,49 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
           const last = m.beside.get(along) ?? -99;
           if (now - last > 1.4 + 2.2 * (1 - a.beside)) {
             m.beside.set(along, now + 0.6 * m.rand());
-            if (m.rand() < a.beside) start(r, m, 'beside', along, alongSide, a.hold[0]);
+            if (m.rand() < a.beside) start(r, m, 'beside', along, alongSide, { hold: a.hold[0] });
           }
         }
         // it is all too much for him: quick looks to both sides
         const h = r.ai && r.ai.mind;
         if (!m.look && h && !h.cold && h.stress > SIGNS.nerves && h.who.nerve < 0.35 && now >= m.next && ay < a.load * 1.4) {
           const o = along || near || racers.reduce((p, q) => { if (q === r) return p; const d = Math.hypot(q.kart.x - k.x, q.kart.z - k.z); return d < p.d ? { q, d } : p; }, { q: null, d: 12 }).q;
-          if (o) { bearing(k, o.kart.x, o.kart.z, b); start(r, m, 'nerves', o, Math.sign(b.right) || 1, 0.25); m.speed = 0.2; m.next = now + 3 + 6 * m.rand(); }
+          if (o) { bearing(k, o.kart.x, o.kart.z, b); 
+            // one darts to and fro, one cannot take his eyes off that kart, one peeps over his shoulder and peeps again
+            const N = m.manner.nerves, u = m.own();
+            start(r, m, 'nerves', o, Math.sign(b.right) || 1, N === 0 ? { hold: 0.15 / m.manner.dwell, how: LOOK.dart, reach: 0.3 + 0.15 * u, again: 1 + (u > 0.5) } : N === 1 ? { hold: (1 + 0.5 * u) / m.manner.dwell } : { hold: 0.25, reach: 0.6, again: 1 });
+            m.next = now + 3 + 6 * m.rand();
+          }
         }
+        // he has not forgotten what the player did: on the first quiet piece of road with him right behind he turns round and looks at him
+        const you = session.player, B = BETWEEN.stare;
+        if (!m.look && r !== star && h && m.stares < B.most && ay < a.load * 0.6 && r.input.brake < 0.15 && !turning && tTurn > B.race[0] + 1 && h.who.nerve >= B.nerve && h.grudge(you.id) > B.grudge && now - m.hurt > 2) {
+          bearing(k, you.kart.x, you.kart.z, b);
+          if (b.fore < -1 && b.d < 18 && you.ctl === 'player') start(r, m, 'behind', you, Math.sign(b.right) || 1, { most: tTurn - 0.3 });
+        }
+        if (!m.look && m.redo && now >= m.redo.at) { if (m.redo.reason === 'nerves' ? ay < a.load * 1.4 : ay < a.load * 0.6 && r.input.brake < 0.15 && tTurn > 1.1) lookAgain(r, m, m.redo.reason === 'nerves' ? 9 : tTurn - 0.3); else m.redo = null; }
         // over the shoulder: with somebody there, no corner coming, and the kart settled
-        if (!m.look && near && gap < a.behind && now >= m.next && ay < a.load * 0.6 && r.input.brake < 0.15 && tTurn > 0.75 + 2.2 * a.turn) {
-          start(r, m, 'behind', near, side || (inside || (m.rand() < 0.5 ? -1 : 1)));
+        if (!m.look && !m.redo && near && gap < a.behind && now >= m.next && ay < a.load * 0.6 && r.input.brake < 0.15 && tTurn > 0.75 + 2.2 * a.turn) {
+          start(r, m, 'behind', near, side || (inside || (m.rand() < 0.5 ? -1 : 1)), { most: tTurn - 0.3 });
           const pressure = clamp(1.25 - gap / a.behind, 0, 1);
           m.next = now + (a.every[1] + (a.every[0] - a.every[1]) * pressure) * (0.7 + 0.6 * m.rand());
         }
-      } else if (r.ctl === 'hold' && free && r !== star && state.phase !== 'RACE_FINISH' && now >= m.next) {
+      } else if (r.ctl === 'hold' && free && !m.gesture && r !== star && state.phase !== 'RACE_FINISH' && now >= (m.redo ? m.redo.at : m.next)) {
         // waiting: at the neighbours, at the marshal, at the lights. Not while the last red lights come on, nor between lights out and the launch.
-        if (state.raceStart == null && (state.phase !== 'START_SEQUENCE' || state.lit < 3)) {
+        const rest = 1.2 + 5 * (1 - m.manner.restless) * (0.4 + m.rand());
+        if (calm && stirring(r, now, 0.5)) { m.next = now + 0.3 + 0.8 * m.own(); if (m.redo) m.redo.at = m.next; }
+        else if (calm && m.redo) { lookAgain(r, m, 9); m.next = Math.max(now, m.until) + rest; }
+        else if (calm) {
           let o = null;
           for (let q = 0; q < 4 && !o; q++) {
             const t = racers[Math.floor(m.rand() * racers.length)];
-            if (q === 0 && star && star !== r && m.rand() < 0.4 && Math.hypot(star.kart.x - k.x, star.kart.z - k.z) < 25) o = star;      // (is that really him?)
+            if (q === 0 && r.ai && !r.hidden && r.ai.mind.grudge(session.player.id) > BETWEEN.stare.grudge && Math.hypot(session.player.kart.x - k.x, session.player.kart.z - k.z) < 14) o = session.player;
+            else if (q === 0 && star && star !== r && m.rand() < 0.4 && Math.hypot(star.kart.x - k.x, star.kart.z - k.z) < 25) o = star;      // (is that really him?)
             else if (t !== r && Math.hypot(t.kart.x - k.x, t.kart.z - k.z) < 14) o = t;
           }
-          if (o) { bearing(k, o.kart.x, o.kart.z, b); start(r, m, 'around', o, Math.sign(b.right) || 1, 0.5 + 1.6 * m.rand()); }
-        }
-        m.next = now + 1.5 + (2.5 + 6 * (1 - a.inside)) * m.rand();
-        m.until = Math.min(m.until, m.next - 0.3);
+          if (o) { bearing(k, o.kart.x, o.kart.z, b); start(r, m, 'around', o, Math.sign(b.right) || 1, { hold: 0.5 + 1.2 * m.rand() }); }
+          m.next = Math.max(now, m.until) + rest;
+        } else { m.redo = null; m.next = now + rest; }
       }
 
       // ---- out of the race: he looks who it was, shows that he is all right, and turns to the marshal
@@ -94842,19 +95101,19 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
         const o = r.out, man = o.crew && o.crew.kart;
         if (!m.told && o.stoppedAt != null && now - o.stoppedAt > ALL_RIGHT.after && now > recoveredAt(session.impactsOf(r.id)) + ALL_RIGHT.dazed) { m.told = true; m.grudge = null; m.gesture = { kind: 'ok', hand: o.side < 0 ? 'R' : 'L', t: 0, at: null }; if (onGesture) onGesture({ t: now, racer: r, kind: 'ok' }); }
         if (!m.look && now >= m.next) {
-          if (man && man.on && Math.hypot(man.x - k.x, man.z - k.z) < 9 && man.state !== 'PUSH') { bearing(k, man.x, man.z, b); start(r, m, 'around', { kart: man }, Math.sign(b.right) || 1, 1.6); }
-          else if (o.impact && o.impact.other >= 0 && now - o.t > 0.8 && now - o.t < 5) { const c = racers[o.impact.other]; bearing(k, c.kart.x, c.kart.z, b); start(r, m, 'hit', c, Math.sign(b.right) || 1, 0.9); }
+          if (man && man.on && Math.hypot(man.x - k.x, man.z - k.z) < 9 && man.state !== 'PUSH') { bearing(k, man.x, man.z, b); start(r, m, 'around', { kart: man }, Math.sign(b.right) || 1, { hold: 1.6 }); }
+          else if (o.impact && o.impact.other >= 0 && now - o.t > 0.8 && now - o.t < 5) { const c = racers[o.impact.other]; bearing(k, c.kart.x, c.kart.z, b); start(r, m, 'hit', c, Math.sign(b.right) || 1, { hold: 0.9 }); }
         }
       }
 
       // ---- the direction of the look: at the kart itself, as far round as his neck and shoulders go
       let pitch = -7;
-      if (m.look && m.target) {
+      if (m.look && m.target && now >= m.from) {
         bearing(k, m.target.kart.x, m.target.kart.z, b);
         let to = b.yaw;
         // straight behind: he looks over the shoulder he chose, and stays on that side
         if (Math.abs(to) > 120 || (m.look === 'inside' && Math.sign(-to) !== m.side)) to = -m.side * Math.max(Math.abs(to), 90);
-        yaw = clamp(to, -a.neck, a.neck);
+        yaw = clamp(to, -a.neck, a.neck) * m.reach;
         pitch = -11;
       }
       m.yaw = yaw; m.pitch = pitch;
@@ -94863,7 +95122,7 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
       // ---- "what was that?": the hand, once he has one to spare
       if (m.gesture) {
         m.gesture.t += dt;
-        if (m.gesture.kind === 'ok' ? m.gesture.t >= ALL_RIGHT.seconds : m.gesture.t >= gestureSeconds(m.gesture.kind) || (m.gesture.kind === 'armsup' ? (k.speed || 0) > 1.3 : m.gesture.kind === 'wave' ? r.ctl !== 'transit' : !racing)) m.gesture = null;
+        if (m.gesture.kind === 'ok' ? m.gesture.t >= ALL_RIGHT.seconds : m.gesture.t >= lasts(m.gesture) || (HABITS.includes(m.gesture.kind) ? r.ctl !== 'hold' : false) || (m.gesture.kind === 'armsup' ? (k.speed || 0) > 1.3 : m.gesture.kind === 'wave' ? r.ctl !== 'transit' : m.gesture.kind === 'nod' || HABITS.includes(m.gesture.kind) ? false : !racing)) m.gesture = null;
       } else if (m.grudge) {
         const G = FRUSTRATION, g = m.grudge;
         if (now - g.t > G.wait || !racing || state.phase !== 'RACE_ACTIVE') m.grudge = null;
@@ -94872,10 +95131,18 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
           bearing(k, g.by.kart.x, g.by.kart.z, b);
           const s = Math.abs(b.right) > 0.35 ? Math.sign(b.right) : -1;
           m.gesture = { kind: 'frustration', hand: s < 0 ? 'R' : 'L', t: 0, at: g.by, closing: g.closing };
-          m.lastGesture = lastSign = now; m.grudge = null; m.look = 'hit'; m.target = g.by; m.side = s; m.speed = a.turn; m.until = now + 0.62;
+          m.lastGesture = lastSign = now; m.grudge = null; m.look = 'hit'; m.target = g.by; m.side = s; m.speed = a.turn; m.until = now + 0.62; m.from = m.began = now; m.reach = 1; m.how = LOOK.plain; m.again = null;
           m.counts.hit++;
           if (onGesture) onGesture({ t: now, racer: r, kind: 'frustration', by: g.by, closing: g.closing, waited: now - g.t });
         }
+      }
+      // ---- the small nod, once his head is there
+      if (m.nod && m.look && now >= m.nod.at) {
+        if (!m.gesture && !m.sign && quiet(r, now) && (!racing || (ay < 3 && r.input.brake < 0.15 && !turning))) {
+          m.gesture = timed(m, { kind: 'nod', hand: '', t: 0, at: m.nod.to }, next(r, m)); m.nodded = lastSign = now;       // (it takes nothing from the signs with a hand)
+          if (onGesture) onGesture({ t: now, racer: r, kind: 'nod', by: m.nod.to });
+        }
+        m.nod = null;
       }
       // ---- the other signs
       if (!r.retired) {
@@ -94884,21 +95151,22 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
         if (r.finished && r.ctl === 'transit' && !m.waved && !m.gesture && ay < 3 && (k.speed || 0) > 5 && now > r.finishTime + state.raceStart + 2.5) {
           if (!m.wants) m.wants = { yes: m.rand() < SIGNS.chance.wave && r.position > 1, at: now + 9 * m.rand() };
           if (!m.wants.yes) m.waved = true;
-          else if (now >= m.wants.at && r.input.brake < 0.05 && Math.abs(k.delta || 0) < 0.06 && quiet(r, now)) { m.waved = true; give(r, m, 'wave', m.rand() < 0.5 ? 'L' : 'R', null, now); }
+          else if (now >= m.wants.at && r.input.brake < 0.05 && Math.abs(k.delta || 0) < 0.06 && quiet(r, now)) { m.waved = true; give(r, m, 'wave', m.rand() < 0.2 === m.manner.hand > 0 ? 'L' : 'R', null, now); }
         }
         const g = m.sign;
         if (g && !m.gesture) {
           if (now - g.t > SIGNS.wait || state.phase !== 'RACE_ACTIVE' || !racing) m.sign = null;
-          else if (g.kind === 'armsup') { if ((k.speed || 0) < 1.2 && now - g.t > 0.4 && quiet(r, now)) { give(r, m, 'armsup', 'B', g.to, now); if (g.to) { m.look = 'hit'; m.target = g.to; bearing(k, g.to.kart.x, g.to.kart.z, b); m.side = Math.sign(b.right) || 1; m.speed = a.turn; m.until = now + 1.2; m.counts.hit++; } } }
-          else if (now - g.t > 0.3 && ay < FRUSTRATION.load && r.input.brake < 0.05 && Math.abs(k.delta || 0) < 0.07 && (k.speed || 0) > 6 && tTurn > gestureSeconds(g.kind) + 0.1 && !turning && !r.offNow && r.ai.state.spin === 0
+          else if (g.kind === 'armsup') { if ((k.speed || 0) < 1.2 && now - g.t > 0.4 && quiet(r, now)) { give(r, m, 'armsup', 'B', g.to, now); if (g.to) { m.look = 'hit'; m.target = g.to; bearing(k, g.to.kart.x, g.to.kart.z, b); m.side = Math.sign(b.right) || 1; m.speed = a.turn; m.until = now + 1.2; m.from = m.began = now; m.reach = 1; m.how = LOOK.plain; m.again = null; m.counts.hit++; } } }
+          // (he would like a straight long enough for his way of doing it; after a while he takes a shorter one and hurries)
+          else if (now - g.t > 0.3 && ay < FRUSTRATION.load && r.input.brake < 0.05 && Math.abs(k.delta || 0) < 0.07 && (k.speed || 0) > 6 && tTurn > (now - g.t < 2.5 ? Math.max(g.long, gestureSeconds(g.kind)) : gestureSeconds(g.kind)) + 0.1 && !turning && !r.offNow && r.ai.state.spin === 0
               && (!alongAny || g.kind === 'point') && quiet(r, now)) {
-            let s = -1;
+            let s = m.manner.hand;
             if (g.to) { bearing(k, g.to.kart.x, g.to.kart.z, b); if (Math.abs(b.right) > 0.35) s = Math.sign(b.right); }
             // (pointing: the side he leaves free; a fist or a "sorry" on the side of the one it is for)
             const A = r.ai.state, ok = g.kind !== 'point' || (A.aside > 0.8 && g.to && A.asideId === g.to.id && b.fore < 0 && Math.abs(A.offGoal) > 0.4);
             if (g.kind === 'point') s = A.offGoal > 0 ? -1 : 1;
             const near2 = ok && (!g.to || Math.hypot(g.to.kart.x - k.x, g.to.kart.z - k.z) < 45);
-            if (near2) give(r, m, g.kind, s > 0 ? 'R' : 'L', g.to, now); else m.sign = null;
+            if (near2) give(r, m, g.kind, s > 0 ? 'R' : 'L', g.to, now, Math.round(100 * (tTurn - 0.05)) / 100); else m.sign = null;
           }
         }
       }
@@ -94907,20 +95175,25 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
 
   return {
     corners, of: (r) => minds.get(r), all: minds, update,
-    /** A contact between two karts (raceSession.js opts.onContact). */
-    contact(ra, rb, closing) {
+    /** Everybody's manner, for the tape: { racer id: numbers }. */
+    manners: () => Object.fromEntries([...minds].map(([r, m]) => [r.id, packed(m.manner)])),
+    /** A contact between two karts (raceSession.js opts.onContact). did: [ra ran into rb, rb into ra], if somebody else knows better (js/duelminds.js). */
+    contact(ra, rb, closing, did = null) {
       for (const [r, o] of [[ra, rb], [rb, ra]]) {
+        const mine = () => (did ? did[r === ra ? 0 : 1] : toBlame(r, o));
         const m = minds.get(r);
         if (!m || state.phase !== 'RACE_ACTIVE') continue;
+        // (what lies between him and the player: he did it, or he had it done to him)
+        if (o.isPlayer && closing > BETWEEN.shame.closing) { if (mine()) m.owes = state.clock; else m.hurt = state.clock; }
         if (closing > 0.6 && !m.noticed && m.rand() < 0.25 + m.a.beside) m.noticed = { by: o, at: state.clock + m.a.late };
         if (closing > 2.5 && !m.noticed) m.noticed = { by: o, at: state.clock + 0.5 + m.a.late };      // (nobody misses that)
-        if (r.tierId === FRUSTRATION.tier && closing >= FRUSTRATION.closing && (!m.grudge || closing > m.grudge.closing) && !toBlame(r, o)) m.grudge = { by: o, closing, t: state.clock };
+        if (r === star && closing >= FRUSTRATION.closing && (!m.grudge || closing > m.grudge.closing) && !mine()) m.grudge = { by: o, closing, t: state.clock };
       }
     },
   };
 }
 
-return { ATTENTION, FRUSTRATION, SIGNS, ALL_RIGHT, createDriverMinds };
+return { ATTENTION, FRUSTRATION, SIGNS, ALL_RIGHT, BETWEEN, createDriverMinds };
 })();
 
 const __mod_celebration = (() => {
@@ -97742,9 +98015,10 @@ const __mod_driverMotion = (() => {
 const { createBlender, drift, follower, lerp, smooth, smoother, spring } = __mod_figure;
 const { curve } = __mod_marshalMotion;
 const { bounceStroke, BOUNCE } = __mod_launchBounce;
-const { gestureSeconds } = __mod_gestures;
+const { GESTURES, gestureSeconds } = __mod_gestures;
 const { createJolt, looseHand, overPod, roomForHead } = __mod_jolt;
 const { TREMBLE } = __mod_kartSigns;
+const { attack, HABITS, LOOK, turnSeconds } = __mod_manner;
 // js/race/driverMotion.js - how a driver moves in the kart. No scene and no DOM (tests/race_people.mjs runs it in Node).
 //
 // The drivers are modelled sitting in the SR4 with their hands on the wheel and their feet on the pedals
@@ -97752,12 +98026,14 @@ const { TREMBLE } = __mod_kartSigns;
 //   The hands are fixed to the wheel and the feet to the pedals; arms and legs follow by inverse kinematics.
 //   The body is a mass on springs: thrown outward in corners, forward under braking, pressed back when the kart pulls.
 //   The head goes where the driver looks (driverMind.js decides that), first; the shoulders help when it is far round.
+//   How quick, how far and how long is his own (mind.manner, manner.js); without one (the pages, old recordings) all of a tier turn alike.
 //   A hit throws torso and head about and may tear a hand off the rim; a hard one knocks him down for a while (jolt.js,
 //   from the records of impacts.js).
 //   The rocking start: whoever drew it (racer.bounces). Verstappen alone stands up on the kart after a win.
 //   Signs to the others with a hand or the head: gestures.js has their lengths, SIGNS (at the end) what they look like.
 //
 // Lengths in metres in the kart's frame (x forward, y up, z right), angles in degrees unless they come from the physics.
+
 
 
 
@@ -97803,7 +98079,7 @@ const CLIMB = { until: 1.25, slower: 1.44 }, LATER = CLIMB.until * (CLIMB.slower
 
 function createDriverMotion(T, figure, { tier = 'average_consistent', seed = 1 } = {}) {
   const V = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
-  const S = STYLE[tier] || STYLE.average_consistent, blend = createBlender(T, figure);
+  const S = { ...(STYLE[tier] || STYLE.average_consistent) }, sits = { ...S }, blend = createBlender(T, figure);
   const hub = V(...COCKPIT.hub), axis = V(...COCKPIT.column).normalize(), hinge = V(COCKPIT.hinge[0], COCKPIT.hinge[1], 0), Z = V(0, 0, 1);
   const euler = new T.Euler(), v = V(), w = V(), p = V(), bend = V(), q = Q(), q2 = Q(), wheel = Q(), dirV = V(), palmV = V();
   const at = {}, arm = {};
@@ -97841,10 +98117,28 @@ function createDriverMotion(T, figure, { tier = 'average_consistent', seed = 1 }
   }
   const roll = spring(), nod = spring(), headRoll = spring(), headNod = spring(), yaw = follower(0), trunk = follower(0), pitch = follower(-6), gas = follower(0), brk = follower(0);
   const jolt = createJolt(), J = jolt.now, loose = [0, 0, 0], helmet = figure.position('head', V()).negate().add(v.set(...HELMET.at)), helm = V(), qHead = Q();
-  let time = seed * 17.3, breath = seed * 0.37, fresh = true, lastKind = '', lastSign = '', lastUp = 0;
-  const M = mannerOf(tier, seed), O = signSheet(), curls = { L: { spread: 0 }, R: { spread: 0 } };
+  // his own way to turn: eyes first, the neck after them; aim: where to, latched, turning: s it takes him, way: LOOK
+  const eyes = follower(0), neck = spring(); let aim = 0, turning = 0.4, way = 0, whose = null;
+  let M = null, time = seed * 17.3, breath = seed * 0.37, fresh = true, lastKind = '', lastSign = '', lastUp = 0;
+  const usual = mannerOf(tier, seed), O = signSheet(), curls = { L: { spread: 0 }, R: { spread: 0 } };
   const report = { L: 0, R: 0, wheel: 0 };          // how far each wrist is from its place on the wheel (m), for the tests
 
+  /** How he sits: that of his strength, and a little of his own. */
+  function settle(own) {
+    whose = own;
+    S.hunch = own ? clamp(sits.hunch + own.slouch, -12, 20) : sits.hunch; S.chin = sits.chin + (own ? own.chin : 0);
+    // (with a manner the time is made elsewhere, manner.js timeline: here only the size and how loose the wrist is)
+    M = own ? { ...usual, size: own.size, loose: 0.15 + 0.7 * (1 - own.sharp), tempo: 1, more: false, own: true } : usual;
+  }
+  settle(null);
+  /** A turn takes the longer the further it goes, begins softly, may go a little too far; and while he looks at something his head is never quite still. */
+  function turnHead(own, mind, dt) {
+    const to = mind.yaw, how = mind.look ? mind.how || 0 : 0;
+    if (Math.abs(to - aim) > 8) { aim = to; turning = turnSeconds(own, to - neck.value, how) * (way === LOOK.gaze && !mind.look ? 1.6 : 1); } else aim += (to - aim) * Math.min(1, 6 * dt);
+    way = how;
+    eyes.to(mind.look ? to + (how === LOOK.gaze ? 0.8 : 2.4) * drift(time * 0.9 * own.tempo, seed * 3 + 31) : to, 0.09, dt);
+    yaw.value = neck.to(eyes.value, 0.62 / turning, 0.98 - 0.22 * own.sharp, dt);
+  }
   // (what `update` works with stays in its own variables: a function made in there would cost memory in every frame)
   const follow = (o, live, value, hz, damping, dt) => (live ? o.to(value, hz, damping, dt) : o.set(value));
   // at rest the pelvis is tipped back in the seat: standing (rise) undoes that. dip: thrown far forwards he folds at the
@@ -97888,24 +98182,39 @@ function createDriverMotion(T, figure, { tier = 'average_consistent', seed = 1 }
      *       since he began to celebrate, or -1, clock and hits: the session's time and the records of his last hits, inside: the camera looks out of his eyes }
      */
     update(dt, s) {
-      const mind = s.mind || null, win = s.win < 0 || s.win == null ? -1 : s.win < CLIMB.until * CLIMB.slower ? s.win / CLIMB.slower : s.win - LATER, live = !fresh;
+      const mind = s.mind || null, own = (mind && mind.manner) || null, win = s.win < 0 || s.win == null ? -1 : s.win < CLIMB.until * CLIMB.slower ? s.win / CLIMB.slower : s.win - LATER, live = !fresh;
       time += dt;
+      if (own !== whose) settle(own);
       const ax = clamp(s.ax || 0, -14, 9), ay = clamp(s.ay || 0, -20, 20), fast = clamp((s.speed || 0) / 20, 0, 1);
       // ---- the body on its springs (thrown the other way)
       follow(roll, live, -ay * 0.1 * S.lean, 2.3, S.loose, dt); follow(nod, live, ax * 0.1 * S.nod, 2.1, S.loose, dt);
       follow(headRoll, live, -ay * 0.1 * S.lean * 0.5, 1.9, S.loose * 0.9, dt); follow(headNod, live, ax * 0.1 * S.nod * 1.3, 1.8, S.loose * 0.85, dt);
       if (live) {
-        yaw.to(mind ? mind.yaw : 0, mind ? mind.speed : 0.3, dt); trunk.to(yaw.value, 0.14, dt);      // (the head goes first)
+        if (own) turnHead(own, mind, dt); else yaw.to(mind ? mind.yaw : 0, mind ? mind.speed : 0.3, dt);
+        trunk.to(yaw.value, 0.14, dt);      // (the head goes first)
         pitch.to(mind ? mind.pitch : -7, 0.25, dt);
         gas.to(s.throttle || 0, 0.07, dt); brk.to(s.brake || 0, 0.06, dt);
-      } else { yaw.set(mind ? mind.yaw : 0); trunk.set(yaw.value); pitch.set(mind ? mind.pitch : -7); gas.set(s.throttle || 0); brk.set(s.brake || 0); }
+      } else { yaw.set(mind ? mind.yaw : 0); eyes.set(yaw.value); neck.set(yaw.value); aim = yaw.value; way = 0; trunk.set(yaw.value); pitch.set(mind ? mind.pitch : -7); gas.set(s.throttle || 0); brk.set(s.brake || 0); }
       const turn = -(s.delta || 0) * COCKPIT.ratio, full = turn / 1.05, rim = s.signs ? turn + s.signs.crook : turn;      // (a crooked wheel takes the hands with it)
       const bounce = mind && mind.bounce >= 0 ? mind.bounce : -1, push = bounceStroke(bounce) * (S.rock ?? 1);
       // he crouches for the start and comes up again when it is over
       const crouch = bounce >= 0 ? smooth(bounce / 0.12) * smooth((BOUNCE.seconds - bounce) / 0.5) : 0;
       const g = mind && mind.gesture ? mind.gesture : null, fine = !!g && g.kind === 'ok', sign = g && Object.hasOwn(SIGNS, g.kind) ? SIGNS[g.kind] : null;
       let up = 0;
-      if (sign) { up = envelope(g.t, sign, gestureSeconds(g.kind)); Object.assign(O, NOTHING); sign.draw(g.t, M, O); }
+      if (sign && g.line) {
+        // his own time through it (manner.js)
+        const x = g.line.at(g.t), { rise, fall, seconds } = GESTURES[g.kind];
+        up = attack((g.line.way - 0.02) / rise, own ? own.sharp : 0) * (1 - smoother((x - seconds + 0.02 + fall) / fall));
+        M.size = g.line.size;
+        Object.assign(O, NOTHING); sign.draw(x, M, O, g.nth || 0);
+        // (how much of the rest of him joins in; what he does while he waits is drawn as it is)
+        if (own && !HABITS.includes(g.kind) && !sign.toward) {
+          const k = clamp(own.whole, g.kind === 'fist' ? 0.8 : 0.5, 1.5);
+          // (a hand held up is never quite still)
+          if (!sign.rim) { O.at[0] += 0.014 * drift(time * 1.9, seed * 7 + 41); O.at[1] += 0.014 * drift(time * 1.6, seed * 7 + 42); O.tip += 3 * drift(time * 1.1, seed * 7 + 43); }
+          O.lean *= k; O.twist *= k; O.nod *= k; O.bow *= k; O.tip *= k;
+        }
+      } else if (sign) { up = envelope(g.t, GESTURES[g.kind]); Object.assign(O, NOTHING); sign.draw(g.t, M, O); }
       else if (g) up = raise(g.t, fine ? gestureSeconds('ok') : undefined);
       // which hands are away from the wheel for it, and to which side it leans him
       const free = g && !(sign && sign.head), offL = free && (g.hand === 'L' || g.hand === 'B') ? up : 0, offR = free && (g.hand === 'R' || g.hand === 'B') ? up : 0, lead = g && side[g.hand] ? side[g.hand] : 0;
@@ -97924,10 +98233,19 @@ function createDriverMotion(T, figure, { tier = 'average_consistent', seed = 1 }
       breath += dt / 3.4;
       const air = 0.5 - 0.5 * Math.cos(breath * 2 * Math.PI), rough = 0.35 * fast;
       // ---- where the head goes, and how much of it the shoulders do
-      const far = Math.abs(trunk.value), sgn = Math.sign(trunk.value), body = sgn * clamp((far - 42) * 0.55, 0, 40) * (1 - 0.7 * smooth(Math.abs(full))), rise = win >= 0 ? smoother((win - 0.95) / 1.0) : 0;
+      const far = Math.abs(trunk.value), sgn = Math.sign(trunk.value), body = sgn * clamp((far - (own ? 62 - 40 * own.trunk : 42)) * (own ? 0.3 + 0.5 * own.trunk : 0.55), 0, 40) * (1 - 0.7 * smooth(Math.abs(full))), rise = win >= 0 ? smoother((win - 0.95) / 1.0) : 0;
       let hipsX = (win >= 0 ? 0 : S.slide) + 0.048 * push * crouch + 0.02 * crouch, hipsY = 0.022 * Math.abs(push) * crouch, hipsZ = 0, hipsYaw = 0;
       let tx = roll.value, ty = turn / DEG * 0.0167 * S.turn + body, tz = nod.value - S.hunch - (12 + 12 * push) * crouch;
       let hx = headRoll.value + S.tilt * clamp(ay / 14, -1, 1) + rough * drift(time * 7, seed * 7 + 1), hy = clamp(yaw.value - ty, -86, 86), hz = pitch.value + 7 - S.chin + headNod.value - (tz - nod.value) * 0.85 + rough * drift(time * 9, seed * 7 + 2);
+      if (own && win < 0) {
+        // nobody comes back to quite the same seat, and who waits cannot keep quite still: more so the restless ones (Verstappen: only the breath)
+        const w = Math.min(1, 3 * own.restless) * (1 - 0.5 * fast), idle = own.restless * clamp(1 - (s.speed || 0) / 3, 0, 1);
+        hx += own.tilt + 1.6 * w * drift(time * 0.17, seed * 5 + 24); tx += 1.8 * w * drift(time * 0.13, seed * 5 + 21); tz += 1.4 * w * drift(time * 0.09, seed * 5 + 23);
+        if (idle > 0) {
+          const p = time * own.tempo;
+          hy = clamp(hy + 9 * idle * drift(p * 0.7, seed * 3 + 11), -86, 86); hz += 5 * idle * drift(p * 0.95, seed * 3 + 12); tx += 2.6 * idle * drift(p * 0.45, seed * 3 + 13); ty += 3 * idle * drift(p * 0.4, seed * 3 + 14);
+        }
+      }
       if (s.signs && s.signs.shake) { hz += TREMBLE.helmet * s.signs.shake; hx += 0.6 * TREMBLE.helmet * s.signs.shake2; }       // (a kart that trembles)
       // a look over the shoulder leans the body that way a little
       tx -= sgn * clamp((far - 60) * 0.06, 0, 4);
@@ -97944,7 +98262,7 @@ function createDriverMotion(T, figure, { tier = 'average_consistent', seed = 1 }
       if (sign) {
         tx -= lead * O.lean * up; ty += lead * O.twist * up; tz -= O.nod * up;
         // (room to both sides for a shaken head, wherever he looks)
-        hy = clamp(lerp(hy, clamp(hy, -52, 52), sign.head ? up : 0) + O.shake * up, -86, 86); hz -= O.bow * up; hx += O.tip * up;
+        hy = clamp(lerp(hy, clamp(hy, -52, 52), sign.head && !sign.toward ? up : 0) + O.shake * up, -86, 86); hz -= O.bow * up; hx += O.tip * up;
       } else if (up) { tx -= lead * 3.5 * up; ty += lead * 3 * up; }
       let lift = 0;
       if (win >= 0) {
@@ -98003,12 +98321,22 @@ function createDriverMotion(T, figure, { tier = 'average_consistent', seed = 1 }
         }
         if (mine > 0 && sign) {
           const { at: o, dir, palm } = O;
-          if (sign.rim) p.set(v.x + o[0], v.y + o[1], v.z + o[2] * z);
-          else p.set(shoulder.x + o[0], shoulder.y + o[1], shoulder.z + o[2] * z);
+          const go = Math.min(1, mine);
+          if (sign.kart) p.set(o[0], o[1], o[2] * z);
+          else if (sign.face) { figure.rotation('head', qHead); figure.position('head', helm).add(w.copy(helmet).applyQuaternion(qHead)); p.set(o[0], o[1], o[2] * z).applyQuaternion(qHead).add(helm); }
+          else if (sign.rim) p.set(v.x + o[0], v.y + o[1], v.z + o[2] * z);
+          else p.set(shoulder.x + o[0], shoulder.y + o[1] + (g.line ? g.line.high + (own ? own.high : 0) : 0), shoulder.z + o[2] * z);
+          if (g.line && !sign.kart && !sign.face) {
+            // (never quite stretched: an arm at its full length snaps at the elbow)
+            const long = p.distanceTo(shoulder), from = 0.84 * arm[h], most = 0.94 * arm[h];
+            if (long > from) p.sub(shoulder).multiplyScalar((from + (most - from) * (1 - Math.exp((from - long) / (most - from)))) / long).add(shoulder);
+          }
           // (both arms: never quite alike)
           if (g.hand === 'B') { p.y += 0.02 * z * M.odd; p.z += 0.02 * M.odd; }
-          v.lerp(p, mine); v.z += sign.round * z * Math.sin(Math.PI * mine);
-          q.slerp(figure.hold(h, dirV.set(dir[0], dir[1], dir[2] * z), palmV.set(palm[0], palm[1], palm[2] * z), q2), mine);
+          v.lerp(p, sign.kart || sign.face ? go : mine); v.z += sign.round * z * Math.sin(Math.PI * go);
+          dirV.set(dir[0], dir[1], dir[2] * z); palmV.set(palm[0], palm[1], palm[2] * z);
+          if (sign.face) { dirV.applyQuaternion(qHead); palmV.applyQuaternion(qHead); }
+          q.slerp(figure.hold(h, dirV, palmV, q2), go);
           hold = 1 - smooth(mine * 3);
         } else if (mine > 0 && fine) {
           // "I am all right": the thumb up, high enough to be seen, with a small shake
@@ -98041,14 +98369,14 @@ function createDriverMotion(T, figure, { tier = 'average_consistent', seed = 1 }
         }
         // the shoulder comes along when the arm would get too short
         const need = v.distanceTo(shoulder) - arm[h] * 0.972;
-        const reachOut = clamp(need / 0.12, 0, 0.5), high = mine * (sign ? sign.high || 0 : 13) + (win >= 0 ? 24 * smooth((win - 1.8) / 0.5) : 0);
+        const reachOut = clamp(need / 0.12, 0, 0.5), high = mine * (sign ? (sign.high || 0) + (g.line && own ? own.shoulders : 0) : 13) + (win >= 0 ? 24 * smooth((win - 1.8) / 0.5) : 0);
         const raised = reachOut > 0 || high;
         if (raised) figure.turn(NAME[h].clavicle, -z * high * DEG, z * reachOut * hold, 0);
         // elbows: out and down, further out and back as the hand comes to the lap
         bend.set(-0.5, -0.62, 0.8 * z).addScaledVector(a.out, 1.2);
         if (slip > 0) bend.z += 0.9 * z * slip * J.drop;
         if (s.hits && J.side) { const k = overPod(h === 'R' ? 1 : -1, J); if (k > 0) bend.lerp(p.set(0, 0.35, 1.4 * z), k); }
-        if (mine > 0) bend.lerp(sign ? p.set(sign.elbow[0], sign.elbow[1], sign.elbow[2] * z) : p.set(0.05, -1, 0.75 * z), mine);
+        if (mine > 0) bend.lerp(sign ? p.set(sign.elbow[0], sign.elbow[1], sign.elbow[2] * z * (g.line && own ? own.elbow : 1)) : p.set(0.05, -1, 0.75 * z), Math.min(1, mine));
         if (win >= 0) bend.lerp(p.set(0.1, -0.35, 1 * z), 1 - hold);
         const short = figure.reach(NAME[h].arm, v, bend, raised ? null : shoulder);
         report[h] = hold === 1 ? short : -1;
@@ -98057,7 +98385,7 @@ function createDriverMotion(T, figure, { tier = 'average_consistent', seed = 1 }
         if (sign && mine > 0 && win < 0) {
           // (the fingers open and close with the movement)
           const c = curls[h], f = sign.fingers;
-          c.thumb = f.thumb; c.index = f.index ?? f.rest; c.middle = c.ring = c.pinky = f.rest; c.joints = a.grasp.joints; c.spread = f.spread || 0; c.share = 1 - smooth(mine * 1.8);
+          c.thumb = f.thumb; c.index = f.index ?? f.rest; c.middle = c.ring = c.pinky = f.rest; if (O.curl != null) { c.index = c.middle = c.ring = c.pinky = O.curl; c.thumb = 0.5 * O.curl; } else if (g.line && own && f.rest < 0.5) c.middle = c.ring = c.pinky = Math.max(0, f.rest + own.open); c.joints = a.grasp.joints; c.spread = f.spread || 0; c.share = 1 - smooth(mine * 1.8);
           figure.fingers(h, c);
         } else figure.fingers(h, grip ? a.grasp : win >= 0 ? (pointing(win) ? POINT : win < 1.65 ? LOOSE : FIST) : fine && mine > 0 ? THUMB_UP : slip > 0 ? LOOSE : RAISED);
       }
@@ -98126,64 +98454,99 @@ function beats(t, t0, hz, n) {
   const u = (t - t0) * hz;
   return u <= 0 || u >= n ? 0 : Math.sin(2 * Math.PI * u) * smooth(u * 2.5) * smooth((n - u) * 2.5);
 }
-const envelope = (t, { rise, fall }, seconds) => smoother((t - 0.02) / rise) * (1 - smoother((t - seconds + 0.02 + fall) / fall));
+/** Up from a to b, down from c to d. */
+const hump = (t, a, b, c, d) => smooth((t - a) / (b - a)) * (1 - smooth((t - c) / (d - c)));
+const envelope = (t, { rise, fall, seconds }) => smoother((t - 0.02) / rise) * (1 - smoother((t - seconds + 0.02 + fall) / fall));
 /** at: the hand from the shoulder (or from its place on the rim), dir and palm: where fingers and palm point; third number: outwards.
+ *  curl: 0..1 the fingers, when they move.
  *  Degrees: lean and twist to the side of the hand, nod of the body, bow, tip and shake of the head. */
-const NOTHING = { lean: 0, twist: 0, nod: 0, bow: 0, tip: 0, shake: 0 };
+const NOTHING = { curl: null, lean: 0, twist: 0, nod: 0, bow: 0, tip: 0, shake: 0 };
 const signSheet = () => ({ ...NOTHING, at: [0, 0, 0], dir: [0, 1, 0], palm: [1, 0, 0] });
 const put = (a, x, y, z) => { a[0] = x; a[1] = y; a[2] = z; };
 const FLAT = { thumb: 0.15, rest: 0.05, spread: 0.17 };              // (fingers together)
 /**
- * rise, fall: seconds to get there and back. high: degrees the shoulder is raised. elbow: where it points. round: how far
+ * How long: GESTURES of js/race/gestures.js. high: degrees the shoulder is raised. elbow: where it points. round: how far
  * outwards the hand swings on its way (m). rim: `at` counts from the hand's place on the wheel. head: no hand leaves it.
- * draw(t, manner, sheet) fills in the sheet at second t.
+ * kart: `at` is a place in the kart (x forward, y up, z outwards); face: from the middle of the helmet, wherever that is: for a hand that touches something.
+ * draw(t, manner, sheet, nth) fills in the sheet at second t.
  */
 const SIGNS = {
-  thanks: { rise: 0.36, fall: 0.4, high: 11, elbow: [0.05, -1, 0.75], round: 0.06, fingers: FLAT, draw(t, m, o) {
+  thanks: { high: 11, elbow: [0.05, -1, 0.75], round: 0.06, fingers: FLAT, draw(t, m, o) {
     const w = beats(t, 0.28, 2.7 * m.tempo, 2), s = w * (0.6 + 0.5 * m.loose) * m.size;
     put(o.at, 0.19, 0.1 + 0.21 * m.size, 0.2 + 0.03 * m.odd + 0.05 * s); put(o.dir, 0.02 + 0.1 * m.loose, 1, 0.16 + 0.42 * s); put(o.palm, 1, 0, -0.15);
     o.lean = 3; o.twist = 2; o.bow = 3; o.tip = 0;
   } },
-  sorry: { rise: 0.42, fall: 0.48, high: 10, elbow: [-0.05, -1, 0.6], round: 0.05, fingers: { thumb: -0.1, rest: 0.02 }, draw(t, m, o) {
+  sorry: { high: 10, elbow: [-0.05, -1, 0.6], round: 0.05, fingers: { thumb: -0.1, rest: 0.02 }, draw(t, m, o) {
     put(o.at, 0.15, 0.11 + 0.18 * m.size, 0.31 + 0.03 * m.odd); put(o.dir, -0.08, 1, 0.2 + 0.06 * m.odd); put(o.palm, 1, 0.08, 0);
     o.lean = 1.5; o.nod = 3; o.bow = (13 + 4 * m.size) * smoother((t - 0.3) / 0.4) * (1 - smoother((t - 1.15) / 0.45));
   } },
-  fist: { rise: 0.34, fall: 0.42, high: 15, elbow: [-0.1, -0.7, 1], round: 0.07, fingers: FIST, draw(t, m, o) {
+  fist: { high: 15, elbow: [-0.1, -0.7, 1], round: 0.07, fingers: FIST, draw(t, m, o) {
     const w = beats(t, 0.3, 2.9 * m.tempo, m.more ? 2.5 : 2), s = w * (0.75 + 0.25 * m.loose) * m.size;
     put(o.at, 0.15 + 0.085 * s, 0.14 + 0.22 * m.size - 0.05 * s, 0.29 + 0.03 * m.odd); put(o.dir, 0.1 + 0.55 * s, 1, 0.1); put(o.palm, 0.75, 0, -0.65);
     o.lean = 4; o.twist = 5 + 2 * s; o.nod = 2 + 1.5 * s; o.bow = 2 * s;
+    if (m.own) {
+      // (a real shake: wide, forwards or more to the side as he is, it ebbs away instead of stopping, and the anger goes through head and shoulders)
+      const u = (t - 0.3) * 2.9, ebb = u > 1.6 ? 0.5 * Math.sin(2 * Math.PI * u) * smooth((u - 1.6) * 2.5) * smooth((3.4 - u) * 1.2) : 0, k = s + ebb * m.size;
+      put(o.at, 0.16 + 0.086 * k, 0.14 + 0.22 * m.size - 0.05 * k, 0.29 + 0.03 * m.odd + 0.05 * m.odd * k); put(o.dir, 0.1 + 0.55 * k, 1, 0.1 + 0.25 * m.odd * k);
+      o.twist = 6 + 4 * k; o.nod = 4 + 5 * k; o.bow = 4 + 6 * k; o.tip = 4 + 3 * k;
+    }
   } },
-  shake: { rise: 0.25, fall: 0.35, head: true, draw(t, m, o) {
+  shake: { head: true, draw(t, m, o) {
     o.shake = (25 + 6 * m.size) * (m.odd < 0 ? -1 : 1) * beats(t, 0.03, 1.32 * Math.min(1.1, m.tempo), 2); o.bow = 6 + 3 * m.odd; o.tip = 3 * m.odd;
   } },
-  thump: { rise: 0.2, fall: 0.3, high: 9, elbow: [-0.3, -0.2, 1], round: 0, rim: true, fingers: FIST, draw(t, m, o) {
+  // small: down, up, and hardly there again. toward: he goes on looking where he looks
+  nod: { head: true, toward: true, draw(t, m, o) { o.bow = curve(t, [[0.05, 0], [0.26, 10 + 3 * m.size], [0.5, -1.5], [0.72, 0]]); } },
+  thump: { high: 9, elbow: [-0.3, -0.2, 1], round: 0, rim: true, fingers: FIST, draw(t, m, o) {
     // (the lower side of the fist lands on the rim)
     const k = curve(t, [[0.02, 0], [0.27, 1], [0.44, 0], [0.5, 0], [0.7, 0.8 + 0.1 * m.odd], [0.86, 0]]), hit = curve(t, [[0.34, 0], [0.47, 1], [0.68, 0.55], [0.9, 1], [1.28, 0]]);
     put(o.at, -0.02 - 0.05 * k, 0.03 + (0.13 + 0.09 * m.size) * k, -0.02 + 0.06 * k); put(o.dir, 1, 0.1 + 0.9 * k, -0.15); put(o.palm, 0, -0.1, -1);
     o.lean = 1; o.nod = 5 * hit; o.bow = 17 * hit;
   } },
-  pump: { rise: 0.3, fall: 0.38, high: 15, elbow: [0, -0.8, 0.75], round: 0.07, fingers: FIST, draw(t, m, o) {
+  pump: { high: 15, elbow: [0, -0.8, 0.75], round: 0.07, fingers: FIST, draw(t, m, o) {
     const top = 0.28 + 0.14 * m.size, y = m.more ? curve(t, [[0.05, 0.1], [0.36, top], [0.56, top - 0.17], [0.76, top]]) : curve(t, [[0.08, 0.08], [0.42, top], [0.7, top - 0.03]]);
     put(o.at, 0.15, y, 0.16 + 0.03 * m.odd); put(o.dir, 0.08, 1, 0.05); put(o.palm, 0.35, 0, -1);
     o.lean = 2; o.twist = 4; o.bow = -5;
   } },
-  point: { rise: 0.42, fall: 0.44, high: 6, elbow: [-0.35, -1, 0.3], round: 0.08, fingers: POINT, draw(t, m, o) {
+  point: { high: 6, elbow: [-0.35, -1, 0.3], round: 0.08, fingers: POINT, draw(t, m, o) {
     // from beside and behind him forwards, along the way the other one is to take
     const k = smoother((t - 0.36) / (0.82 / m.tempo)), a = (-22 + 86 * k + 4 * m.odd) * DEG, r = 0.47 + 0.05 * m.size;
     put(o.at, r * Math.sin(a), 0.02 + 0.03 * m.size + 0.04 * Math.sin(Math.PI * k), r * Math.cos(a)); put(o.dir, Math.sin(a + 0.1), 0.06, Math.cos(a + 0.1)); put(o.palm, 0.1, -1, 0);
     o.lean = -3; o.twist = lerp(-7, 5, k);
   } },
-  easy: { rise: 0.4, fall: 0.42, high: 2, elbow: [-0.5, -0.5, 0.8], round: 0.05, fingers: FLAT, draw(t, m, o) {
+  easy: { high: 2, elbow: [-0.5, -0.5, 0.8], round: 0.05, fingers: FLAT, draw(t, m, o) {
     const s = beats(t, 0.34, 2.1 * m.tempo, 2) * m.size;
     put(o.at, 0.13, -0.12 + 0.1 * s, 0.41 + 0.03 * m.odd); put(o.dir, 0.4, 0.05 - 0.35 * s * (0.4 + m.loose), 1); put(o.palm, 0, -1, 0.05);
     o.lean = -3; o.twist = -3; o.bow = 1;
   } },
-  wave: { rise: 0.55, fall: 0.6, high: 20, elbow: [0, -0.35, 1], round: 0.09, fingers: FLAT, draw(t, m, o) {
+  wave: { high: 20, elbow: [0, -0.35, 1], round: 0.09, fingers: FLAT, draw(t, m, o) {
     const s = beats(t, 0.36, Math.max(1.22, 1.2 * m.tempo), 2) * m.size;
     put(o.at, 0.07, 0.32 + 0.12 * m.size - 0.03 * s * s, 0.2 + 0.14 * s); put(o.dir, 0.03, 1, 0.08 + (0.4 + 0.15 * m.loose) * s); put(o.palm, 1, 0, -0.2);
     o.lean = 2 + 3 * s; o.twist = 3; o.bow = -3;
   } },
-  armsup: { rise: 0.36, fall: 0.5, high: 17, elbow: [-0.1, -1, 0.45], round: 0.08, fingers: { thumb: -0.1, rest: 0.14 }, draw(t, m, o) {
+  // ---- while he waits
+  flex: { elbow: [-0.3, -0.3, 1], round: 0, rim: true, high: 0, fingers: { thumb: 0.1, rest: 0.1 }, draw(t, m, o) {
+    put(o.at, -0.05, 0.085, 0.02); put(o.dir, 0.75, 0.65, 0); put(o.palm, 0.5, -0.6, -0.5);
+    o.curl = 0.06 + 0.8 * Math.sin(2 * Math.PI * clamp((t - 0.35) / 1.25, 0, 1)) ** 2; o.bow = 5 * hump(t, 0.1, 0.5, 1.4, 1.9);
+  } },
+  visor: { elbow: [0.2, -0.8, 0.9], round: 0.05, face: true, high: 0, fingers: { thumb: 0.45, index: 0.25, rest: 0.55 }, draw(t, m, o) {
+    // (the head comes to the hand)
+    const press = 0.018 * hump(t, 0.55, 0.7, 0.8, 0.95) + 0.012 * hump(t, 0.96, 1.05, 1.1, 1.25);
+    put(o.at, 0.155, -0.055 - press, 0.18); put(o.dir, -0.35, 0.75, -0.6); put(o.palm, -0.75, 0.05, -0.6); o.bow = 6 * hump(t, 0.1, 0.55, 1.15, 1.65) + 160 * press;
+  } },
+  neck: { head: true, draw(t, m, o, nth) {
+    const a = Math.PI * smooth((t - 0.15) / 2.2), z = nth & 1 ? -1 : 1;
+    o.tip = 22 * z * Math.cos(a); o.bow = 19 * Math.sin(a); o.shake = 8 * z * Math.cos(a);
+  } },
+  shakeout: { elbow: [-0.3, -0.6, 1], round: 0.06, high: 0, fingers: { thumb: 0.15, rest: 0.22 }, draw(t, m, o) {
+    // (the wrist hangs loose in front of the chest, and the hand flaps from it)
+    const w = hump(t, 0.5, 0.72, 1.5, 1.8), s = Math.sin(2 * Math.PI * 4.2 * t) * w;
+    put(o.at, 0.36, 0.0 + 0.014 * s, 0.05 + 0.008 * s); put(o.dir, 0.75, -0.75 + 0.36 * s, -0.25); put(o.palm, -0.5, -0.75 - 0.3 * s, 0); o.bow = 7 * hump(t, 0.1, 0.6, 1.5, 2.1);
+  } },
+  glove: { elbow: [-0.4, -0.6, 1], round: 0.02, kart: true, high: 0, fingers: { thumb: 0.45, rest: 0.6 }, draw(t, m, o) {
+    const pull = hump(t, 0.55, 0.7, 0.8, 0.95) + hump(t, 1, 1.15, 1.25, 1.4);
+    put(o.at, 0.02 - 0.03 * pull, 0.60 + 0.01 * pull, 0.05 + 0.015 * pull); put(o.dir, 0.55, 0.25, -0.8); put(o.palm, -0.6, -0.4, -0.6); o.bow = 17 * hump(t, 0.1, 0.6, 1.4, 1.9);
+  } },
+  armsup: { high: 17, elbow: [-0.1, -1, 0.45], round: 0.08, fingers: { thumb: -0.1, rest: 0.14 }, draw(t, m, o) {
     // thrown up, a little too far, held, and a last shrug
     const y = curve(t, [[0.05, 0.16], [0.42, 0.33], [0.72, 0.29], [1.05, 0.285], [1.25, 0.315], [1.5, 0.27]]);
     put(o.at, 0.12, y * (0.55 + 0.45 * m.size), 0.33 + 0.03 * m.size); put(o.dir, 0.3, 0.2, 1); put(o.palm, 0.25, 1, -0.1);
@@ -100540,7 +100903,8 @@ function createRaceMode(env) {
         info: tapeInfo,
         onContact: (a, b, closing) => { if (minds) minds.contact(a, b, closing); if (watching.length) tell('contact', a, b, closing); },
       });
-      minds = opts.session ? { update() {}, contact() {}, of: () => null } : createDriverMinds(session);       // what the bots look at, and why (looks only: nothing goes back into the race)
+      minds = opts.session ? session.minds || { update() {}, contact() {}, of: () => null } : createDriverMinds(session);       // what the bots look at, and why (looks only: nothing goes back into the race)
+      if (minds.manners) tapeInfo.manners = minds.manners();             // (how each of them moves, for the replay)
       winner = createCelebration(session);
       spectator = createSpectator(session); outMode = ''; outAt = Infinity;
       visuals.marshal.men = session.team.men;
@@ -101654,7 +102018,8 @@ const { RACE_CONTACT, RACE_TRACK_LIMITS, SKILL_TIERS } = __mod_raceConfig;
 const { BOUNCE } = __mod_launchBounce;
 const { signsAt, makeSigns } = __mod_kartSigns;
 const { ALL_RIGHT } = __mod_driverMind;
-const { gestureSeconds } = __mod_gestures;
+const { GESTURES, lasts } = __mod_gestures;
+const { timeline, unpacked } = __mod_manner;
 const { JOLT, recoveredAt } = __mod_jolt;
 const { createPlayerJolt } = __mod_playerJolt;
 const { friendLook } = __mod_raceModels;
@@ -101681,6 +102046,7 @@ const { blowOf } = __mod_challengeproof;
 //                    rivals, tyre, daylight
 //                    view(i, v), unview(), eyes(i), hits(dt), quiet(), standing(), clips     for several pictures at once (js/clipviews.js)
 //                    ownSigns, heardSigns    what a drawn kart shows of itself (js/race/kartSigns.js): the player's, the followed one's
+
 
 
 
@@ -102094,9 +102460,9 @@ function createRaceReplay(env) {
       data.karts.forEach((k, i) => {
         if (i === own) return;
         const of = (type) => data.events.filter((e) => e.type === type && e.racer === k.id), win = of('win')[0];
-        const mind = { yaw: 0, pitch: -7, speed: 0.3, bounce: -1, gesture: null };
+        const mind = { yaw: 0, pitch: -7, speed: 0.3, look: '', how: 0, bounce: -1, gesture: null, manner: unpacked((data.info.manners || {})[k.id]) };        // (a tape from before: he moves as he did then)
         R.bots.push({ i, visual: R.visuals.createBotKart({ ...k, tierId: tierOf(k), ...(duel && k.id > 0 ? (data.info.friends ? data.info.friends[k.id - 1] : k.id === 1 ? data.info.friend : null) : null) }), pose: { mind, win: -1 }, mind, head: null,
-          hits: data.impacts.filter((e) => e.racer === k.id), launch: of('launch')[0], walk: (of('parked').find((e) => e.walk) || {}).walk || null, gestures: of('gesture').map(sober), win: win ? win.t : null });
+          hits: data.impacts.filter((e) => e.racer === k.id), launch: of('launch')[0], walk: (of('parked').find((e) => e.walk) || {}).walk || null, gestures: of('gesture').map(sober).map((e) => (mind.manner && e.nth != null && GESTURES[e.kind] ? { ...e, line: timeline(mind.manner, GESTURES[e.kind], e.nth, e.most ?? undefined, e.heat || 0) } : e)), win: win ? win.t : null });
       });
       select.replaceChildren(...data.karts.map((k) => { const o = el('option', '', String(k.name)); o.value = String(k.id); return o; }));
       select.value = String(data.karts[own].id);
@@ -102169,10 +102535,10 @@ function createRaceReplay(env) {
     const s = player.laps[b.i].state, p = b.pose, m = b.mind, rec = R.data.karts[b.i].rec, looks = valueAt(rec, 'lookOn', t);
     p.x = s.x; p.z = s.z; p.psi = s.psi; p.heave = s.heave; p.roll = s.roll; p.pitch = s.pitch; p.delta = s.delta; p.speed = s.speed;
     p.omegaFront = s.u / KART.tyre_front_radius_m; p.omegaRear = s.omegaR; p.throttle = s.throttle; p.brake = s.brake; p.ax = s.ax; p.ay = s.ay; p.dirt = s.dirt;
-    m.yaw = valueAt(rec, 'look', t) || 0; m.pitch = looks ? -11 : -7; m.speed = looks ? 0.18 : 0.28;
+    m.yaw = valueAt(rec, 'look', t) || 0; m.pitch = looks ? -11 : -7; m.look = looks ? 'tape' : ''; m.how = looks ? looks - 1 : 0; m.speed = looks ? 0.18 : 0.28;
     m.bounce = b.launch && b.launch.bounces && t >= b.launch.t && t < b.launch.t + BOUNCE.seconds ? t - b.launch.t : -1;
-    const g = b.gestures.find((e) => t >= e.t && t < (e.until ?? e.t + gestureSeconds(e.kind)));
-    m.gesture = g ? { kind: g.kind || 'frustration', hand: g.hand, t: t - g.t, at: null } : null;
+    const g = b.gestures.find((e) => t >= e.t && t < (e.until ?? e.t + lasts(e)));
+    m.gesture = g ? { kind: g.kind || 'frustration', hand: g.hand, t: t - g.t, at: null, line: g.line, nth: g.nth } : null;
     p.clock = t; p.hits = b.hits.filter((e) => e.t <= t && e.t > t - JOLT.memory);       // (what threw him about: js/race/impacts.js)
     p.walk = b.walk; p.signs = signsOf(b.i);
     p.inside = !clipping() && b.i === R.main && (player.camera === 'cockpit' || !!R.inside);
@@ -111877,6 +112243,7 @@ const { NOBODY } = __mod_raceField;
 //   const film = createDuelTape({ peer, sim, side, grid, laps, him (the name of the friend, or a list of them: them in the order of seenAs), people (the bots), info() -> { seed, tyreSet, daylight, clothes, ... } })
 //     sim: a js/duelsim.js of its own, made with the same seed and grid as the one of the peer
 //     watch: js/racelaps.js duel: the player's laps, from what is certain (optional)
+//     minds: js/duelminds.js: what the bots looked at and the signs they gave go onto the tape, and they feel what happens here (optional)
 //   film.run(most)             once a frame: as far as everything is known, at most so many ticks. finish(): all of it
 //   film.over, film.done       the race is over; the tape is complete, some seconds after the end
 //   film.worth                 somebody has driven a lap      film.recording() -> { tape, summary } | null
@@ -111981,19 +112348,23 @@ function follow(c, phase) {
   });
 }
 
-function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, watch = null, ranks = [] }) {
+function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, watch = null, ranks = [], minds = null }) {
   const P = sim.players, seen = (id) => seenAs(id, side, P), names = [].concat(him), S = freshState(), racers = racersOf(names, people, sim.racers.map((_, k) => sim.racers[kartOf(k, side, P)].kart)), order = [], label = {};
   ranks.forEach((q, k) => { if (q) racers[k].rank = q; });
-  const tape = createRaceRecorder(label), hooks = tape.hooks({}), emit = (type, d) => { if (!sim.qualifying) hooks.onEvent(type, d); if (watch) watch.event(type, d); };
+  // (what goes wrong in there costs the looks, never the recording)
+  const feel = minds && ((fn) => { if (!lame) try { fn(); } catch (e) { lame = true; console.error('online: the bots feel nothing more', e); } });
+  let lame = false;
+  const tape = createRaceRecorder(label), hooks = tape.hooks({}), emit = (type, d) => { if (!sim.qualifying) hooks.onEvent(type, d); if (watch) watch.event(type, d); if (feel) feel(() => minds.feel.event(type, d)); };
   const c = createFollowed({ sim, side, grid, laps, racers, S, order, emit, lamps: (lit, green) => { if (!sim.qualifying) hooks.startingLights.setState(lit, green); } });
   const events = createRaceEvents({ racers, frame: sim.frame, state: S, progressOf: (f) => sim.progress(c.of(f)), emit }), impacts = createImpacts({ racers, state: S, emit });
   let deaf = false, broken = false, endAt = Infinity, later = null;
-  tape.attach({ state: S, racers, frame: sim.frame, config: { raceLaps: laps, qualifyingSeconds: 0 }, incidents: events.list, impacts: impacts.list }, {});
+  tape.attach({ state: S, racers, frame: sim.frame, config: { raceLaps: laps, qualifyingSeconds: 0 }, incidents: events.list, impacts: impacts.list }, { minds: minds ? minds.tape(() => S.clock) : null });
   sim.on.contact = (closing, push, p, q) => {
     if (deaf) return;
     S.clock = sim.clock; S.contacts++;
     const i = seen(p), j = seen(q);
     if (watch && (i === 0 || j === 0)) watch.contact();
+    if (feel) feel(() => minds.feel.contact(i, j, closing));
     if (sim.qualifying) return;                         // (the tape begins on the grid of the race)
     const kind = events.contact(Math.min(i, j), Math.max(i, j), closing).kind;
     impacts.hit(i, j, kind, push.ax, push.az, push.ar); impacts.hit(j, i, kind, push.bx, push.bz, push.br);
@@ -112014,7 +112385,9 @@ function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, w
 
   function tick() {
     if (later && sim.tick >= later.tick) { sim.load(later.state); later = null; }
+    if (feel) feel(() => minds.feel.before(sim));
     sim.step(...peer.inputsAt(sim.tick));
+    if (feel) feel(() => minds.feel.after(sim, 1 / 120));
     if (sim.over && endAt === Infinity) endAt = sim.clock + AFTER;
     if (sim.over && !S.results) S.results = sim.classification().map((r, k) => { const f = racers[seen(r.id)]; return { position: k + 1, name: f.name, short: f.short, tierId: f.tierId, zone: f.zone, rank: f.rank, isPlayer: f.isPlayer, id: f.id, number: f.number, colour: f.colour, laps: r.laps, bestLap: r.best > 0 ? r.best : null, totalTime: r.finishT < 0 ? null : r.finishT + r.penalty, penalty: r.penalty, offences: r.offences, qualiRank: f.qualiRank, dnf: sim.lost(r) }; });
     const first = S.phase !== 'RACE_FINISH';
@@ -112048,6 +112421,173 @@ function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, w
 }
 
 return { freshState, tierOfRank, seenAs, kartOf, racersOf, racerOf, createFollowed, follow, createDuelTape };
+})();
+
+const __mod_duelminds = (() => {
+const { mulberry32 } = __mod_geo;
+const { botSeed } = __mod_startPlan;
+const { createTemperament } = __mod_temperament;
+const { createDriverMinds } = __mod_driverMind;
+const { lineFromReference } = __mod_referenceLine;
+const { kartOf } = __mod_dueltape;
+// js/duelminds.js - the bots of a race over the internet look round and give signs like those of any race (js/race/driverMind.js). Pictures only: it reads the race
+// and never writes to it, and nothing of it is sent. Pure JS.
+//
+//   looks      every computer makes them for itself, from the karts where it draws them. Two screens may differ by a glance
+//   feelings   who is angry with whom, and says so (js/race/temperament.js): from the second race of js/dueltape.js, which only drives what all sides know for
+//              certain. So all sides feel the same without a word between them: no message can be lost, late or made up, nothing is taken back, and it goes on
+//              when the host leaves. (The heads that drive, js/duelbots.js createBotHeads, exist on one side only and are not asked.)
+//
+//   const minds = createDuelMinds({ sim, side, racers (js/dueltape.js racersOf, with the karts as they are drawn), S, people, who, reference })
+//     of(racer), update(dt), manners(), contact()      as js/race/driverMind.js, for js/race/raceMode.js
+//     feel: { before(sim), contact(i, j, closing), after(sim, racers, dt), event(type, data) }      from the second race; i, j: numbers on this screen
+//     tape(clock) -> { of(racer) }      what each of them did when the second race was there: the replay shows the same looks and signs as the race
+
+
+
+
+
+
+
+
+const SPIN = { angle: 1.2, speed: 2.5, rest: 4, blame: 2.5 }, ROOM = { along: 1.9, across: 2.6, load: 6, seconds: 1.2, again: 6 };       // rad, m/s, s, s; m, m, m/s^2, s, s
+const KEEP = 900, EVERY = 1 / 90;             // how much of what they did is kept for the tape: 10 s
+
+function createDuelMinds({ sim, side, racers, S, people, who, reference, onLook = null, onGesture = null }) {
+  const P = sim.players, frame = sim.frame, L = frame.length, N = racers.length;
+  const heads = racers.map((f, k) => {
+    if (k < P) return null;
+    const seed = botSeed(who, k - P + 1), mind = createTemperament({ tierId: f.tierId, seed, corners: 1 });
+    if (f.person) mind.meet(f.person);
+    return { mind, seed, said: 0, spunAt: -99, turned: false, by: -1, hard: 0, byAt: -99, room: new Map(), thought: 0 };
+  });
+
+  // ---- the racers as js/race/driverMind.js reads them
+  const state = { clock: 0, phase: 'GRID_LINEUP', raceStart: null, lit: 0 }, away = { i: 0, s: 0, n: 0 };
+  const seen = racers.map((f, k) => {
+    const h = heads[k];
+    return { id: f.id, isPlayer: !k, friend: k > 0 && k < P, tierId: k < P ? null : f.tierId, name: f.name, hidden: f.hidden, guise: f.guise, person: f.person, born: h ? h.seed : 0, kart: f.kart, pos: f.pos, input: f.input, ctl: 'hold',
+      speedAlong: 0, bounces: false, launchT: null, retired: false, finished: false, finishTime: null, position: 0, offNow: false,
+      ai: h ? { mind: h.mind, craft: null, state: { spin: 0, aside: 0, asideId: -1, offGoal: 0 } } : null,
+      // (whether a feeling becomes a sign is the same on all screens)
+      luck: h ? (g) => mulberry32((h.seed ^ Math.imul(++h.said, 0x9e3779b1) ^ g.kind.length) >>> 0)() : null };
+  });
+  function look() {
+    const c = S.clock;
+    state.clock = c < state.clock && c > state.clock - 1 ? state.clock : c;          // (a correction may turn it back by a hair)
+    state.phase = S.phase; state.raceStart = S.raceStart; state.lit = S.lit;
+    const T = frame.T;
+    for (let k = 0; k < N; k++) {
+      const f = racers[k], v = seen[k], K = f.kart, a = 2 * f.pos.i, cos = Math.cos(K.psi), sin = Math.sin(K.psi);
+      v.ctl = f.ctl === 'grid' ? 'hold' : f.ctl === 'player' ? (k ? 'ai' : 'player') : f.ctl;
+      if (f.retired) { away.i = f.pos.i; away.s = (f.pos.s + L / 2) % L; v.pos = away; } else v.pos = f.pos;       // (gone: nobody looks at him)
+      v.input = f.input; v.speedAlong = (K.u * cos - K.v * sin) * T[a] + (K.u * sin + K.v * cos) * T[a + 1];
+      v.finished = f.finished; v.finishTime = f.finishTime; v.position = f.position; v.offNow = f.offNow;
+      if (v.ai) v.ai.state.spin = Math.abs(K.u) + Math.abs(K.v) > SPIN.speed && Math.abs(Math.atan2(K.v, K.u)) > 0.7 ? 1 : 0;
+    }
+  }
+  look();
+  const minds = createDriverMinds({ frame, baseLine: lineFromReference(frame, reference(1, null)), racers: seen, state, player: seen[0], day: who, impactsOf: () => [] }, { onLook, onGesture });
+
+  // ---- what they did, for the tape
+  const kept = Array.from({ length: KEEP }, () => ({ t: -1e9, of: new Array(N).fill(null) })); let head = 0, count = 0;
+  const signs = new WeakMap();
+  /** A sign as the tape knows it: its own copy, with the second of the race in which it began. */
+  function sign(g) {
+    if (!g) return null;
+    if (!signs.has(g)) { const { kind, hand, nth, most, heat, line } = g; signs.set(g, { kind, hand, nth, most, heat, line, t: g.t, from: state.clock - g.t }); }
+    return signs.get(g);
+  }
+  function keep() {
+    const last = kept[(head + KEEP - 1) % KEEP];
+    if (state.clock < last.t - 1) for (const e of kept) e.t = -1e9;               // (another race)
+    else if (state.clock - last.t < EVERY) return;
+    const e = kept[head]; head = (head + 1) % KEEP; count++;
+    e.t = state.clock;
+    for (let k = P; k < N; k++) { const m = minds.of(seen[k]), o = e.of[k] || (e.of[k] = { yaw: 0, look: '', how: 0, gesture: null }); o.yaw = m.yaw; o.look = m.look; o.how = m.how; o.gesture = sign(m.gesture); }
+  }
+
+  // ---- what they feel, from the race that is certain
+  const speed = racers.map(() => ({ vx: 0, vz: 0 })), SENSE = { near: 0, tail: 99, beside: false, trouble: false, first: false, v: 0, L };
+  let clock = 0, green = 0;
+  const kartIn = (z, k) => z.racers[kartOf(k, side, P)], racing = (z, k) => k >= P && z.started && !kartIn(z, k).done && !z.lost(kartIn(z, k));
+  let now = null;
+  function ranInto(i, j) {
+    const a = speed[i], b = speed[j], r = kartIn(now, i), o = kartIn(now, j), tx = frame.T[2 * r.i], tz = frame.T[2 * r.i + 1], dx = o.kart.x - r.kart.x, dz = o.kart.z - r.kart.z, fore = dx * tx + dz * tz;
+    return Math.abs(fore) > 1.3 ? fore > 0 : ((a.vz + b.vz) * tx - (a.vx + b.vx) * tz) * Math.sign(dz * tx - dx * tz) > 0;
+  }
+  const feel = {
+    before(z) {
+      now = z; clock = z.clock; green = z.green;
+      for (let k = 0; k < N; k++) { const K = kartIn(z, k).kart, c = Math.cos(K.psi), s = Math.sin(K.psi); speed[k].vx = K.u * c - K.v * s; speed[k].vz = K.u * s + K.v * c; }
+    },
+    contact(i, j, closing) {
+      if (!now || closing <= 0.6) return;
+      const mine = [ranInto(i, j), ranInto(j, i)], says = [[i, j], [j, i]].map(([a, b], q) => {
+        if (!racing(now, a)) return false;
+        const h = heads[a];
+        if (!mine[q]) { h.by = b; h.byAt = clock; h.hard = closing; }
+        return h.mind.hit(b, closing, mine[q]);
+      });
+      if (says[0] && racing(now, j)) heads[j].mind.sorry(i);
+      if (says[1] && racing(now, i)) heads[i].mind.sorry(j);
+      minds.contact(seen[i], seen[j], closing, mine);
+    },
+    /** After every tick: a spin, somebody who left him room, how much is going on around him. */
+    after(z, dt) {
+      now = z; clock = z.clock;
+      for (let k = P; k < N; k++) {
+        if ((z.tick + k) % 6) continue;
+        const h = heads[k];
+        if (!racing(z, k)) continue;
+        const r = kartIn(z, k), K = r.kart, step = 6 * dt, fast = Math.hypot(K.u, K.v), across = fast > SPIN.speed && Math.abs(Math.atan2(K.v, K.u)) > SPIN.angle;
+        if (across && !h.turned && clock - h.spunAt > SPIN.rest) { h.spunAt = clock; h.mind.spun(clock - h.byAt < SPIN.blame ? h.by : -1, h.hard); }
+        h.turned = across;
+        SENSE.near = 0; SENSE.tail = 99; SENSE.beside = false; SENSE.first = clock - green < 14; SENSE.v = fast;
+        for (let j = 0; j < N; j++) {
+          if (j === k) continue;
+          const o = kartIn(z, j), dx = o.kart.x - K.x, dz = o.kart.z - K.z, d = dx * dx + dz * dz;
+          if (d > 81 || z.lost(o)) { if (h.room.size) h.room.delete(j); continue; }
+          const c = Math.cos(K.psi), s = Math.sin(K.psi), fore = dx * c + dz * s, right = dz * c - dx * s;
+          if (d < 36) SENSE.near++;
+          if (fore < 0 && Math.abs(right) < 1.6) SENSE.tail = Math.min(SENSE.tail, -fore);
+          if (Math.abs(fore) < ROOM.along && Math.abs(right) < ROOM.across) {
+            SENSE.beside = true;
+            const t = (h.room.get(j) || 0) + (Math.abs(K.ay || 0) > ROOM.load && clock - h.byAt > 2 ? step : 0);
+            if (t > ROOM.seconds) { h.mind.gaveRoom(j); h.room.set(j, -ROOM.again); } else h.room.set(j, t);
+          }
+        }
+        h.mind.sense(step, SENSE);
+      }
+    },
+    /** A place won (js/race/raceEvents.js). Whoever let him by gets thanks. */
+    event(type, d) {
+      if (type !== 'incident' || d.type !== 'overtake' || !now) return;
+      const [a, b] = d.racers.map((r) => (typeof r === 'number' ? r : r.id));
+      if (racing(now, a)) { const m = heads[a].mind; if (d.clean && m.likes(b) > 0.1) m.say('thanks', b); else m.passed(b, d.clean); }
+      if (racing(now, b)) heads[b].mind.lost(a);
+    },
+  };
+  return {
+    of: (r) => (r.id >= P ? minds.of(seen[r.id]) || null : null), manners: minds.manners, contact() {}, feel, heads, all: minds.all,
+    update(dt) { look(); minds.update(dt); keep(); },
+    tape(at) {
+      let k = 0;
+      return { of(r) {
+        if (r.id < P || !count) return null;
+        const t = at();
+        // (the samples go forward: on from the last one)
+        for (let q = 0; q < KEEP && kept[k].t <= t; q++) { const n = (k + 1) % KEEP; if (n === head || kept[n].t > t || kept[n].t < kept[k].t) break; k = n; }
+        for (let q = 0; q < KEEP && (kept[k].t > t || kept[k].t < 0); q++) { const n = (k + KEEP - 1) % KEEP; if (kept[n].t > kept[k].t || kept[n].t < -1e8) break; k = n; }
+        const o = kept[k].of[r.id];
+        if (o && o.gesture) o.gesture.t = Math.max(0, t - o.gesture.from);
+        return o;
+      } };
+    },
+  };
+}
+
+return { createDuelMinds };
 })();
 
 const __mod_duelcore = (() => {
@@ -112896,6 +113436,7 @@ const { tierName } = __mod_raceField;
 const { zoneSign } = __mod_zoneSign;
 const { createFieldSetup, helmetOf } = __mod_duelgrid;
 const { createDuelTape, createFollowed, racersOf, seenAs, kartOf, freshState, follow, tierOfRank } = __mod_dueltape;
+const { createDuelMinds } = __mod_duelminds;
 const { createDuelRoom } = __mod_duelroom;
 const { createDuelNet } = __mod_duelnet;
 const { createDuelPact } = __mod_duelpact;
@@ -112920,6 +113461,7 @@ const { encode, findDuel, DUEL_LAPS } = __mod_duelcode;
 //   duel.active                      a race of ours is on. Then once a frame: s = duel.step(dt, input) instead of the physics (it returns
 //                                    how far the picture is ahead of them), and duel.shift(pose) for where the own kart is drawn
 // Everything the friend sends is written with textContent only.
+
 
 
 
@@ -112982,7 +113524,7 @@ function createDuelSession(o, { side, seed, who = null, grid, laps, quali = 0, r
   const S = freshState(), racers = racersOf(names, people, views), me = racers[0], order = [];
   wears.forEach((w, k) => { if (w) Object.assign(racers[k + 1], w); });        // (own-look)
   ranks.forEach((q, k) => { if (q) racers[k].rank = q; });
-  let told = null, film = null;                      // what has been told of the race already (js/dueltape.js); the recording
+  let minds = null, told = null, film = null;                      // what has been told of the race already (js/dueltape.js); the recording
   const emit = (type, d) => { if (o.hooks.onEvent) o.hooks.onEvent(type, d); };
   // hits: heard and felt when they happen for the first time, not again when the race is run again
   let loud = 0, lastHeard = -1e9;
@@ -112998,6 +113540,8 @@ function createDuelSession(o, { side, seed, who = null, grid, laps, quali = 0, r
 
   const session = {
     state: S, racers, player: me, order, get frame() { return sim.frame; }, config: { raceLaps: laps, qualifyingSeconds: quali }, incidents: [], get impacts() { return impacts.list; }, impactsOf: (id) => impacts.of(id), team: { men: [] }, recovery: { yellow: false, out: [], active: false }, road: null,
+    /** What the bots look at and the signs they give (js/duelminds.js), for js/race/raceMode.js. */
+    minds: { of: (r) => (minds ? minds.of(r) : null), update(dt) { if (minds) try { minds.update(dt); } catch (e) { minds = null; console.error('online: the bots look at nothing more', e); } }, contact() {}, manners: () => (minds ? minds.manners() : {}), get all() { return minds; } },
     /** He has a time and may say that it is enough; it ends when all have. */
     get canSkip() { return sim.qualifying && sim.started && racers[0].bestLap != null && !sim.racers[side].ready; }, enough: () => peer.ready(),
     get peer() { return peer; }, get sim() { return sim; }, get film() { return film; }, recording: () => film.recording(),
@@ -113023,7 +113567,8 @@ function createDuelSession(o, { side, seed, who = null, grid, laps, quali = 0, r
     Object.assign(S, freshState());
     told = createFollowed({ sim, side, grid, laps, racers, S, order, emit, lamps: (lit, green) => o.hooks.startingLights.setState(lit, green) });
     const again = createDuelSim({ karts: real.map(() => new o.Kart(o.KART)), dirts: real.map(() => o.createTyreDirt()), fresh: new o.Kart(o.KART), ...stage });
-    film = createDuelTape({ watch, peer, sim: again, side, grid, laps, him: names, people, ranks: racers.map((r) => r.rank), info: () => ({ ...o.info, friends: names.map((_, k) => (racers[k + 1].look ? { look: racers[k + 1].look } : null)) }) });
+    minds = people.length ? createDuelMinds({ sim, side, racers, S, people, who: who ?? seed, reference: o.reference }) : null;
+    film = createDuelTape({ minds, watch, peer, sim: again, side, grid, laps, him: names, people, ranks: racers.map((r) => r.rank), info: () => ({ ...o.info, friends: names.map((_, k) => (racers[k + 1].look ? { look: racers[k + 1].look } : null)) }) });
     update(0);
   }
   function place() {
@@ -113959,7 +114504,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 28, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 29, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
