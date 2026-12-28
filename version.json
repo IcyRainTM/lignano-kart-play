@@ -1,12 +1,14 @@
 {
-  "build": 26,
+  "build": 27,
   "date": "2026-12-28",
-  "title": "2.06",
+  "title": "2.07",
   "news": [
-    "+ Surprise grid: drag yourself and your friends to any place",
-    "+ In single player too, your place is remembered"
+    "+ Online: the circle by each name shows the rank",
+    "+ Online result: how strong each bot was",
+    "+ Surprise grid online: Again brings new drivers",
+    "- Friends called Average in every replay result"
   ],
-  "file": "game-26-0483fdcc.html",
-  "size": 35096666,
-  "hash": "0483fdcc4246bd0fdf0d96171fce476e76662f53bc3754ccfc446e5e0b438be7"
+  "file": "game-27-a24e3782.html",
+  "size": 35098944,
+  "hash": "a24e37826145425957831d5543e30eedf16836977a99ddc1d6cdc9d38d0c55eb"
 }

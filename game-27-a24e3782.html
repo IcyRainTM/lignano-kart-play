@@ -842,6 +842,7 @@
   #duelCard .card { position: absolute; left: 0; top: 0; bottom: 0; box-sizing: border-box; width: min(40rem, 100vw); padding: 2rem 2.4rem 2rem max(2.4rem, 5vw); background: var(--panel-solid); display: flex; flex-direction: column; justify-content: safe center; overflow-y: auto; }
   #duelCard .card > .duel-row { position: sticky; bottom: -2rem; z-index: 3; margin: 0; padding: .8rem 0 1.2rem; background: var(--panel-solid); }
   #duelCard h1 { margin: 0; font: 850 2.6rem/1.05 var(--font); font-stretch: 112%; overflow-wrap: anywhere; } #duelCard p { margin: .3rem 0 .9rem; font-size: 1.15rem; } #duelCard p:empty { display: none; }
+  #duelCard .chip { display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; margin-right: .5rem; box-shadow: 0 0 0 1px #8888; } #duelCard .tier { color: var(--muted); font-weight: 500; } #duelCard td .zone { margin-left: .4rem; }
   #duelCard table { border-collapse: collapse; width: 100%; margin: .4rem 0 .9rem; font-size: 1.1rem; } #duelCard table:empty { display: none; } #duelCard :is(td, th) { text-align: right; padding: .4rem .7rem; font-variant-numeric: tabular-nums; } #duelCard :is(td, th):first-child { text-align: left; overflow-wrap: anywhere; } #duelCard th { color: var(--muted); font-size: .9rem; } #duelCard tr.me td { background: var(--slot); }
   .duel-ping { position: absolute; left: var(--edge); bottom: .7rem; font: 600 .85rem/1 var(--font); color: #fff; background: var(--panel); border-radius: .2rem; padding: .3rem .5rem; } .duel-ping[data-state="slow"] { color: var(--accent-2); } .duel-ping[data-state="bad"] { color: #ff8d80; } body.paused .duel-ping { visibility: hidden; }
   /* <<< Online */
@@ -90829,7 +90830,7 @@ const __mod_raceRecording = (() => {
 //
 // TAPE  { v, hz, n, t0, len, info, racers, events, incidents, impacts, conditions, q, channels }
 //   Times are seconds after lights out (the grid is negative); sample k is at t0 + k / hz.
-//   racers      [{ id, isPlayer, tierId, name, short, number, colour, gridPos }]
+//   racers      [{ id, isPlayer, tierId, name, short, number, colour, gridPos, rank? (a player online: js/dueltape.js tierOfRank) }]
 //   events      [{ type, t, ... }] in order: every session event as it was sent, a racer being its id. Also what the scene was
 //               told: 'post' { pos, look, state, target } (the marshal), 'lamps' { lit, green }, 'launch' { racer, bounces },
 //               'gesture' { racer, kind, hand, until }, 'win' { racer }
@@ -91053,7 +91054,7 @@ function createRaceRecorder(info = {}, most = TAPE_MOST) {
       return { K, samples, head: {
         v: RACE_TAPE_VERSION, hz: RACE_HZ, n, t0: tFirst - start, len: session.frame.length,
         info: JSON.parse(JSON.stringify({ ...info, seed: info.seed ?? null, laps: session.config.raceLaps, qualifying: session.config.qualifyingSeconds, over: S.phase === 'RACE_FINISH' })),
-        racers: racers.map((r) => ({ id: r.id, isPlayer: r.isPlayer, tierId: r.tierId, name: r.name, short: r.short, number: r.number, colour: r.colour, gridPos: r.qualiRank })),
+        racers: racers.map((r) => ({ id: r.id, isPlayer: r.isPlayer, tierId: r.tierId, name: r.name, short: r.short, number: r.number, colour: r.colour, ...(r.rank ? { rank: r.rank } : null), gridPos: r.qualiRank })),
         results: S.results ? plain(S.results, ctx) : null,
         // (of the time before the tape only where the marshal was and what the lamps showed)
         events: events.filter((e) => e.t >= tFirst - 0.05 || e.type === 'post' || e.type === 'lamps').map((e) => { const { data, ...rest } = e; return plain({ ...(data && typeof data === 'object' ? data : {}), ...rest }, ctx); }),
@@ -100160,12 +100161,12 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
         else t = r.gap != null ? '+' + r.gap.toFixed(1) : '';
       } else if (r.bestLap == null) t = v.qualifying === false ? '' : '-';
       else t = k === 0 || !lead || lead.bestLap == null ? formatTime(r.bestLap) : '+' + (r.bestLap - lead.bestLap).toFixed(3);
-      const key = r.id + (r.isPlayer ? 'm|' : '|') + t + '|' + (r.finished ? 1 : 0) + '|' + (r.penalty || 0) + (far ? 'f' : '') + (cut ? 'c' : '') + (k === from && from > 3 ? 'g' : '');
+      const key = r.id + (r.rank || '') + (r.isPlayer ? 'm|' : '|') + t + '|' + (r.finished ? 1 : 0) + '|' + (r.penalty || 0) + (far ? 'f' : '') + (cut ? 'c' : '') + (k === from && from > 3 ? 'g' : '');
       if (row.key === key) continue;
       row.key = key;
       row.r.hidden = false;
       row.p.textContent = String(k + 1);
-      row.c.style.background = hex(r.colour);
+      row.c.style.background = hex(r.rank ? helmetColour(r.rank) : r.colour);        // (a player online: the colour of his rank)
       row.n.textContent = r.name;
       { const z = r.hidden ? null : zoneSign(r.zone); row.s.replaceChildren(...(z ? [z] : [])); }
       if (r.tierId) tierOf.set(r.name, r.tierId);
@@ -100201,9 +100202,9 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
       if (drawn && drawn[r.id]) { tr.className += ' ask'; tr.title = 'What kart was it?'; tr.addEventListener('click', () => { asked = r.id; tellKart(results); }); }
       const pos = el('td', 'num', String(r.position));
       const name = el('td');
-      const chip = el('span', 'chip'); chip.style.background = hex(r.colour === NOBODY && SKILL_TIERS[r.tierId] ? helmetColour(r.tierId) : r.colour);        // (the truth about a surprise grid)
+      const chip = el('span', 'chip'); chip.style.background = hex(r.rank ? helmetColour(r.rank) : r.colour === NOBODY && SKILL_TIERS[r.tierId] ? helmetColour(r.tierId) : r.colour);        // (the truth about a surprise grid)
       name.append(chip, r.name);
-      const tier = r.isPlayer ? '' : tierName(r.tierId || tierOf.get(r.name));
+      const tier = r.isPlayer ? '' : tierName(r.rank || r.tierId || tierOf.get(r.name));
       if (tier && tier !== r.name) name.append(el('span', 'tier', ' · ' + tier));
       { const z = r.isPlayer ? null : zoneSign(r.zone); if (z) name.append(z); }
       const won = r.qualiRank ? r.qualiRank - r.position : 0;                 // places won or lost since the start
@@ -100860,7 +100861,7 @@ function createRaceMode(env) {
   function liveResults() {
     // the player has finished, others are still racing: the classification so far
     return session.order.map((r, k) => ({
-      id: r.id, position: k + 1, name: r.name, tierId: r.tierId, zone: r.zone, isPlayer: r.isPlayer, colour: r.colour, laps: r.lapsDone, bestLap: r.bestRaceLap,
+      id: r.id, position: k + 1, name: r.name, tierId: r.tierId, zone: r.zone, rank: r.rank, isPlayer: r.isPlayer, colour: r.colour, laps: r.lapsDone, bestLap: r.bestRaceLap,
       totalTime: r.finished && r.finishTime != null ? r.finishTime + r.penalty : null, penalty: r.penalty, qualiRank: r.qualiRank, dnf: r.retired, racing: !r.finished && !r.retired,
     }));
   }
@@ -102051,7 +102052,7 @@ function createRaceReplay(env) {
     prepare(tape, info = {}) {
       race.close();
       const data = tape.karts ? tape : openRace(tape), facts = raceFacts(data), highlights = findHighlights(data), duel = !!data.info.duel, own = Math.max(0, data.karts.findIndex((k) => k.isPlayer));
-      const order = data.karts.map((k, i) => ({ id: k.id, i, name: k.name, short: k.short || '', colour: k.colour, isPlayer: false, gap: 0, gapLaps: 0, lapsDone: 0, finished: false, penalty: 0 }));
+      const order = data.karts.map((k, i) => ({ id: k.id, i, name: k.name, short: k.short || '', colour: k.colour, rank: SKILL_TIERS[k.rank] ? k.rank : null, isPlayer: false, gap: 0, gapLaps: 0, lapsDone: 0, finished: false, penalty: 0 }));
       R = {
         data, facts, highlights, plan: planDirector(data, highlights), own, main: own, id: info.id || 'race', cut: false,
         title: duel ? String(data.info.title) : '', tip: new Date(info.date || Date.now()).toLocaleString(),
@@ -111876,6 +111877,9 @@ const { NOBODY } = __mod_raceField;
 const GAP_M = 10, AFTER = 2.5, TIER = 'average_consistent';        // m, s of the race after its end; the tier only chooses the friend's helmet
 
 const freshState = () => ({ phase: 'GRID_LINEUP', phaseClock: 0, clock: 0, step: 0, qualifying: false, qualiRemaining: 0, lit: 0, green: false, raceStart: null, finalLapShown: false, results: null, playerAutopilot: false, cue: '', gridOrder: [], contacts: 0 });
+/** The strength that has the name of a rank (js/challengecards.js RANKS): whoever has it gets the colour of those bots beside his name. null: not known (racer.rank). */
+const RANK_TIERS = new Map([[0, 'complete_noob'], [2, 'slow_consistent'], [3, 'average_consistent'], [4, 'fast_inconsistent'], [5, 'pro_consistent']]);
+const tierOfRank = (rank) => RANK_TIERS.get(rank) || null;
 /** The racer of Race Mode for kart `id` of the simulation (0 host, 1 and 2 guests): the player is 0, then his friends, the bots keep their numbers. */
 const seenAs = (id, side, P = 2) => (id >= P ? id : id === side ? 0 : id < side ? id + 1 : id);
 /** And back: which kart of the simulation racer k is. */
@@ -111961,8 +111965,9 @@ function follow(c, phase) {
   });
 }
 
-function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, watch = null }) {
+function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, watch = null, ranks = [] }) {
   const P = sim.players, seen = (id) => seenAs(id, side, P), names = [].concat(him), S = freshState(), racers = racersOf(names, people, sim.racers.map((_, k) => sim.racers[kartOf(k, side, P)].kart)), order = [], label = {};
+  ranks.forEach((q, k) => { if (q) racers[k].rank = q; });
   const tape = createRaceRecorder(label), hooks = tape.hooks({}), emit = (type, d) => { if (!sim.qualifying) hooks.onEvent(type, d); if (watch) watch.event(type, d); };
   const c = createFollowed({ sim, side, grid, laps, racers, S, order, emit, lamps: (lit, green) => { if (!sim.qualifying) hooks.startingLights.setState(lit, green); } });
   const events = createRaceEvents({ racers, frame: sim.frame, state: S, progressOf: (f) => sim.progress(c.of(f)), emit }), impacts = createImpacts({ racers, state: S, emit });
@@ -111995,7 +112000,7 @@ function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, w
     if (later && sim.tick >= later.tick) { sim.load(later.state); later = null; }
     sim.step(...peer.inputsAt(sim.tick));
     if (sim.over && endAt === Infinity) endAt = sim.clock + AFTER;
-    if (sim.over && !S.results) S.results = sim.classification().map((r, k) => { const f = racers[seen(r.id)]; return { position: k + 1, name: f.name, short: f.short, tierId: f.tierId, zone: f.zone, isPlayer: f.isPlayer, id: f.id, number: f.number, colour: f.colour, laps: r.laps, bestLap: r.best > 0 ? r.best : null, totalTime: r.finishT < 0 ? null : r.finishT + r.penalty, penalty: r.penalty, offences: r.offences, qualiRank: f.qualiRank, dnf: sim.lost(r) }; });
+    if (sim.over && !S.results) S.results = sim.classification().map((r, k) => { const f = racers[seen(r.id)]; return { position: k + 1, name: f.name, short: f.short, tierId: f.tierId, zone: f.zone, rank: f.rank, isPlayer: f.isPlayer, id: f.id, number: f.number, colour: f.colour, laps: r.laps, bestLap: r.best > 0 ? r.best : null, totalTime: r.finishT < 0 ? null : r.finishT + r.penalty, penalty: r.penalty, offences: r.offences, qualiRank: f.qualiRank, dnf: sim.lost(r) }; });
     const first = S.phase !== 'RACE_FINISH';
     follow(c, sim.over ? 'RACE_FINISH' : sim.started ? 'RACE_ACTIVE' : 'START_SEQUENCE');
     if (sim.over && first) emit('results', { results: S.results });
@@ -112026,7 +112031,7 @@ function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, w
   return film;
 }
 
-return { freshState, seenAs, kartOf, racersOf, racerOf, createFollowed, follow, createDuelTape };
+return { freshState, tierOfRank, seenAs, kartOf, racersOf, racerOf, createFollowed, follow, createDuelTape };
 })();
 
 const __mod_duelcore = (() => {
@@ -112675,7 +112680,8 @@ function createDuelPact({ room, now, deal, front, pack, read, on }) {
   function agree() {
     if (!lead() || !running || !(wish > now()) || !others().length || others().some((p) => !(of(p).wish > now()))) return;
     const same = plan.seats.join() === room.ids.join(), first = front(same);
-    if (next || !same) { announce(first, next || plan.q); return; }
+    const q = next || plan.q;
+    if (next || !same || (q.field && q.field.surprise)) { announce(first, q); return; }        // (a surprise grid: other bots every time, so everybody enters anew)
     n++; anew(true); told = now(); plan = { ...plan, n, front: first };
     const at = now() + LEAD_IN;
     room.all({ t: 'again', n, front: first, at }); on.again(first, at);
@@ -112871,8 +112877,9 @@ const { createDuelSim, DUEL_RULES, TICK_HZ } = __mod_duelsim;
 const { createDuelPeer } = __mod_duelcore;
 const { createBotHeads, castField, castSeed, fieldFor, reseat, fieldText, gridOf, packField, readField, seedOf: whoOf, MAX_PLAYERS, PLAYER_COLOURS, QUALIS } = __mod_duelbots;
 const { tierName } = __mod_raceField;
+const { zoneSign } = __mod_zoneSign;
 const { createFieldSetup, helmetOf } = __mod_duelgrid;
-const { createDuelTape, createFollowed, racersOf, seenAs, kartOf, freshState, follow } = __mod_dueltape;
+const { createDuelTape, createFollowed, racersOf, seenAs, kartOf, freshState, follow, tierOfRank } = __mod_dueltape;
 const { createDuelRoom } = __mod_duelroom;
 const { createDuelNet } = __mod_duelnet;
 const { createDuelPact } = __mod_duelpact;
@@ -112897,6 +112904,7 @@ const { encode, findDuel, DUEL_LAPS } = __mod_duelcode;
 //   duel.active                      a race of ours is on. Then once a frame: s = duel.step(dt, input) instead of the physics (it returns
 //                                    how far the picture is ahead of them), and duel.shift(pose) for where the own kart is drawn
 // Everything the friend sends is written with textContent only.
+
 
 
 
@@ -112943,11 +112951,12 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 /**
  * The race as js/race/raceMode.js wants to see it: a session with the parts of js/race/raceSession.js that the picture reads.
  * o: what begin() would have given to createRaceSession(). update() after every peer.frame() tells what has happened since.
+ * ranks: the strengths that have the names of their ranks, his own first (js/dueltape.js tierOfRank), or null
  * side: which of the players sits here; him: the names of the others, in the order of seenAs(); wears: what they wear. people: the bots (js/duelbots.js castField), on all sides the same.
  * quali: s of qualifying first. net: { fast(b, side), state(b, side) }; gone(side): the race goes on without him
  * renew({ seed, grid, race }): the same players on the grid again, a new race with a fresh state; what is drawn stays as it is.
  */
-function createDuelSession(o, { side, seed, who = null, grid, laps, quali = 0, race, him, people = [], dirt, net, now, audio, wears = [], watch = null, gone = null }) {
+function createDuelSession(o, { side, seed, who = null, grid, laps, quali = 0, race, him, people = [], dirt, net, now, audio, wears = [], ranks = [], watch = null, gone = null }) {
   // by their numbers on the screen: 0 the player, then his friends, then the bots (seenAs)
   const names = [].concat(him), P = 1 + names.length, N = P + people.length, seen = (id) => seenAs(id, side, P), real = [o.playerKart], dirts = [dirt];
   for (let k = 1; k < N; k++) { real.push(new o.Kart(o.KART)); dirts.push(o.createTyreDirt()); real[k].dirt = dirts[k].dirt; }
@@ -112956,6 +112965,7 @@ function createDuelSession(o, { side, seed, who = null, grid, laps, quali = 0, r
   const views = real.map((k, i) => (i ? Object.create(k) : k));               // the others' karts where they are drawn: everything of the real ones, but the place
   const S = freshState(), racers = racersOf(names, people, views), me = racers[0], order = [];
   wears.forEach((w, k) => { if (w) Object.assign(racers[k + 1], w); });        // (own-look)
+  ranks.forEach((q, k) => { if (q) racers[k].rank = q; });
   let told = null, film = null;                      // what has been told of the race already (js/dueltape.js); the recording
   const emit = (type, d) => { if (o.hooks.onEvent) o.hooks.onEvent(type, d); };
   // hits: heard and felt when they happen for the first time, not again when the race is run again
@@ -112997,7 +113007,7 @@ function createDuelSession(o, { side, seed, who = null, grid, laps, quali = 0, r
     Object.assign(S, freshState());
     told = createFollowed({ sim, side, grid, laps, racers, S, order, emit, lamps: (lit, green) => o.hooks.startingLights.setState(lit, green) });
     const again = createDuelSim({ karts: real.map(() => new o.Kart(o.KART)), dirts: real.map(() => o.createTyreDirt()), fresh: new o.Kart(o.KART), ...stage });
-    film = createDuelTape({ watch, peer, sim: again, side, grid, laps, him: names, people, info: () => ({ ...o.info, friends: names.map((_, k) => (racers[k + 1].look ? { look: racers[k + 1].look } : null)) }) });
+    film = createDuelTape({ watch, peer, sim: again, side, grid, laps, him: names, people, ranks: racers.map((r) => r.rank), info: () => ({ ...o.info, friends: names.map((_, k) => (racers[k + 1].look ? { look: racers[k + 1].look } : null)) }) });
     update(0);
   }
   function place() {
@@ -113356,7 +113366,7 @@ function createDuel(env) {
     if (v) sits(v.key, p);
     pals.set(p, { name: v ? v.name : p === 0 ? cleanName(post ? post.name : asked ? asked.name : '') : '', look: undefined, away: false, film: '' });
     answerLine = null;
-    room.sure({ t: 'look', look: env.look ? env.look() : null }, p);
+    room.sure({ t: 'look', look: env.look ? env.look() : null, rank: env.rank ? env.rank() : null }, p);
     if (document.hidden) room.sure({ t: 'away', on: true }, p);
     if (lead()) tellDeal();
     show('together'); start_();
@@ -113405,7 +113415,7 @@ function createDuel(env) {
       render();
     } else if (pact.heard(m, p)) return;
     else if (m.t === 'watch') { f.film = m.what === 'clip' || m.what === 'replay' ? m.what : ''; room.patient(p, !!f.film); tellCard(); }
-    else if (m.t === 'look' && env.lookOfFriend) f.look = m.look == null ? null : env.lookOfFriend(m.look);        // (own-look: checked there; { look } or null)
+    else if (m.t === 'look') { f.rank = tierOfRank(m.rank); if (env.lookOfFriend) f.look = m.look == null ? null : env.lookOfFriend(m.look); }        // (own-look: checked there; { look } or null)
     else if (m.t === 'away') f.away = m.on === true;
   }
   /** Somebody is gone for everybody. The race goes on with the others; the last one is alone. */
@@ -113440,7 +113450,7 @@ function createDuel(env) {
     let session = null;
     const seat = (b, to, how) => { if (room) room[how](b, q.seats[to]); };
     const ok = drive.race({ own: true, quiet: true, bots: [...names.map(() => TIER), ...people.map((b) => b.tier)], names: [...names, ...people.map((b) => b.name)], people: [...names.map(() => null), ...people], seed, config: { raceLaps: laps }, say: words,
-      session: (o) => (session = createDuelSession(o, { side, seed, who: castSeed(field, deal.id, q.n), grid: gridOf(field, deal.id, q.front, q.n, P), people, laps, quali: env.testQuali != null && field.quali ? env.testQuali : (field.quali || 0) * 60, race: q.n, him: names, dirt: env.playerDirt, net: { fast: (b, to) => seat(b, to, 'fast'), state: (b, to) => seat(b, to, 'state') }, now, audio: env.audio, wears: mates.map((f) => f && f.look), watch: env.laps,
+      session: (o) => (session = createDuelSession(o, { side, seed, who: castSeed(field, deal.id, q.n), grid: gridOf(field, deal.id, q.front, q.n, P), people, laps, quali: env.testQuali != null && field.quali ? env.testQuali : (field.quali || 0) * 60, race: q.n, him: names, dirt: env.playerDirt, net: { fast: (b, to) => seat(b, to, 'fast'), state: (b, to) => seat(b, to, 'state') }, now, audio: env.audio, wears: mates.map((f) => f && f.look), ranks: [tierOfRank(env.rank ? env.rank() : null), ...mates.map((f) => (f && f.rank) || null)], watch: env.laps,
         gone: (s) => { const id = q.seats[s]; if (room && pals.has(id)) room.drop(id); } })) });
     if (ok === false || !session) return false;
     settledT = 0; awayT = 0; said = ''; for (const f of pals.values()) f.film = '';
@@ -113553,6 +113563,12 @@ function createDuel(env) {
   // ------------------------------------------------------------------ the card at the end
   const panel = el('div', 'overlay race-menu'), inner = el('div', 'card'), title = el('h1'), sub = el('p'), table = el('table'), line = el('p', 'note'), nextEl = el('div'), again = button('Again (R)', () => (room ? want() : menu.leave('duel')), true), watch = button('Replay', () => { watching = 'replay'; if (room) room.all({ t: 'watch', what: watching }); env.watch(); }), leave = button('Menu', () => menu.leave('home'));
   panel.id = 'duelCard'; panel.hidden = true; inner.append(title, sub, table, line, nextEl, row(again, watch, leave)); panel.append(inner); document.body.append(panel);
+  /** Beside a name in the result: the colour of the strength (a player: of his rank), and for a bot what he was: with the surprise grid nobody knew. */
+  function mark(cell, f, bot) {
+    const tier = bot ? f.tierId : f.rank, dot = el('i', 'chip'), z = bot ? zoneSign(f.zone) : null;
+    dot.style.background = tier ? helmetOf(tier) : '#' + f.colour.toString(16).padStart(6, '0');
+    cell.prepend(dot); if (bot && tierName(tier) !== f.name) cell.append(el('span', 'tier', ' \u00b7 ' + tierName(tier))); if (z) cell.append(z);
+  }
   function showCard(kind, text = '') {
     card = kind;
     hud.prompt(null); said = '';
@@ -113568,7 +113584,7 @@ function createDuel(env) {
       }
       const many = bots || P > 2, punished = list.some((r) => r.penalty);
       const top = el('tr'); for (const t of [...(many ? ['', ''] : ['']), '', 'Best lap', ...(punished ? ['Penalty'] : [])]) top.append(el('th', '', t)); table.append(top);
-      for (const r of list) { const tr = el('tr', r.id === side ? 'me' : ''), t = total(r); for (const v of [...(many ? ['P' + place(r)] : []), called(r), s.sim.lost(r) ? 'left' : t == null ? 'not finished' : r.laps < list[0].laps ? '+' + (list[0].laps - r.laps) + (list[0].laps - r.laps > 1 ? ' laps' : ' lap') : ft(t), r.best > 0 ? ft(r.best) : '-', ...(punished ? [r.penalty ? '+' + r.penalty + ' s' : '-'] : [])]) tr.append(el('td', '', v)); if (bots && r.id < P && r.id !== side) tr.className = 'friend'; table.append(tr); }
+      for (const r of list) { const tr = el('tr', r.id === side ? 'me' : ''), t = total(r); for (const v of [...(many ? ['P' + place(r)] : []), called(r), s.sim.lost(r) ? 'left' : t == null ? 'not finished' : r.laps < list[0].laps ? '+' + (list[0].laps - r.laps) + (list[0].laps - r.laps > 1 ? ' laps' : ' lap') : ft(t), r.best > 0 ? ft(r.best) : '-', ...(punished ? [r.penalty ? '+' + r.penalty + ' s' : '-'] : [])]) tr.append(el('td', '', v)); if (bots && r.id < P && r.id !== side) tr.className = 'friend'; mark(tr.children[many ? 1 : 0], s.racers[seenAs(r.id, side, P)], r.id >= P); table.append(tr); }
       table.className = many ? 'field' : '';
     } else title.textContent = text;
     panel.hidden = false;
@@ -113927,7 +113943,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 26, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 27, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -124797,6 +124813,7 @@ const duel = createDuel({
   daylight: () => settings.daylight, lights: Object.fromEntries(Object.entries(DAYLIGHT).map(([id, d]) => [id, d.label])), copy: (text) => share.put(text), busy: () => running || replayActive || replayOpening || contextLost, page: () => update.page,
   keep: (tape, summary) => races.add(tape, summary), watch: () => openRaceReplay(), replaying: () => replayActive, leaveReplay: () => exitReplay(), newer: () => update.offer(),
   laps: raceLaps.duel, look: () => ownLook.packed, lookOfFriend,      // (own-look: what the two wear)
+  rank: () => standing(PATH, (id) => challenges.store.best(id), challenges.store.title).title,
   ...(window.__exposeGame ? { ice: window.__duelIce, testLaps: window.__duelLaps, testQuali: window.__duelQuali } : null),
 });
 menu.addMode(duel.mode);
