@@ -327,11 +327,10 @@
   :is(#grid, .gridset) .row { display: flex; gap: .6rem; align-items: stretch; margin-bottom: .7rem; }
   :is(#grid, .gridset) .fieldctl { flex: 1; flex-direction: column; gap: .3rem; min-width: 0; } :is(#grid, .gridset) .fieldctl .tile { width: auto; background: var(--bg-2); min-height: 3.6rem; }
   #grid .btn { padding: .45rem .8rem; font-size: .92rem; }
-  :is(#grid, .gridset) .chips { flex: none; width: 15rem; grid-template-columns: 1fr 1fr; gap: .3rem; }
-  :is(#grid, .gridset) .chips button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .3rem; padding: .3rem; }
+  :is(#grid, .gridset) .chips { flex: none; width: 13rem; grid-template-columns: 1fr; gap: .3rem; }
+  :is(#grid, .gridset) .chips button { display: flex; align-items: center; justify-content: flex-start; gap: .6rem; padding: .3rem .7rem; text-align: left; }
   :is(#grid, .gridset) .chips .pic { display: flex; } :is(#grid, .gridset) .chips .pic i { width: 1.25rem; margin-right: -.3rem; } :is(#grid, .gridset) .chips .pic i:last-child { margin-right: 0; }
   :is(#grid, .gridset) .chips .is-star .pic i:first-child { width: 1.75rem; margin: -.3rem .3rem 0 0; background: #5b6df0; } :is(#grid, .gridset) .chips .is-hotheads .pic i { transform: rotate(-9deg); margin-right: -.55rem; } :is(#grid, .gridset) .chips .is-hotheads .pic i:last-child { margin-right: 0; }
-  :is(#grid, .gridset) .chips .rnd .pic i { background: linear-gradient(120deg, #2fd47a, #2fa8ff 50%, #e8432e); }
   #grid .gridrow { display: flex; align-items: center; gap: .8rem; min-height: 2.2rem; margin-bottom: .6rem; }
   :is(#grid, .gridset) .seg { grid-template-columns: 7rem 6rem 6rem; }
   /* one box on the asphalt for each driver, two columns staggered */
@@ -339,11 +338,11 @@
   :is(#grid, .gridset) .slot { position: relative; display: flex; align-items: center; height: 2.15rem; border: .12rem solid #c9c6bb; border-bottom-color: transparent; border-radius: .1rem; background: var(--panel-solid); }
   :is(#grid, .gridset) .slot:nth-child(even) { top: .8rem; }
   :is(#grid, .gridset) .slot.you { background: #3b2c10; }
-  :is(#grid, .gridset) .who { position: relative; flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: .25rem; padding: 0 1rem 0 .5rem; white-space: nowrap; }
+  :is(#grid, .gridset) .who { position: relative; flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: .2rem; padding: 0 .95rem 0 .5rem; white-space: nowrap; }
   :is(#grid, .gridset) .who i { flex: none; width: 1.15rem; margin-right: .05rem; }
-  :is(#grid, .gridset) .who .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 700 1rem/1.3 var(--font); font-stretch: 82%; }
+  :is(#grid, .gridset) .who .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 700 1rem/1.3 var(--font); font-stretch: 79%; }
   :is(#grid, .gridset) .who .tier { font: 600 .9rem/1.3 var(--font); font-stretch: 80%; color: var(--text); color: color-mix(in srgb, var(--c) 55%, var(--text)); }
-  :is(#grid, .gridset) .who .tier:not(:empty)::before { content: "\B7"; margin-right: .3rem; color: var(--muted); }
+  :is(#grid, .gridset) .who .tier:not(:empty) { margin-left: .1rem; } :is(#grid, .gridset) .who .zone { width: .6rem; margin: 0; }
   :is(#grid, .gridset) .strength { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0; border: 0; padding: 0; color: transparent; font-size: .9rem; cursor: pointer; border-radius: .05rem;
     background: conic-gradient(from -45deg at 50% 100%, var(--muted) 90deg, transparent 0) right .4rem center / .6rem .3rem no-repeat; }
   :is(#grid, .gridset) :where(.strength) option { color: var(--text); background: var(--panel-solid); }
@@ -85538,7 +85537,7 @@ const SKILL_TIERS = {
     },
   },
   pro_consistent: {
-    label: 'Pro (consistent)', short: 'PRO', colour: 0xd0d4da, target: [49.0, 49.9],
+    label: 'Pro', short: 'PRO', colour: 0xd0d4da, target: [49.0, 49.9],
     pace: 0.983, paceSigma: 0.007, cornerSigma: 0.012, brakeG: 0.52, brakeCap: 0.9, feedforward: true,
     lineBlend: 0, lineWander: 0.07, apexMiss: 0.07, thrGain: 1.4, brkGain: 0.5, thrRate: 12, maxThrottle: 1,
     steerNoise: 0.004, lookTight: 1.0, kPsi: 2.2, kR: 0.1, lcGain: 0.55, ffKb: 0.4, mistake: { chance: 0.015, size: 0.5 }, reaction: [0.2, 0.32], launchBounce: 0.5, aggression: 0.75, lockReact: 0.06, draft: true,
@@ -85547,7 +85546,7 @@ const SKILL_TIERS = {
     manners: { react: 0.25, foresee: 0.7, run: 0, gap: 0.35, see: 0.35, room: 0.1, catch: 0.9, yield: 0.3, wait: 3 },
   },
   fast_inconsistent: {
-    label: 'Fast (inconsistent)', short: 'FST', colour: 0xe8432e, target: [49.2, 52.3],
+    label: 'Fast', short: 'FST', colour: 0xe8432e, target: [49.2, 52.3],
     pace: 0.983, paceSigma: 0.016, cornerSigma: 0.034, brakeG: 0.5, brakeCap: 0.94, feedforward: true,
     lineBlend: 0, lineWander: 0.2, apexMiss: 0.22, thrGain: 1.8, brkGain: 0.65, thrRate: 14, maxThrottle: 1,
     steerNoise: 0.012, lookTight: 0.9, kPsi: 2.2, kR: 0.1, lcGain: 0.55, ffKb: 0.4, mistake: { chance: 0.06, size: 1.0 }, reaction: [0.18, 0.4], launchBounce: 0.25, aggression: 1.0, lockReact: 0.12, draft: true,
@@ -85556,7 +85555,7 @@ const SKILL_TIERS = {
     manners: { react: 0.25, foresee: 0.65, run: 0, gap: 0.3, see: 0.25, room: 0.05, catch: 0.6, yield: 0.5, wait: 2.5 },
   },
   average_consistent: {
-    label: 'Average (mostly in control)', short: 'AVG', colour: 0x2fa8ff, target: [50.7, 52.4],
+    label: 'Average', short: 'AVG', colour: 0x2fa8ff, target: [50.7, 52.4],
     pace: 0.942, paceSigma: 0.006, cornerSigma: 0.012, brakeG: 0.42, brakeCap: 0.85, feedforward: false,
     lineBlend: 0.12, lineWander: 0.12, apexMiss: 0.08, thrGain: 1.0, brkGain: 0.45, thrRate: 6, maxThrottle: 1,
     steerNoise: 0.006, lookTight: 1.0, mistake: { chance: 0.018, size: 0.5 }, reaction: [0.28, 0.45], launchBounce: 0.05, aggression: 0.5, lockReact: 0.15,
@@ -85565,7 +85564,7 @@ const SKILL_TIERS = {
     manners: { react: 0.32, foresee: 0.9, run: 0.3, gap: 0.4, see: 0.25, room: 0.1, catch: 0.7, yield: 1, wait: 3 },
   },
   slow_consistent: {
-    label: 'Slow (timid)', short: 'SLO', colour: 0x2fd47a, target: [52.0, 55.5],
+    label: 'Slow', short: 'SLO', colour: 0x2fd47a, target: [52.0, 55.5],
     pace: 0.980, paceSigma: 0.006, cornerSigma: 0.012, brakeG: 0.4, brakeCap: 0.75, feedforward: false,
     lineBlend: 0.4, lineWander: 0.1, apexMiss: 0.08, thrGain: 0.7, brkGain: 0.4, thrRate: 3, maxThrottle: 1,
     steerNoise: 0.004, lookTight: 1.1, mistake: { chance: 0.015, size: 0.5 }, reaction: [0.35, 0.6], launchBounce: 0.01, aggression: 0.25, lockReact: 0.2,
@@ -85573,8 +85572,9 @@ const SKILL_TIERS = {
     cleanliness: [0.5, 0.95],
     manners: { react: 0.35, foresee: 0.9, run: 0.3, gap: 0.35, see: 0.25, room: 0.1, catch: 0.6, yield: 0.6, wait: 2 },
   },
+  // (for the player he is a Slow, too: the wild one who spins, beside the timid one above. js/race/raceField.js strengthOfTier)
   bad_inconsistent: {
-    label: 'Bad (inconsistent)', short: 'BAD', colour: 0xffc21a, target: [52.2, 56.6],
+    label: 'Slow', short: 'SLO', colour: 0x2fd47a, target: [52.2, 56.6],
     pace: 0.884, paceSigma: 0.032, cornerSigma: 0.044, brakeG: 0.44, brakeCap: 1.02, feedforward: false,
     lineBlend: 0.2, lineWander: 0.45, apexMiss: 0.4, thrGain: 1.5, brkGain: 0.8, thrRate: 9, maxThrottle: 1,
     steerNoise: 0.02, lookTight: 0.85, mistake: { chance: 0.09, size: 1.5 }, reaction: [0.25, 0.7], launchBounce: 0, aggression: 0.7, lockReact: 0.3,
@@ -85583,7 +85583,7 @@ const SKILL_TIERS = {
     manners: { react: 0.45, foresee: 0.6, run: 0.3, gap: 0.2, see: 0.12, room: 0, catch: 0.4, yield: 0.5, wait: 1.5 },
   },
   complete_noob: {
-    label: 'Complete noob', short: 'NOB', colour: 0xb86bff, target: [54.0, 60.5],
+    label: 'Noob', short: 'NOB', colour: 0xb86bff, target: [54.0, 60.5],
     pace: 0.909, paceSigma: 0.052, cornerSigma: 0.055, brakeG: 0.5, brakeCap: 0.98, feedforward: false,
     lineBlend: 0.45, lineWander: 0.6, apexMiss: 0.55, thrGain: 0.9, brkGain: 1.1, thrRate: 2.2, maxThrottle: 0.94,
     steerNoise: 0.03, lookTight: 0.8, mistake: { chance: 0.12, size: 1.8 }, reaction: [0.4, 1.1], launchBounce: 0, aggression: 0.3, lockReact: 0.5,
@@ -88251,6 +88251,20 @@ const MIND = {
 /** What the day (js/race/startPlan.js formOf) moves: shares of the tier's spread from lap to lap and from corner to corner, of his patience; confidence. */
 const TODAY = { pace: 0.8, wait: 0.35, base: 0.06, corner: 0.5 };
 
+/** The normal draw every character begins with. */
+const bell = (dice) => { let u = 0; while (u === 0) u = dice(); return clamp(Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * dice()), -2.6, 2.6); };
+/**
+ * A slow (0), an average (1) or a fast one (2) of his strength: his talent (who.flair), in thirds. seed: the driver's own (js/race/startPlan.js botSeed, or
+ * opts.characters of js/race/raceSession.js). It is only read here, nothing is drawn for it: the drivers are the ones they always were.
+ */
+const zoneOf = (seed) => { const g = bell(mulberry32((seed ^ 0x1f83d9ab) >>> 0)); return g < -0.4307 ? 0 : g > 0.4307 ? 2 : 1; };
+
+/** In a race that shows the zones (js/race/raceSession.js zones, js/duelbots.js): share of pace on top of his talent, slow, average, fast. The quick strengths differ too
+ *  little by talent alone (0.1 s, tools/bot_zones.mjs) for a sign to be true. */
+const ZONE_PACE = { fast_inconsistent: [-0.022, 0, 0], pro_consistent: [-0.007, 0, 0.003] };
+/** The numbers of a strength (SKILL_TIERS) for one of its zones. */
+const zoned = (tierId, tier, zone) => (zone == null || !ZONE_PACE[tierId] || !ZONE_PACE[tierId][zone] ? tier : { ...tier, pace: tier.pace * (1 + ZONE_PACE[tierId][zone]) });
+
 /** Traits a regular can bring along (self), beside `corner`. */
 const TRAITS = ['flair', 'nerve', 'greed', 'temper', 'control', 'raw', 'tau', 'base', 'wait', 'plan', 'cover'];
 
@@ -88265,7 +88279,7 @@ function createTemperament({ tierId, seed = 1, corners = 0, self = null, day = n
   const T = TEMPER[tierId] === undefined ? TEMPER.average_consistent : TEMPER[tierId], cold = T === null;
   const rand = mulberry32((seed ^ 0x1f83d9ab) >>> 0), chance = day ? day.rand : rand;
   let dice = self && self.seed != null ? mulberry32((self.seed ^ 0x1f83d9ab) >>> 0) : rand;       // (until his character is drawn)
-  const gauss = () => { let u = 0; while (u === 0) u = dice(); return clamp(Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * dice()), -2.6, 2.6); };
+  const gauss = () => bell(() => dice());
   const draw = (r) => r[0] + (r[1] - r[0]) * 0.5 * (dice() + dice());
   const who = cold
     ? { flair: 0, pace: 1, raw: 0, tau: 1, base: 1, nerve: 1, greed: 1, temper: 0.5, control: 1, wait: 0, plan: 1, cover: 1, fighter: false, corner: new Float64Array(corners).fill(1) }
@@ -88429,7 +88443,7 @@ function createTemperament({ tierId, seed = 1, corners = 0, self = null, day = n
   return m;
 }
 
-return { TEMPER, LEAN, leanOf, MIND, createTemperament };
+return { TEMPER, LEAN, leanOf, MIND, zoneOf, zoned, createTemperament };
 })();
 
 const __mod_startPlan = (() => {
@@ -92621,7 +92635,7 @@ return { BOUNCE, bounceStroke, bounceHelp };
 })();
 
 const __mod_raceField = (() => {
-const { SKILL_TIERS, RACE_SESSION } = __mod_raceConfig;
+const { SKILL_TIERS, SKILL_TIER_IDS, RACE_SESSION } = __mod_raceConfig;
 const { mulberry32 } = __mod_geo;
 // js/race/raceField.js - who is in a race: first names for the bots, ready-made fields, the starting order, and the
 // groups qualifying is released in. Pure JS (no three.js, no DOM).
@@ -92673,10 +92687,27 @@ function crowded(out, k) {
 const KINDS = [['italian', 0.52], ['foreign', 0.29], ['nickname', 0.19]];
 const STAR = 'verstappen';
 
-/** The tier in one word, as it is written beside a name. */
-function tierName(id) {
-  if (id === 'complete_noob') return 'Noob';
-  return SKILL_TIERS[id] ? SKILL_TIERS[id].label.replace(/ \(.*\)$/, '') : '';
+/** The strength in one word, as it is written beside a name: the names of the player's ranks, and Verstappen. */
+const tierName = (id) => (SKILL_TIERS[id] ? SKILL_TIERS[id].label : '');
+/** What can be chosen. A Slow is one of two kinds, the timid one or the wild one who spins: `drawTier` says which. */
+const STRENGTH_TIERS = SKILL_TIER_IDS.filter((id) => id !== 'bad_inconsistent');
+const strengthOfTier = (id) => (id === 'bad_inconsistent' ? 'slow_consistent' : id);
+const drawTier = (id, rand = Math.random) => (id === 'slow_consistent' && rand() < 0.5 ? 'bad_inconsistent' : id);
+/** Two fields alike for the player? */
+const sameField = (a, b) => a.map(strengthOfTier).join() === b.map(strengthOfTier).join();
+
+// The surprise grid: nobody knows who is there until the result. Shares as in the ranks of the players (tools/challenges/bell.mjs), Verstappen now and then.
+const CROWD = [['average_consistent', 0.42], ['slow_consistent', 0.16], ['bad_inconsistent', 0.13], ['fast_inconsistent', 0.17], ['pro_consistent', 0.07], ['complete_noob', 0.05]], HE_COMES = 0.1;
+/** The colour of a helmet that says nothing. */
+const NOBODY = 0x9a9c98;
+const newCharacters = (count, rand = Math.random) => Array.from({ length: count }, () => Math.floor(rand() * 4294967296));
+/** { tiers, names, characters, guises }: names: Verstappen has an ordinary one; guises: the strength each is dressed as (his clothes and helmet must not tell either). */
+function surpriseField(count, rand = Math.random) {
+  const one = () => { let u = rand(); for (const [id, share] of CROWD) { if (u < share) return id; u -= share; } return CROWD[0][0]; };
+  let tiers; do tiers = Array.from({ length: count }, one); while (count > 3 && tiers.some((t) => tiers.filter((q) => q === t).length > 0.7 * count));       // (a mix, never nearly all alike)
+  const guises = Array.from({ length: count }, one);
+  if (count && rand() < HE_COMES) tiers[Math.floor(rand() * count)] = STAR;
+  return { tiers, names: randomNames(count, rand), characters: newCharacters(count, rand), guises };
 }
 
 const pick = (list, rand) => list[Math.floor(rand() * list.length)];
@@ -92760,10 +92791,10 @@ function fixOrder(order, karts) {
   for (let id = 0; id < karts; id++) if (!out.includes(id)) out.push(id);
   return out;
 }
-/** The k-th driver (from 0) of `count` leaves: he goes behind the ones who take part, in { tiers, names, order } alike. */
-function withoutDriver({ tiers, names, order }, k, count) {
+/** The k-th driver (from 0) of `count` leaves: he goes behind the ones who take part, in { tiers, names, order, characters (or none) } alike. */
+function withoutDriver({ tiers, names, order, characters }, k, count) {
   const back = (l) => { const out = l.slice(); out.splice(count - 1, 0, out.splice(k, 1)[0]); return out; };
-  return { tiers: back(tiers), names: back(names), order: order.map((id) => (id === k + 1 ? count : id > k + 1 && id <= count ? id - 1 : id)) };
+  return { ...(characters ? { characters: back(characters) } : null), tiers: back(tiers), names: back(names), order: order.map((id) => (id === k + 1 ? count : id > k + 1 && id <= count ? id - 1 : id)) };
 }
 /** The order with racer `id` at place `to` (0 = pole); the others close up. */
 function moveInOrder(order, id, to) {
@@ -92787,7 +92818,27 @@ function byPace(racers, rand) {
   return shuffle(racers.slice(), rand).sort((a, b) => pace(a) - pace(b));
 }
 
-return { DRIVER_NAMES, nameSex, tierName, shuffle, listedNames, randomNames, fieldNames, FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, fixOrder, withoutDriver, moveInOrder, releaseGroups, byPace };
+return { DRIVER_NAMES, nameSex, tierName, STRENGTH_TIERS, strengthOfTier, drawTier, sameField, NOBODY, newCharacters, surpriseField, shuffle, listedNames, randomNames, fieldNames, FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, fixOrder, withoutDriver, moveInOrder, releaseGroups, byPace };
+})();
+
+const __mod_zoneSign = (() => {
+
+// js/race/zoneSign.js - the small sign beside a bot: one, two or three bars for a slow, an average or a fast one of his strength (zoneOf in js/race/temperament.js). DOM only.
+const SAID = ['a slow one', 'an average one', 'a fast one'];
+const LOOK = `
+  .zone { flex: none; display: inline-block; width: .72rem; height: .72rem; margin: 0 .1rem; vertical-align: -.02rem; --z1: #6a6c6a; --z2: #6a6c6a;
+    background: linear-gradient(currentColor 0 0) 0 100% / .18rem 40% no-repeat, linear-gradient(var(--z1) 0 0) 50% 100% / .18rem 70% no-repeat, linear-gradient(var(--z2) 0 0) 100% 100% / .18rem 100% no-repeat; }
+  .zone[data-z="1"], .zone[data-z="2"] { --z1: currentColor; } .zone[data-z="2"] { --z2: currentColor; }
+`;
+/** zone: 0 slow, 1 average, 2 fast; anything else: nothing to show (null). */
+function zoneSign(zone) {
+  if (!SAID[zone]) return null;
+  if (!document.getElementById('zoneCss')) { const s = document.createElement('style'); s.id = 'zoneCss'; s.textContent = LOOK; document.head.append(s); }
+  const e = document.createElement('span'); e.className = 'zone'; e.dataset.z = String(zone); e.title = SAID[zone]; e.role = 'img'; e.ariaLabel = SAID[zone];
+  return e;
+}
+
+return { zoneSign };
 })();
 
 const __mod_lookTable = (() => {
@@ -93185,7 +93236,8 @@ const { createMarshalTeam, TEAM } = __mod_marshalTeam;
 const { recoveredAt } = __mod_jolt;
 const { BOUNCE, bounceHelp } = __mod_launchBounce;
 const { castPeople } = __mod_wardrobe;
-const { fieldNames, fixOrder, releaseGroups, byPace } = __mod_raceField;
+const { TEMPER, zoneOf, zoned } = __mod_temperament;
+const { NOBODY, fieldNames, fixOrder, releaseGroups, byPace } = __mod_raceField;
 const { RACE_ZONES, RACE_SESSION, SKILL_TIERS, SKILL_TIER_IDS, RACE_TRACK_LIMITS, RACECRAFT, hisNumber } = __mod_raceConfig;
 const { paramsOf } = __mod_kartLottery;
 const { botSeed, dayStream, formOf, planStarts } = __mod_startPlan;
@@ -93259,6 +93311,7 @@ const { STRICT, tellTrouble } = __mod_steady;
 
 
 
+
 const CONTROL_EVERY = 4;          // physics steps per control step (240 Hz physics, 60 Hz driver)
 const OFFTRACK_MU = 0.8;          // the game's track-limits rule (js/main.js)
 const LAP_MIN_FRACTION = 0.75;
@@ -93266,7 +93319,7 @@ const LIM = RACE_TRACK_LIMITS, SKIP = LIM.skipMetres;
 /** A rolling start: the share of the line's speed; from which input on it is his; m after the line where it is his in any case. */
 /** driveOn(): who drives the player's kart then, how carefully, and how quickly his hands and feet may take over (per s, for so many s). */
 const DRIVE_ON = { tier: 'average_consistent', clean: 1, calm: { aggression: 0.15, manners: { gap: 1.1, foresee: 1, run: 0, wait: 5 } }, hands: 5, feet: 4, seconds: 1 };
-const ROLLING_START = { share: 0.97, steer: 0.02, foot: 0.02, settled: 0.6, until: 60, gas: 1 - 1e-9 };      // (gas: full, but not the same number as a pedal at its stop)
+const STEPS_A_SECOND = 240, ROLLING_START = { share: 0.97, steer: 0.02, foot: 0.02, settled: 0.6, until: 60, gas: 1 - 1e-9 };      // (gas: full, but not the same number as a pedal at its stop)
 const CP_STEP = 25;               // m between the checkpoints the race gaps are measured at
 const num = (v) => (Number.isFinite(v) ? v : 0);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -93316,8 +93369,13 @@ function sanitizeTiers(tiers) {
  *                         in the order of opts.grid, from the front. No lights: every kart rolls from the first step on, in RACE_ACTIVE. The
  *                         player's kart is on full throttle and on its line until he steers or presses a pedal (keepRolling), at the latest until the
  *                         first corner. Only without qualifying; state.rolling is true then. resetPlayer gets the speed as a fourth argument
+ *   opts.runUp            s before a rolling start in which every kart comes along its line at its speed, to be exactly on its place then: nobody drives,
+ *                         nothing counts, the start itself is the same as without. state.runUp: what is left of it, s (else 0); 'runUp' is emitted
  *   opts.people           regulars instead of strangers (race night), or nothing: people[k] drives as racer k + 1:
  *                         { number, look, tint, clean: 0..1, self }; self: js/race/temperament.js. His tier and name stand in bots and names
+ *   opts.characters       what makes the k-th bot who he is, a whole number each (instead of js/race/startPlan.js botSeed), or null
+ *   opts.zones            true: racer.zone (0 slow, 1 average, 2 fast one of his strength) is there to be shown, and counts (js/race/temperament.js zoned)
+ *   opts.guises           a surprise grid: nobody's strength shows (racer.hidden) until the result; the strengths they are dressed as (racer.guise)
  *   opts.day              how it goes today, a whole number (js/race/startPlan.js): opts.seed says who is there, where he stands and what the weather does, the day how
  *                         everybody starts, feels and drives, and when the lights go out. Null: all of it comes from the seed, as in the races of before
  *   opts.seed, opts.config (overrides of RACE_SESSION), opts.hooks { marshal, startingLights, onEvent }
@@ -93358,13 +93416,14 @@ function createRaceSession(opts) {
 
   // ---------------------------------------------------------------- racers
   const tiers = sanitizeTiers((opts.bots || []).slice(0, cfg.maxBots));
-  const names = fieldNames(tiers, opts.names, opts.seed >>> 0);
+  const names = opts.guises ? opts.names : fieldNames(tiers, opts.names, opts.seed >>> 0);
   const racers = [];
   const nCP = Math.ceil(((cfg.raceLaps + 2) * L) / CP_STEP) + 4;
   const personOf = (k) => (opts.people && opts.people[k - 1]) || null;          // (k: racer id)
   function addRacer(isPlayer, tierId, k) {
     const who = isPlayer ? null : personOf(k);
-    const tier = tierId ? SKILL_TIERS[tierId] : null, drawn = (opts.lottery && opts.lottery.karts[racers.length]) || null;     // opts.lottery: the drawn karts of a rental day (js/race/kartLottery.js)
+    const made = opts.characters && Number.isInteger(opts.characters[k - 1]) ? opts.characters[k - 1] >>> 0 : botSeed(opts.seed, k), zone = tierId && opts.zones && TEMPER[tierId] ? zoneOf(made) : null, hidden = !!tierId && !!opts.guises;
+    const tier = tierId ? zoned(tierId, SKILL_TIERS[tierId], zone) : null, drawn = (opts.lottery && opts.lottery.karts[racers.length]) || null;     // opts.lottery: the drawn karts of a rental day (js/race/kartLottery.js)
     const kart = isPlayer ? opts.playerKart : new opts.Kart(paramsOf(KART, drawn && drawn.fault));      // (the player's was fitted by js/race/raceMode.js)
     const dirt = isPlayer ? null : opts.createTyreDirt();
     if (dirt) kart.dirt = dirt.dirt;
@@ -93372,12 +93431,12 @@ function createRaceSession(opts) {
     if (!isPlayer && weather) weather.fit(kart);
     const tyres = !isPlayer && weather ? weather.createTyres() : null;
     const r = {
-      id: racers.length, isPlayer, tierId: tierId || null, tier,
-      name: isPlayer ? 'You' : names[k - 1], short: isPlayer ? 'YOU' : who ? '' : tier.short,        // (everybody knows how quick a regular is)
-      number: isPlayer ? 7 : (who && who.number) || (tierId === 'verstappen' ? hisNumber(opts.seed) : 10 + k),
-      colour: isPlayer ? 0xff4f00 : tier.colour,
+      id: racers.length, isPlayer, tierId: tierId || null, tier, zone, ...(hidden ? { hidden, guise: opts.guises[k - 1] } : null),
+      name: isPlayer ? 'You' : names[k - 1], short: isPlayer ? 'YOU' : who || hidden ? '' : tier.short,        // (everybody knows how quick a regular is)
+      number: isPlayer ? 7 : (who && who.number) || (tierId === 'verstappen' && !hidden ? hisNumber(opts.seed) : 10 + k),
+      colour: isPlayer ? 0xff4f00 : hidden ? NOBODY : tier.colour,
       kart, dirt, tyres, lottery: drawn,
-      ai: isPlayer ? null : createAIRacer({ frame, ...wayOf(tier), tierId, tier, KART, seed: botSeed(opts.seed, k), grip, tyres, day: todayOf(k), ...(who ? { self: who.self || null, cleanliness: who.clean ?? null } : null) }),
+      ai: isPlayer ? null : createAIRacer({ frame, ...wayOf(tier), tierId, tier, KART, seed: made, grip, tyres, day: todayOf(k), ...(who ? { self: who.self || null, cleanliness: who.clean ?? null } : null) }),
       transit: createTransit(KART),
       ctl: 'hold', input: { steer: 0, throttle: 0, brake: 1 },
       pos: { i: 0, s: 0, n: 0 }, prevS: 0, prevX: 0, prevZ: 0, far: 0, backCross: 0, crossings: 0,
@@ -93478,6 +93537,33 @@ function createRaceSession(opts) {
     emit('control', { autopilot: on, reason: why || '' });
   }
 
+  /** The way of a kart to its place of a rolling start, step by step, from the end back: on its line, at its share of the line's speed. */
+  function comeUp(r, s, off, share) {
+    const n = Math.round(opts.runUp * STEPS_A_SECOND), way = r.way = { n, x: new Float64Array(n + 1), z: new Float64Array(n + 1), v: new Float64Array(n + 1), psi: new Float64Array(n + 1), off, share, s };
+    const at = (a, m) => { const q = (((m / baseLine.ds) % baseLine.M) + baseLine.M) % baseLine.M, i = Math.floor(q), f = q - i; return a[i] * (1 - f) + a[(i + 1) % baseLine.M] * f; };
+    const spot = (m) => { const w = frame.halfWidth(((m % L) + L) % L) - 0.8; frame.point(((m % L) + L) % L, clamp(at(baseLine.n, m) + off, -w, w), pt); return [pt.x, pt.z]; };
+    let m = s;
+    for (let k = n; k >= 0; k--) { const v = at(baseLine.v, m) * share, [x, z] = spot(m), [x1, z1] = spot(m + 0.6), [x0, z0] = spot(m - 0.6); way.x[k] = x; way.z[k] = z; way.v[k] = v; way.psi[k] = Math.atan2(z1 - z0, x1 - x0); m -= v / STEPS_A_SECOND; }
+  }
+  /** Every kart where it is now on that way; at its end the start as it always was. */
+  function alongRunUp() {
+    for (const r of racers) {
+      const w = r.way, k = Math.max(0, Math.min(w.n, w.n - Math.round(S.runUp * STEPS_A_SECOND))), g = Math.max(0, k - 1), h = Math.min(w.n, k + 1), d = wrapAngle(w.psi[h] - w.psi[g]), long = (h - g) * w.v[k] / STEPS_A_SECOND, gas = r.kart.throttle;
+      if (r.isPlayer) { r.kart.reset(w.x[k], w.z[k], w.psi[k], w.v[k]); r.kart.throttle = gas; } else { r.kart.reset(w.x[k], w.z[k], w.psi[k], w.v[k]); r.kart.throttle = 1; r.input.throttle = 1; r.input.brake = 0; }
+      r.kart.delta = clamp(Math.atan(KART.wheelbase_m * d / Math.max(1e-3, long)), -KART.max_steer_rad, KART.max_steer_rad); r.kart.r = d / Math.max(1e-6, (h - g) / STEPS_A_SECOND);
+      frame.locate(w.x[k], w.z[k], -1, r.pos); r.prevS = r.pos.s; r.prevX = w.x[k]; r.prevZ = w.z[k]; r.speedAlong = w.v[k];
+    }
+  }
+  function endRunUp() {
+    S.runUp = 0;
+    for (const r of racers) {
+      const w = r.way, j = Math.round(w.s / baseLine.ds) % baseLine.M; frame.point(w.s, baseLine.n[j] + w.off, pt);
+      if (r.isPlayer) r.kart.reset(pt.x, pt.z, pt.psi, baseLine.v[j] * w.share); else place(r, pt.x, pt.z, pt.psi, baseLine.v[j] * w.share);
+      if (r.isPlayer) { frame.locate(pt.x, pt.z, -1, r.pos); r.prevS = r.far = r.pos.s; r.prevX = pt.x; r.prevZ = pt.z; markOn(r); }
+      r.input.brake = 0; r.input.throttle = 1; r.way = null;
+    }
+    S.kept = { ...S.kept, steer: true, foot: true, most: 0, was: 0, since: null };          // (whatever he did with the pedal until now: whoever is late has full throttle)
+  }
   function shuffled(list) {
     for (let k = list.length - 1; k > 0; k--) { const j = Math.floor(rand() * (k + 1)); const t = list[k]; list[k] = list[j]; list[j] = t; }
     return list;
@@ -93499,8 +93585,10 @@ function createRaceSession(opts) {
         frame.point(s, baseLine.n[j] + off, pt);
         place(r, pt.x, pt.z, pt.psi, baseLine.v[j] * share);
         r.input.brake = 0; r.input.throttle = 1;
+        if (opts.runUp > 0) comeUp(r, s, off, share);
         if (r.isPlayer) { r.ctl = 'player'; S.kept = { v: r.kart.speed, off: r.pos.n - baseLine.n[j], steer: true, foot: true, most: 0, was: 0, since: null }; }
       });
+      if (opts.runUp > 0) { S.runUp = opts.runUp; alongRunUp(); }
     }
   } else {
     // parking: the quicker drivers in front; the player leads the second group and sees one leave first
@@ -94180,7 +94268,7 @@ function createRaceSession(opts) {
         for (const r of order) if (!r.finished && !r.retired) { r.finished = true; r.finishPos = ++S.finishCount; r.finishTime = null; r.dnf = true; hold(r); }
         updateStandings();
         S.results = order.map((r, k) => ({
-          position: k + 1, name: r.name, short: r.short, tierId: r.tierId, isPlayer: r.isPlayer, id: r.id, number: r.number, colour: r.colour,
+          position: k + 1, name: r.name, short: r.short, tierId: r.tierId, zone: r.zone, isPlayer: r.isPlayer, id: r.id, number: r.number, colour: r.colour,
           laps: r.lapsDone, bestLap: r.bestRaceLap, totalTime: r.finishTime == null ? null : totalOf(r),
           penalty: r.penalty, offences: r.offences, qualiBest: r.bestLap, qualiRank: r.qualiRank, running: !!r.dnf, dnf: r.retired, ...(r.isPlayer ? { word: lastWord() } : null),
         }));
@@ -94301,12 +94389,19 @@ function createRaceSession(opts) {
       return true;
     }
     if (r.ctl === 'grid') { input.brake = 1; return true; }
-    return S.kept ? keepRolling(input) : false;
+    return S.kept && !(S.runUp > 0) ? keepRolling(input) : false;
   }
 
   /** One physics step (after the caller stepped the player's kart and its walls). */
   function step(dt) {
     S.clock += dt;
+    if (S.runUp > 0) {
+      if (S.playerAutopilot) { setPlayerAutopilot(false, 'grid'); updateStandings(); emit('runUp', {}); }
+      S.runUp = Math.max(0, S.runUp - dt); S.step++;
+      if (S.runUp > 1e-6) { alongRunUp(); return; }
+      endRunUp(); S.step = 0;
+      return;
+    }
     afterWalls(player);                     // (the caller has just resolved them, after session.beforeWalls())
     if (S.step % CONTROL_EVERY === 0) { if (road) for (const w of ways.values()) w.road.step(CONTROL_EVERY * dt); tick(CONTROL_EVERY * dt); controls(CONTROL_EVERY * dt); }
     S.step++;
@@ -94387,6 +94482,7 @@ function createRaceSession(opts) {
    * crossing by the next step.)
    */
   function playerReset() {
+    if (S.runUp > 0) return;
     const r = player, astray = r.skipT > 0 || r.away >= 0, from = resumeFrom(r);
     r.lapValid = false; r.resets++;
     frame.locate(r.kart.x, r.kart.z, -1, tmp);
@@ -99388,9 +99484,11 @@ return { createGridDrag };
 })();
 
 const __mod_raceHud = (() => {
-const { SKILL_TIERS, SKILL_TIER_IDS, RACE_SESSION, RACE_LENGTHS, RACE_TRACK_LIMITS } = __mod_raceConfig;
+const { SKILL_TIERS, RACE_SESSION, RACE_LENGTHS, RACE_TRACK_LIMITS } = __mod_raceConfig;
 const { randomTiers, sanitizeTiers } = __mod_raceSession;
-const { FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, listedNames, randomNames, tierName, shuffle, fixOrder, moveInOrder, withoutDriver } = __mod_raceField;
+const { FIELD_PRESETS, LEVELS, NOBODY, STRENGTH_TIERS, drawTier, newCharacters, nearestLevel, presetTiers, listedNames, randomNames, sameField, strengthOfTier, surpriseField, tierName, shuffle, fixOrder, moveInOrder, withoutDriver } = __mod_raceField;
+const { zoneOf } = __mod_temperament;
+const { zoneSign } = __mod_zoneSign;
 const { KART_FIELDS, SIGNS_TO_TRY, SIGN_NAMES, truth } = __mod_kartLottery;
 const { mulberry32 } = __mod_geo;
 const { createGridDrag } = __mod_gridDrag;
@@ -99398,6 +99496,8 @@ const { createGridDrag } = __mod_gridDrag;
 // (session banner, clock, position, leaderboard, autopilot notice, start lights, grid cue) and the results card.
 // All markup and CSS are created here, so dev.html and tests/game.html need no race markup of their own.
 // No three.js. Colours and fonts come from the page's CSS variables.
+
+
 
 
 
@@ -99426,6 +99526,10 @@ const CSS = `
   #start[data-section="grid"] .quali-pick.none { display: none; }
   .fieldctl input::-webkit-slider-thumb { appearance: none; width: .6rem; height: 1.3rem; background: var(--accent-2); border: 0; border-radius: .1rem; box-shadow: 0 0 0 .14rem var(--panel-solid); }
   .fieldctl input::-moz-range-thumb { width: .6rem; height: 1.3rem; background: var(--accent-2); border: 0; border-radius: .1rem; }
+  .fieldctl .surprise { appearance: none; border: 0; color: var(--text); cursor: pointer; width: auto; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: .55rem; font: 700 1rem/1.2 var(--font); font-stretch: 82%; } .fieldctl .surprise:hover { background: #313435; }
+  .fieldctl .surprise[aria-pressed=true] { box-shadow: inset 0 -.2rem var(--accent-2); } .race-tiles .fieldctl .surprise b { display: none; } .fieldctl .surprise b { font-size: 1rem; }
+  .fieldctl .surprise .pic { display: flex; } .fieldctl .surprise .pic i { width: 1.25rem; margin-right: -.3rem; background: #9a9c98; } .fieldctl .surprise .pic i:last-child { margin-right: 0; } .fieldctl .surprise[aria-pressed=true] .pic i { background: var(--accent-2); }
+  .fieldctl .hard:has(:disabled) { opacity: .45; } .field.secret .strength, .field.secret .off, .field.secret .grip { display: none; } .field.secret .slot { cursor: default; }
   .morebtn { appearance: none; border: 0; color: var(--text); cursor: pointer; display: flex; align-items: center; gap: .5rem; min-height: 3.4rem; font: 700 1.05rem/1.2 var(--font); font-stretch: 78%; }
   .morebtn:hover { background: #313435; } .morebtn[aria-expanded="true"] { box-shadow: inset 0 -.2rem var(--accent-2); }
   .morebtn svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -99514,7 +99618,7 @@ const CSS = `
   #raceResults tr.me td { background: var(--text); color: #161718; font-weight: 750; }
   #raceResults .chip { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; margin-right: .6rem; box-shadow: 0 0 0 1px #8888; }
   #raceResults .sub { color: var(--muted); font-size: .85rem; font-weight: 500; margin-left: .5rem; }
-  #raceResults .tier { color: var(--muted); font-weight: 500; }
+  #raceResults .tier { color: var(--muted); font-weight: 500; } #raceResults .zone { margin-left: .4rem; }
   #raceResults tr.me .sub { color: #55534c; }
   @media (max-width: 620px) { #raceResults .card { padding-inline: 1rem 1.4rem; } #raceResults td, #raceResults th { padding-inline: .25rem; } #raceResults .sub { display: none; } }
   @media (max-height: 760px) { #raceResults .card { padding-block: 1rem; gap: .9rem; } }
@@ -99558,8 +99662,8 @@ function el(tag, cls, text) {
 
 function loadSetup() {
   const d = { mode: 'trial', count: RACE_SESSION.defaultBots, tiers: [], quali: RACE_SESSION.qualifyingSeconds, laps: RACE_SESSION.raceLaps, crashOut: RACE_SESSION.playerRetires,
-    names: [], grid: 'random', order: [], karts: 'equal' };
-  let names = null, order = null;
+    names: [], grid: 'random', order: [], karts: 'equal', characters: [], surprise: false };
+  let names = null, order = null, characters = null;
   try {
     const o = JSON.parse(window.localStorage.getItem(SETUP_KEY) || '{}');
     if (o && (o.mode === 'race' || o.mode === 'trial')) d.mode = o.mode;
@@ -99571,7 +99675,8 @@ function loadSetup() {
     if (o && Array.isArray(o.tiers)) d.tiers = o.tiers.filter((t) => SKILL_TIERS[t]);
     if (o && o.grid === 'own') d.grid = 'own';
     if (o && KART_FIELDS.includes(o.karts)) d.karts = o.karts;
-    if (o) { names = o.names; order = o.order; }
+    if (o && o.surprise === true) d.surprise = true;
+    if (o) { names = o.names; order = o.order; characters = o.characters; }
   } catch (e) { /* private mode / bad JSON: defaults */ }
   // seven of every kind, then a balanced mix (always the same one)
   const fill = ['verstappen', 'pro_consistent', 'fast_inconsistent', 'average_consistent', 'slow_consistent', 'bad_inconsistent', 'complete_noob'];
@@ -99579,6 +99684,7 @@ function loadSetup() {
   while (d.tiers.length < RACE_SESSION.maxBots) d.tiers.push(fill[d.tiers.length]);
   d.tiers = d.tiers.slice(0, RACE_SESSION.maxBots);
   d.names = randomNames(RACE_SESSION.maxBots, Math.random, listedNames(names));     // names[k]: the k-th bot of the list
+  d.characters = newCharacters(RACE_SESSION.maxBots).map((n, k) => (Array.isArray(characters) && Number.isInteger(characters[k]) && characters[k] >= 0 ? characters[k] >>> 0 : n));      // [k]: who the k-th bot is, a slow, an average or a fast one among them (js/race/temperament.js zoneOf)
   // racer ids from pole to last, always of a full field (0 = the player: behind the bots until he is moved)
   d.order = fixOrder(Array.isArray(order) ? order : [...Array(RACE_SESSION.maxBots).keys()].map((k) => k + 1), RACE_SESSION.maxBots + 1);
   return d;
@@ -99628,7 +99734,11 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
   };
   const [cnt, cntVal] = slider('many', 'Karts', 'Karts in the race', RACE_SESSION.minBots + 1, RACE_SESSION.maxBots + 1);
   const [hard, hardVal] = slider('hard', 'Strength', 'Strength of the drivers, from easy to hard', 0, LEVELS.length - 1);
-  tiles.append(ctl);
+  // everybody anew at every start, and nobody knows who they are until the result
+  const secret = el('button', 'tile surprise'), masks = el('span', 'pic');
+  secret.type = 'button'; masks.append(el('i', 'helmet'), el('i', 'helmet'), el('i', 'helmet')); secret.append(masks, el('b', '', 'Surprise grid')); secret.title = secret.ariaLabel = 'Surprise grid: other drivers at every start, how strong they are is shown with the result';
+  secret.addEventListener('click', () => { setup.surprise = !setup.surprise; save(); syncSetup(); });
+  ctl.append(secret); tiles.append(ctl);
   // a tile that opens the grid: the helmets of all who are on it
   const fieldBtn = el('button', 'tile pick fieldbtn'), dots = el('span', 'dots');
   fieldBtn.type = 'button';
@@ -99678,40 +99788,38 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
   const panel = el('div', 'race-setup'), MAX = RACE_SESSION.maxBots;
   const button = (cls, text, title, act) => { const b = el('button', cls, text); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', act); return b; };
   const row = el('div', 'row');
-  const names = button('btn', 'New names', '', () => { setup.names = randomNames(MAX); save(); syncSetup(); });
+  const names = button('btn', 'New names', '', () => { setup.names = randomNames(MAX); setup.characters = newCharacters(MAX); save(); syncSetup(); });
   // ready-made fields: one press fills the places there are now, every driver can still be changed
   let preset = null;                           // the one that was pressed (two of them can be alike in a small field)
   const chips = el('div', 'chips tri'), chipOf = {}, special = FIELD_PRESETS.filter((p) => p.level == null);
   chips.role = 'group'; chips.ariaLabel = 'Special fields';
-  const madeOf = (id) => presetTiers(id, setup.count).join() === setup.tiers.slice(0, setup.count).join();
+  const madeOf = (id) => sameField(presetTiers(id, setup.count), setup.tiers.slice(0, setup.count));
   const active = () => (preset && madeOf(preset) ? preset : (FIELD_PRESETS.find((p) => madeOf(p.id)) || {}).id || null);
   function fillField(list) { list.forEach((t, k) => { setup.tiers[k] = t; }); fixTiers(setup); }
-  const take = (id) => { preset = id; fillField(presetTiers(id, setup.count)); save(); syncSetup(); };
+  const take = (id) => { preset = id; setup.surprise = false; fillField(presetTiers(id, setup.count)); save(); syncSetup(); };
   hard.addEventListener('input', () => take(LEVELS[+hard.value].id));
   hard.addEventListener('click', () => { if (active() !== LEVELS[+hard.value].id) take(LEVELS[+hard.value].id); });       // (it stood there already, but for a field of his own)
   /** Three helmets: the picture of a field. */
   const pictured = (b, tiers) => { const s = el('span', 'pic'); for (const t of tiers) { const i = el('i', 'helmet'); if (t) tint(i, helmetColour(t)); s.append(i); } b.prepend(s); return b; };
   const SHOW = { star: ['verstappen', 'average_consistent', 'complete_noob', 'slow_consistent'], hotheads: ['fast_inconsistent', 'bad_inconsistent', 'fast_inconsistent'], traffic: ['pro_consistent', 'complete_noob', 'pro_consistent', 'complete_noob'] };
   for (const p of special) chips.append(chipOf[p.id] = pictured(button('is-' + p.id, p.label, p.title, () => take(p.id)), SHOW[p.id] || []));
-  const rnd = button('rnd', 'Surprise', 'Anybody at all', () => { preset = null; fillField(randomTiers(setup.count)); save(); syncSetup(); });
-  pictured(rnd, [null, null, null]); chips.append(rnd);
   // the starting order, when there is no qualifying
   const gridRow = el('div', 'gridrow'), gridSeg = el('div', 'tri seg');
   let lastQuali = setup.quali || RACE_SESSION.qualifyingSeconds;        // (what the tile said before he chose an order by hand)
-  const gridBy = (v) => () => { if (v === 'quali') setup.quali = setup.quali || lastQuali; else { lastQuali = setup.quali || lastQuali; setup.quali = 0; setup.grid = v; } save(); syncSetup(); };
+  const gridBy = (v) => () => { if (v === 'own') setup.surprise = false; if (v === 'quali') setup.quali = setup.quali || lastQuali; else { lastQuali = setup.quali || lastQuali; setup.quali = 0; setup.grid = v; } save(); syncSetup(); };
   const gridQuali = button('', 'Qualifying', '', gridBy('quali')), gridRandom = button('', 'Random', '', gridBy('random')), gridOwn = button('', 'My order', '', gridBy('own'));
   gridSeg.role = 'group'; gridSeg.ariaLabel = 'Starting grid';
   gridSeg.append(gridQuali, gridRandom, gridOwn);
   const mix = button('btn', 'Shuffle', '', () => setOrder(shuffle(fixOrder(setup.order, setup.count + 1))));
   gridRow.append(gridSeg, mix);
   const bots = el('div', 'field');
-  const own = () => !setup.quali && setup.grid === 'own';
+  const own = () => !setup.quali && setup.grid === 'own' && !setup.surprise;
   /** The order of the karts that take part; the others keep their place behind them for when the field grows again. */
   function setOrder(now) { setup.order = now.concat(setup.order.filter((id) => !now.includes(id))); save(); syncSetup(); }
   /** Whoever is put somewhere by hand makes it his own order, whatever decided the grid before. */
-  const move = (id, to) => { if (!own()) { lastQuali = setup.quali || lastQuali; setup.quali = 0; setup.grid = 'own'; } setOrder(moveInOrder(fixOrder(setup.order, setup.count + 1), id, to)); };
+  const move = (id, to) => { if (setup.surprise) return; if (!own()) { lastQuali = setup.quali || lastQuali; setup.quali = 0; setup.grid = 'own'; } setOrder(moveInOrder(fixOrder(setup.order, setup.count + 1), id, to)); };
   function leaveOut(id) {
-    if (setup.count <= RACE_SESSION.minBots) return;
+    if (setup.count <= RACE_SESSION.minBots || setup.surprise) return;
     Object.assign(setup, withoutDriver(setup, id - 1, setup.count)); setup.count--; preset = null;
     fixTiers(setup); save(); syncSetup();
     const b = selects[Math.min(id, setup.count) - 1]; if (b && b.lab.isConnected) b.sel.focus({ preventScroll: true });
@@ -99722,7 +99830,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     const lab = el('div', 'slot'), grip = el('button', 'grip'), place = el('select', 'place'), how = el('span', 'how'), who = el('label', 'who'), dot = el('i', 'helmet'), nameEl = el('b', 'name');
     lab.dataset.id = String(id);
     grip.type = 'button'; grip.tabIndex = -1; grip.title = 'Drag to another place (or Alt and the arrow keys)';
-    lab.addEventListener('pointerdown', (e) => { dragging.fresh(); if (!CAN_OPEN && e.target.tagName === 'SELECT') return; if (e.pointerType !== 'touch' || grip.contains(e.target) || how.contains(e.target)) dragging.start(e, id); });      // (a finger beside the grip scrolls the list)
+    lab.addEventListener('pointerdown', (e) => { dragging.fresh(); if (setup.surprise) return; if (!CAN_OPEN && e.target.tagName === 'SELECT') return; if (e.pointerType !== 'touch' || grip.contains(e.target) || how.contains(e.target)) dragging.start(e, id); });      // (a finger beside the grip scrolls the list)
     // (a list opens at the press: here only at the click, so that the press can become a drag)
     lab.addEventListener('mousedown', (e) => { if (CAN_OPEN && !e.button && e.target.tagName === 'SELECT') { e.preventDefault(); e.target.focus({ preventScroll: true }); } });
     lab.addEventListener('click', (e) => {
@@ -99732,13 +99840,13 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     place.addEventListener('change', () => move(id, +place.value));
     const at = () => fixOrder(setup.order, setup.count + 1).indexOf(id);
     who.append(dot, nameEl);
-    const box = { lab, grip, place, how, dot, nameEl, sel: null, tierEl: null, off: null };
+    const box = { lab, grip, place, how, dot, nameEl, sel: null, tierEl: null, zoneEl: null, off: null };
     if (id) {
-      const k = id - 1, sel = el('select', 'strength'), tierEl = el('span', 'tier');
-      for (const t of SKILL_TIER_IDS) { const T = SKILL_TIERS[t], o = el('option', '', T.label); o.value = t; sel.append(o); }
-      sel.addEventListener('change', () => { preset = null; setup.tiers[k] = sel.value; fixTiers(setup); save(); syncSetup(); });
-      who.append(tierEl, sel);                 // (the select lies over the whole line, its text is the one below it)
-      box.sel = sel; box.tierEl = tierEl; box.off = button('off', '\u00d7', '', () => leaveOut(id)); box.off.tabIndex = -1;       // (Delete, and X on a gamepad, do the same: js/menu.js)
+      const k = id - 1, sel = el('select', 'strength'), tierEl = el('span', 'tier'), zoneEl = el('span');
+      for (const t of STRENGTH_TIERS) { const T = SKILL_TIERS[t], o = el('option', '', T.label); o.value = t; sel.append(o); }
+      sel.addEventListener('change', () => { preset = null; setup.tiers[k] = drawTier(sel.value); fixTiers(setup); save(); syncSetup(); });
+      who.append(tierEl, zoneEl, sel);                 // (the select lies over the whole line, its text is the one below it)
+      box.sel = sel; box.tierEl = tierEl; box.zoneEl = zoneEl; box.off = button('off', '\u00d7', '', () => leaveOut(id)); box.off.tabIndex = -1;       // (Delete, and X on a gamepad, do the same: js/menu.js)
       selects.push(box);
     } else { nameEl.textContent = 'You'; lab.className = 'slot you'; tint(dot, 0xff4f00); }
     lab.append(grip, place, how, who); if (box.off) lab.append(box.off);
@@ -99775,33 +99883,36 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     radios.trial.checked = setup.mode === 'trial'; radios.race.checked = setup.mode === 'race';
     cnt.value = String(setup.count + 1); cntVal.textContent = String(setup.count + 1);
     qualiSel.parentNode.classList.toggle('none', !setup.quali); qualiSel.value = String(setup.quali); lapsSel.value = String(setup.laps); kartsSel.value = trying || setup.karts;
-    const mine = own(), order = fixOrder(setup.order, setup.count + 1), on = active(), made = FIELD_PRESETS.find((p) => p.id === on);
+    const mine = own(), order = fixOrder(setup.order, setup.count + 1), on = setup.surprise ? null : active(), made = FIELD_PRESETS.find((p) => p.id === on);
     for (const p of special) chipOf[p.id].ariaPressed = String(p.id === on);
     hard.value = String(made && made.level != null ? made.level : nearestLevel(setup.tiers.slice(0, setup.count)));
-    hardVal.textContent = made ? made.short || made.label : '\u2248 ' + LEVELS[+hard.value].label; hard.ariaValueText = made ? made.label : 'Your own';
+    hardVal.textContent = made ? made.short || made.label : '\u2248 ' + LEVELS[+hard.value].label; hard.ariaValueText = made ? made.label : 'Your own'; hard.disabled = setup.surprise; if (setup.surprise) hardVal.textContent = '?';
+    secret.ariaPressed = String(setup.surprise); names.hidden = setup.surprise;
     fieldBtn.ariaLabel = 'The grid: ' + setup.count + ' drivers and you';
     tellMore();
     mix.hidden = !mine;
     gridQuali.ariaPressed = String(!!setup.quali); gridRandom.ariaPressed = String(!setup.quali && !mine); gridOwn.ariaPressed = String(mine);
     dots.replaceChildren();
     dots.className = setup.count > 9 ? 'dots many' : 'dots';
-    for (let k = 0; k < setup.count; k++) { const i = el('i'); tint(i, helmetColour(setup.tiers[k])); dots.append(i); }
+    for (let k = 0; k < setup.count; k++) { const i = el('i'); tint(i, setup.surprise ? NOBODY : helmetColour(setup.tiers[k])); dots.append(i); }
     // only one Verstappen: the option is disabled in every other active select while one has it
     const limited = {};
     for (let k = 0; k < setup.count; k++) { const id = setup.tiers[k]; if (SKILL_TIERS[id].maxPerRace) limited[id] = (limited[id] || 0) + 1; }
-    selects.forEach(({ sel, dot, nameEl, tierEl, lab, off }, k) => {
-      const T = SKILL_TIERS[setup.tiers[k]], star = setup.tiers[k] === 'verstappen', name = star ? T.label : setup.names[k];
-      sel.value = setup.tiers[k];
-      nameEl.textContent = name; tierEl.textContent = star ? '' : tierName(setup.tiers[k]);
+    selects.forEach(({ sel, dot, nameEl, tierEl, zoneEl, lab, off }, k) => {
+      const colour = setup.surprise ? NOBODY : helmetColour(setup.tiers[k]), sign = setup.surprise ? null : setup.tiers[k] === 'verstappen' ? null : zoneSign(zoneOf(setup.characters[k]));
+      zoneEl.replaceChildren(...(sign ? [sign] : []));
+      const T = SKILL_TIERS[setup.tiers[k]], star = setup.tiers[k] === 'verstappen', name = setup.surprise ? '?' : star ? T.label : setup.names[k];
+      sel.value = strengthOfTier(setup.tiers[k]); sel.disabled = setup.surprise;
+      nameEl.textContent = name; tierEl.textContent = star || setup.surprise ? '' : tierName(setup.tiers[k]);
       sel.ariaLabel = 'Strength of ' + name; off.ariaLabel = off.title = 'Without ' + name; off.disabled = setup.count <= RACE_SESSION.minBots;
-      tint(lab, helmetColour(setup.tiers[k])); tint(dot, helmetColour(setup.tiers[k]));
+      tint(lab, colour); tint(dot, colour);
       for (const o of sel.options) {
         const max = SKILL_TIERS[o.value].maxPerRace;
         o.disabled = !!max && (limited[o.value] || 0) >= max && setup.tiers[k] !== o.value;
       }
     });
     // the grid with the player on it; a sign instead of the places while qualifying or chance decides them
-    bots.className = 'field ' + (mine ? 'own' : setup.quali ? 'quali' : 'random');
+    bots.className = 'field ' + (mine ? 'own' : setup.quali ? 'quali' : 'random') + (setup.surprise ? ' secret' : '');
     const list = order, key = list.join();
     if (shown !== key) {
       const had = document.activeElement, keep = had && had.closest && had.closest('.slot');
@@ -100039,6 +100150,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
       row.p.textContent = String(k + 1);
       row.c.style.background = hex(r.colour);
       row.n.textContent = r.name;
+      { const z = r.hidden ? null : zoneSign(r.zone); row.s.replaceChildren(...(z ? [z] : [])); }
       if (r.tierId) tierOf.set(r.name, r.tierId);
       row.x.textContent = r.penalty > 0 ? '+' + r.penalty + 's' : '';
       row.t.textContent = t;
@@ -100072,10 +100184,11 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
       if (drawn && drawn[r.id]) { tr.className += ' ask'; tr.title = 'What kart was it?'; tr.addEventListener('click', () => { asked = r.id; tellKart(results); }); }
       const pos = el('td', 'num', String(r.position));
       const name = el('td');
-      const chip = el('span', 'chip'); chip.style.background = hex(r.colour);
+      const chip = el('span', 'chip'); chip.style.background = hex(r.colour === NOBODY && SKILL_TIERS[r.tierId] ? helmetColour(r.tierId) : r.colour);        // (the truth about a surprise grid)
       name.append(chip, r.name);
       const tier = r.isPlayer ? '' : tierName(r.tierId || tierOf.get(r.name));
       if (tier && tier !== r.name) name.append(el('span', 'tier', ' · ' + tier));
+      { const z = r.isPlayer ? null : zoneSign(r.zone); if (z) name.append(z); }
       const won = r.qualiRank ? r.qualiRank - r.position : 0;                 // places won or lost since the start
       if (won) { const s = el('span', won > 0 ? 'sub up' : 'sub down', (won > 0 ? '▲ ' : '▼ ') + Math.abs(won)); s.title = 'From P' + r.qualiRank; name.append(s); }
       const best = el('td', 'num', r.bestLap != null ? formatTime(r.bestLap) : '-');
@@ -100108,8 +100221,12 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     /** The names of these bots (a Verstappen is called Verstappen whatever stands here: js/race/raceField.js). */
     // (a race starts with them: from now on they are the names of this setup. Only looking at the menu stores nothing)
     botNames: () => { save(); return setup.names.slice(0, setup.count); },
+    /** Who each of them is (opts.characters of js/race/raceSession.js). */
+    characters: () => setup.characters.slice(0, setup.count),
+    /** The field of a surprise grid, another one at every call; null: it is off. */
+    deal: () => (setup.surprise ? surpriseField(setup.count) : null),
     /** Racer ids from pole to last (0 = the player, k = the k-th bot); null: drawn at random, or by qualifying. */
-    gridOrder: () => (setup.grid === 'own' ? fixOrder(setup.order, setup.count + 1) : null),
+    gridOrder: () => (setup.grid === 'own' && !setup.surprise ? fixOrder(setup.order, setup.count + 1) : null),
     /** The session length picked on the start screen (overrides of RACE_SESSION). */
     config: () => ({ qualifyingSeconds: setup.quali, raceLaps: setup.laps }),
     /** The karts the setup asks for: 'equal', 'rental', or the sign that is tried (SIGNS_TO_TRY). */
@@ -100138,6 +100255,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
     choose(mode, tiers, length) {
       if (mode === 'race' || mode === 'trial') setup.mode = mode;
       if (Array.isArray(tiers) && tiers.length) {
+        setup.surprise = false;
         setup.count = Math.min(RACE_SESSION.maxBots, Math.max(RACE_SESSION.minBots, tiers.length));
         tiers.forEach((t, k) => { if (k < RACE_SESSION.maxBots && SKILL_TIERS[t]) setup.tiers[k] = t; });
         fixTiers(setup);
@@ -100147,7 +100265,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
       if (length && length.karts) setKarts(length.karts);
       save(); syncSetup();
     },
-    randomize() { rnd.click(); },
+    randomize() { preset = null; setup.surprise = false; fillField(randomTiers(setup.count)); save(); syncSetup(); },
     selects,
   };
 }
@@ -100381,7 +100499,10 @@ function createRaceMode(env) {
       const config = own ? { qualifyingSeconds: 0, playerRetires: false, ...(wanted || {}) } : { playerRetires: ui.setup.crashOut, ...ui.config(), ...overrides.config, ...(wanted || {}) };
       const order = grid !== undefined ? grid : own ? null : ui.gridOrder();
       visuals = createRaceVisuals(THREE, scene, { buildKartMesh: env.buildKartMesh, tyreSet: env.getTyreSet ? env.getTyreSet() : undefined });
-      const tiers = bots || (own ? [] : ui.botTiers());
+      const cast = own || bots ? null : ui.deal();         // (null: no surprise grid)
+      const tiers = bots || (cast ? cast.tiers : own ? [] : ui.botTiers()), dressed = (r) => (r.guise ? { ...r, tierId: r.guise } : r);
+      // (a race with a given seed is the one it always was, whoever stands in the setup)
+      const characters = cast ? cast.characters : own || bots || given != null || overrides.seed != null ? null : ui.characters();
       lottery = dealt || (own ? null : drawKarts(seed, [null, ...tiers], sameKarts));
       if (lottery) { fitted = true; env.playerKart.fit(paramsOf(KART, lottery.karts[0].fault)); }       // (put back by end(), on every way out)
       const tapeInfo = { seed, ...(day != null ? { day } : {}), ...(env.getTapeInfo ? env.getTapeInfo() : {}), ...(lottery ? { lottery: { ...lottery } } : {}), ...(options.limits === false ? { limits: false } : {}) };
@@ -100392,7 +100513,7 @@ function createRaceMode(env) {
         track: TRACKS[RACE_LAYOUT], KART, Kart: env.Kart, createTyreDirt: env.createTyreDirt,
         surfaceAt: env.getSurfaceAt(), colliders: env.getColliders() || [],
         reference: referenceFor, playerKart: env.playerKart, resetPlayer: env.resetPlayer,
-        lottery, bots: tiers, names: names || (own ? null : ui.botNames()), grid: order, seed, day, config, grip: env.getTyreGrip ? env.getTyreGrip() : 1, restPlayer: env.restTyres,
+        lottery, bots: tiers, names: cast ? cast.names : names || (own ? null : ui.botNames()), characters, zones: !own && given == null && overrides.seed == null, guises: cast && cast.guises, grid: order, seed, day, config, grip: env.getTyreGrip ? env.getTyreGrip() : 1, restPlayer: env.restTyres,
         weather: env.beginWeather ? env.beginWeather(sky && sky.seed != null ? sky.seed : seed, sky ? sky.from : undefined) : null,
         hooks: tape.hooks({ marshal: visuals.marshal, startingLights: visuals.startingLights, onEvent }),
         info: tapeInfo,
@@ -100404,9 +100525,9 @@ function createRaceMode(env) {
       visuals.marshal.men = session.team.men;
       exit = createPlayerExit(visuals, body, friendLook.exit && friendLook.exit(friendLook.own()));
       tape.attach(session, { minds, winner, conditions: env.getConditions });
-      tapeInfo.clothes = visuals.dress(seed, session.racers, wornBy(opts.people));       // (kept, so that a replay shows them even when there are new looks)
+      tapeInfo.clothes = visuals.dress(seed, session.racers.map(dressed), wornBy(opts.people));       // (kept, so that a replay shows them even when there are new looks)
       if (friendLook.own) tapeInfo.look = friendLook.own();              // (own-look: the player's, for the replay)
-      botVisuals = session.racers.filter((r) => !r.isPlayer).map((r) => ({ racer: r, visual: visuals.createBotKart(r) }));
+      botVisuals = session.racers.filter((r) => !r.isPlayer).map((r) => ({ racer: r, visual: visuals.createBotKart(dressed(r)) }));
       while (dots.length < botVisuals.length) dots.push({ x: 0, z: 0, colour: '#fff' });
       rivals.length = 0;
       for (let k = 0; k < botVisuals.length; k++) rivals.push({ x: 0, z: 0, vx: 0, vz: 0, rpm: 0, throttle: 0, slide: 0 });
@@ -100566,6 +100687,8 @@ function createRaceMode(env) {
       view.offences = options.limits === false ? 0 : P.offences; view.warnings = RACE_TRACK_LIMITS.warnings; view.penalty = options.limits === false ? 0 : P.penalty;
       view.showLights = S.phase === 'START_SEQUENCE' || (S.green && S.phase === 'RACE_ACTIVE');
       view.lit = S.lit; view.green = S.green;
+      // (a race taken over at speed: the five lamps count the last seconds down, green is his)
+      if (S.rolling && (S.runUp > 0 || (S.raceStart != null && S.clock - S.raceStart < 1 && options.runUp))) { view.showLights = true; view.green = !(S.runUp > 0); view.lit = Math.max(0, Math.min(5, 5 - Math.floor(S.runUp / 0.36))); }
       view.order = session.order;
       ui.update(view);
       stuck(S, P);
@@ -100720,7 +100843,7 @@ function createRaceMode(env) {
   function liveResults() {
     // the player has finished, others are still racing: the classification so far
     return session.order.map((r, k) => ({
-      id: r.id, position: k + 1, name: r.name, tierId: r.tierId, isPlayer: r.isPlayer, colour: r.colour, laps: r.lapsDone, bestLap: r.bestRaceLap,
+      id: r.id, position: k + 1, name: r.name, tierId: r.tierId, zone: r.zone, isPlayer: r.isPlayer, colour: r.colour, laps: r.lapsDone, bestLap: r.bestRaceLap,
       totalTime: r.finished && r.finishTime != null ? r.finishTime + r.penalty : null, penalty: r.penalty, qualiRank: r.qualiRank, dnf: r.retired, racing: !r.finished && !r.retired,
     }));
   }
@@ -105623,7 +105746,7 @@ function createMenu(env) {
     startEl.dataset.mode = wants ? 'race' : 'trial';
     startEl.querySelector('.layouts').hidden = wants;
     if (on) for (const e of choices.querySelectorAll('.solo-only')) e.hidden = wants;
-    scene.field(on && !env.covered() && wants && (section === 'home' || section === 'grid') ? ui.botTiers() : null, ui.setup.quali ? null : ui.gridOrder());
+    scene.field(on && !env.covered() && wants && (section === 'home' || section === 'grid') && !ui.setup.surprise ? ui.botTiers() : null, ui.setup.quali ? null : ui.gridOrder());
   }
   /** The choices of the setup are shown on the main menu and in the pause screen: one set of them, moved over. */
   function lend(toPause) {
@@ -105678,15 +105801,19 @@ const __mod_challengecards = (() => {
 
 const LEVELS = [{ id: 1, name: 'Rental evening', weight: 1 }, { id: 2, name: 'Club', weight: 2 }, { id: 3, name: 'Quick', weight: 3 }, { id: 4, name: 'Pro', weight: 4 }, { id: 5, name: 'Verstappen', weight: 5 }];
 const COLOURS = [[40, 'bronze'], [65, 'silver'], [85, 'gold'], [97, 'diamond']];
-/** The strengths of the drivers, weakest first, and how a sentence calls one. */
+/** The strengths of the drivers, weakest first, and how a sentence calls one. (For the player a Bad one is a Slow, js/race/raceField.js strengthOfTier.) */
 const STRENGTHS = ['Noob', 'Bad', 'Slow', 'Average', 'Fast', 'Pro', 'Verstappen'];
-const A_DRIVER = ['a beginner', 'a Bad driver', 'a Slow driver', 'an Average driver', 'a Fast driver', 'a Pro', 'Verstappen'];
+const A_DRIVER = ['a beginner', 'a Slow driver', 'a Slow driver', 'an Average driver', 'a Fast driver', 'a Pro', 'Verstappen'];
 
-/** The profile (js/challengescore.js, 0 to 1000) from which on somebody is called that, in the order of STRENGTHS: half way between
- *  what the bots of two neighbouring strengths reach with their best of a few tries (tools/challenges/races.mjs), the last one three quarters of the way. */
-const TITLES = [0, 105, 200, 335, 640, 920, 1310];
-/** Beyond the last title: points that light a star each on the bar. The first one is the bar of the title itself, for those who had it from before. */
-const STARS = [1310, 1380, 1430];
+/** THE RANKS OF THE PLAYER, five of them: Noob, Slow, Average, Fast, Pro, as places in STRENGTHS. The numbers are those of the seven titles there were until patch 2.03
+ *  (1 was Bad, 6 Verstappen): so older versions of the game read a friend's card, and a stored state, as they always did. 1 and 6 are never given again (js/challengescore.js rankOf). */
+const RANKS = [0, 2, 3, 4, 5];
+/** The points from which on each rank is his, at the places of STRENGTHS (null: no rank of a player). From a modelled bell curve of players: tools/challenges/bell.mjs. */
+const TITLES = [0, null, 40, 220, 680, 1000, null];
+/** Out of the first rank with so many challenges that brought a point, whatever the points. */
+const LEAVE = 3;
+/** Beyond the last rank: points that win a star each. */
+const STARS = [1070, 1150, 1230, 1310, 1390];
 /** The letters of `bots`: the driver categories of js/race/raceConfig.js SKILL_TIERS. */
 const TIER = { V: 'verstappen', P: 'pro_consistent', F: 'fast_inconsistent', A: 'average_consistent', S: 'slow_consistent', B: 'bad_inconsistent', N: 'complete_noob' };
 
@@ -105779,11 +105906,11 @@ const SPLITS = {
   rental: [[14.01, 6.82, 12.35, 4.6, 2.77, 7.82, 4.68, 9.28], [13.18, 6.49, 11.27, 4.21, 2.56, 7.42, 4.19, 8.87], [13.03, 6.48, 11.5, 4.16, 2.54, 7.25, 4.34, 8.59], [12.48, 6.13, 10.55, 3.91, 2.4, 7.09, 3.96, 8.45], [12.01, 5.88, 9.95, 3.7, 2.29, 6.8, 3.69, 8.3], [11.97, 5.88, 10.02, 3.67, 2.33, 6.92, 3.79, 8.28], [11.54, 5.65, 9.69, 3.45, 2.21, 6.71, 3.58, 7.97]],
 };
 
-return { LEVELS, COLOURS, STRENGTHS, A_DRIVER, TITLES, STARS, TIER, MARGIN, CARDS, GONE, STEPS, STEP_LAP, PATH, cardOf, TURNS, SPLITS };
+return { LEVELS, COLOURS, STRENGTHS, A_DRIVER, RANKS, TITLES, LEAVE, STARS, TIER, MARGIN, CARDS, GONE, STEPS, STEP_LAP, PATH, cardOf, TURNS, SPLITS };
 })();
 
 const __mod_challengescore = (() => {
-const { COLOURS, LEVELS, MARGIN, STARS, STEPS, STRENGTHS, TITLES } = __mod_challengecards;
+const { COLOURS, LEAVE, LEVELS, MARGIN, RANKS, STARS, STEPS, STRENGTHS, TITLES } = __mod_challengecards;
 // js/challengescore.js - from the facts of an attempt (js/challengejudge.js) to points. Pure.
 //
 //   result = the card's curve at what was achieved          score = result less the price of the verdict (VERDICTS; solo cards have no dirt)
@@ -105947,14 +106074,20 @@ function titleBefore(cards, best) {
   const p = all ? Math.round(1000 * got / all) : 0;
   return BARS.reduce((k, from, i) => (p >= from ? i : k), 0);
 }
-/** Index into STRENGTHS. */
-const titleOf = (profile) => { let k = 0; TITLES.forEach((from, i) => { if (profile >= from) k = i; }); return k; };
-/** (from: where the bar of the way begins. With a title that was won when the bars were lower that is the bar he is really at; at the last title the bar goes on to `most`.) */
-const wayFrom = (s) => (s.stars ? TITLES[s.title - 1] : TITLES[Math.min(s.title, titleOf(s.profile))]);
-/** { profile, title, name, next: { name, from, more } | null }; highest: the title he has had before (it is never taken away). */
+/** The rank of so many points: a place in STRENGTHS, one of RANKS. driven: the challenges that brought any. */
+const titleOf = (profile, driven = 0) => { let k = driven >= LEAVE ? RANKS[1] : 0; for (const r of RANKS) if (r > k && profile >= TITLES[r]) k = r; return k; };
+/** What any stored title is today: Bad is Slow, Verstappen is Pro. */
+const rankOf = (title) => { const t = Math.trunc(title) || 0; return t <= 0 ? 0 : RANKS.find((r) => r >= t) ?? RANKS[RANKS.length - 1]; };
+/** The rank after this one, or null. */
+const rankAfter = (title) => RANKS[RANKS.indexOf(rankOf(title)) + 1] ?? null;
+/** The stars of somebody with this rank and so many points, 0 to 5. */
+const starsOf = (title, profile) => (rankAfter(title) == null ? STARS.filter((p) => profile >= p).length : 0);
+/** (from: where the bar of the way begins. With a rank that was won when the bars were lower that is the bar he is really at; at the last rank the bar goes on to `most`.) */
+const wayFrom = (s) => TITLES[Math.min(s.title, titleOf(s.profile))];
+/** { profile, title, name, next: { title, name, from, more } | null }; highest: the title he has had before (it is never taken away). stars: at the last rank the points of each, won: how many he has. */
 function standing(cards, best, highest = 0) {
-  const profile = profileOf(cards, best), title = Math.max(titleOf(profile), clamp(highest | 0, 0, STRENGTHS.length - 1)), up = title + 1;
-  return { profile, most: mostOf(cards), stars: title === TITLES.length - 1 ? STARS : null, title, name: STRENGTHS[title], next: up < STRENGTHS.length ? { name: STRENGTHS[up], from: TITLES[up], more: Math.max(1, TITLES[up] - profile) } : null };
+  const profile = profileOf(cards, best), title = Math.max(titleOf(profile, cards.filter((c) => !c.under && best(c.id) > 0).length), rankOf(highest)), up = rankAfter(title);
+  return { profile, most: mostOf(cards), stars: up == null ? STARS : null, won: starsOf(title, profile), title, name: STRENGTHS[title], next: up == null ? null : { title: up, name: STRENGTHS[up], from: TITLES[up], more: Math.max(1, TITLES[up] - profile) } };
 }
 
 const median = (l) => { const s = [...l].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : null; };
@@ -105975,18 +106108,18 @@ function easiest(cards, best, weight) {
   return null;
 }
 
-return { VERDICTS, verdictOf, GOALS, measure, along, needFor, marginOf, takenBy, resultPoints, fullOf, scoreOf, colourOf, nextStep, ordinal, needText, needShort, didText, ladder, stepPoints, withSteps, profileOf, mostOf, titleBefore, titleOf, wayFrom, standing, strengthOf, easiest };
+return { VERDICTS, verdictOf, GOALS, measure, along, needFor, marginOf, takenBy, resultPoints, fullOf, scoreOf, colourOf, nextStep, ordinal, needText, needShort, didText, ladder, stepPoints, withSteps, profileOf, mostOf, titleBefore, titleOf, rankOf, rankAfter, starsOf, wayFrom, standing, strengthOf, easiest };
 })();
 
 const __mod_progress = (() => {
-const { CARDS, COLOURS, GONE, PATH, STEPS, STEP_LAP, STRENGTHS } = __mod_challengecards;
-const { standing, titleBefore, withSteps } = __mod_challengescore;
+const { CARDS, COLOURS, GONE, PATH, RANKS, STARS, STEPS, STEP_LAP, STRENGTHS } = __mod_challengecards;
+const { profileOf, rankOf, standing, titleBefore, withSteps } = __mod_challengescore;
 const { TYRE_SETS } = __mod_tyreset;
 const { LAP_CONDITIONS } = __mod_weather;
 // js/progress.js - what the player has reached and what that opens: the one source for locks and unlocks. Pure: no DOM, no three.js.
 //
 //   const p = createProgress({ challenges, laps })      challenges: js/challengestore.js      laps: js/store.js (or null)
-//   p.title            0..6, the highest title so far (STRENGTHS)          p.points    0..1000          p.next    { title, more } | null
+//   p.title            the rank, the highest so far (RANKS: 0 2 3 4 5)     p.points    0..1456          p.next    { title, more } | null     p.stars    0..5, beyond Pro
 //   p.stageOpen(n)     n = 1..5: every card of the stage may be driven
 //   p.cardOpen(id)     this card may be driven                             p.stageNeed(n)  what opens it: { title, medals, colour, from, have }
 //   p.cardNeed(id)     the same for one card: with `card`, the one whose medal opens it, where it has one (after)
@@ -105998,14 +106131,15 @@ const { LAP_CONDITIONS } = __mod_weather;
 //
 // A need is a string:
 //   step:3                      the lap step of stage 3 is reached (STEPS)
-//   title:4                     this title or a higher one (0..6)
+//   title:4                     this rank or a higher one (0 2 3 4 5)
+//   stars:2                     so many stars beyond the last rank (STARS), or the title Verstappen from before 2.04
 //   card:hunted:gold            this medal of the card or a better one (bronze silver gold diamond)
 //   lap:d2:dry:50.0             a complete valid lap of his own on layout d2 (short) or d1 (long) UNDER so many seconds, on any tyres.
 //                               dry = the standard weather; else a condition of js/weather.js LAP_CONDITIONS (wet, damp, cold ...)
 //   lap:d2:dry:51.0:rental      the same on one tyre set (js/tyreset.js)
 // A lap need that was met stays met, also when the lap is deleted later: the challenge store keeps it (state.met).
 //
-// THE LOCKS. Stage 1 is always open. 2: two medals in stage 1. 3: title Bad, or five medals in stages 1 and 2. 4: title Slow, or
+// THE LOCKS. Stage 1 is always open. 2: two medals in stage 1. 3: title Slow, or five medals in stages 1 and 2. 4: title Average, or
 // three medals in stage 3. 5: title Fast, or three silvers in stage 4; its card FIRST already with the title Average. A card that has
 // been tried stays open for ever. Everything here only ever grows (best scores, medals, the title), so nothing that is open closes again.
 // A card with `after` opens with a medal in that card, whatever its stage. The medals of cards that came later (young)
@@ -106023,12 +106157,16 @@ const { LAP_CONDITIONS } = __mod_weather;
 const FIRST = 'he-starts-last';
 /** By stage: the title that opens it, or so many medals of that colour (or better) in the stages `from`. */
 /*  cards: a title opens it only together with so many medals in challenges: whoever is only quick has a title from the lap steps alone. */
-const LOCKS = { 2: { title: 1, cards: 2, medals: 2, colour: 'bronze', from: [1], byMedals: true }, 3: { title: 1, cards: 2, medals: 5, colour: 'bronze', from: [1, 2] }, 4: { title: 2, cards: 4, medals: 3, colour: 'bronze', from: [3] }, 5: { title: 4, cards: 6, medals: 3, colour: 'silver', from: [4] } };
+const LOCKS = { 2: { title: 2, cards: 2, medals: 2, colour: 'bronze', from: [1], byMedals: true }, 3: { title: 2, cards: 4, medals: 5, colour: 'bronze', from: [1, 2] }, 4: { title: 3, cards: 4, medals: 3, colour: 'bronze', from: [3] }, 5: { title: 4, cards: 6, medals: 3, colour: 'silver', from: [4] } };
 //                                                                                     (byMedals: stage 1 has too few points for a title, so the board shows only the medals)
 const BEFORE = { 3: { title: 1, medals: 2, colour: 'bronze', from: [1, 2] }, 4: { title: 2, medals: 2, colour: 'bronze', from: [3] }, 5: { title: 4, medals: 2, colour: 'silver', from: [4] } };
+/** The locks and the bars of the seven titles, patch 1.99 to 2.03. */
+const SEVEN = { 2: { title: 1, cards: 2, medals: 2, colour: 'bronze', from: [1], byMedals: true }, 3: { title: 1, cards: 2, medals: 5, colour: 'bronze', from: [1, 2] }, 4: { title: 2, cards: 4, medals: 3, colour: 'bronze', from: [3] }, 5: { title: 4, cards: 6, medals: 3, colour: 'silver', from: [4] } };
+const SEVEN_BARS = [0, 105, 200, 335, 640, 920, 1310];
 /** The locks of patch 1.92 and 1.93: the same without `cards`. */
-const BEFORE_STEPS = Object.fromEntries(Object.entries(LOCKS).map(([n, { cards, ...l }]) => [n, l]));
-const RULES = 5;
+const BEFORE_STEPS = Object.fromEntries(Object.entries(SEVEN).map(([n, { cards, ...l }]) => [n, l]));
+const RULES = 6;
+const LAPS_ALONE = 5;             // (the step of the rules before: older())
 const FIRST_TITLE = 3, FIRST_CARDS = 5;
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), pointsOf = (colour) => { const c = COLOURS.find((q) => q[1] === colour); return c ? c[0] : null; };
 
@@ -106057,27 +106195,43 @@ const titleFor = (card) => (card.id === FIRST ? FIRST_TITLE : LOCKS[card.level] 
  *  value(id, best): what a best is worth today. A state in which nothing was ever driven or seen has nothing to keep.
  *  THE LAPS ALONE give a title too. Rules 4 (patches 1.99 and 2.0) forgot that where no challenge was ever driven: whoever comes from 4 gets back,
  *  once, what his lap alone gave under the bars before, also when he has scored in a challenge since. `seen` is the lap (as `quick`) that was looked at: a better one without it was driven in an older version
- *  (another PC, joined there with a copy that already had the new mark). Never from cards: those are judged by the new bars since 4. */
+ *  (another PC, joined there with a copy that already had the new mark). Never from cards: those are judged by the new bars since 4.
+ *  FIVE RANKS INSTEAD OF SEVEN TITLES (rules 6, patch 2.04): once, the title that the old bars gave is written down with its old number (1 Bad and 6 Verstappen stay in
+ *  the state, js/challengestore.js reads them as Slow and Pro), and in `had` what the old locks had opened. */
 function upgrade(state, value = (id, best) => best.score) {
+  const s = older(state, value);
+  if (!s || s.rules >= RULES) return s;
+  const cards = s.cards || {}, quick = Number.isFinite(s.quick) && s.quick < -1 ? -s.quick : null, was = Number.isInteger(s.title) ? Math.max(0, Math.min(6, s.title)) : 0;
+  const known = (id) => (own(cards, id) ? cards[id] : null), driven = (id) => { const e = known(id), b = e && e.best; return b && Number.isFinite(b.score) ? value(id, b) : null; }, best = withSteps(driven, quick);
+  const seen = s.shown && Array.isArray(s.shown.open) ? s.shown.open : [], noted = Array.isArray(s.had) ? s.had.filter((x) => typeof x === 'string') : [];
+  const points = profileOf(PATH, best), title = Math.max(was, SEVEN_BARS.reduce((k, from, i) => (points >= from ? i : k), 0));
+  const L = locksOf({ best, title, locks: SEVEN, lit: (id) => quick != null && quick < STEPS.find((x) => x.id === id).under, tried: (id) => { const e = known(id); return (!!e && (e.tries > 0 || !!e.best)) || seen.includes(id) || noted.includes(id); } });
+  // (nothing but the first stage: nothing to note)
+  const had = [...new Set([...noted, ...CARDS.filter((c) => c.level > 1 && !c.young && L.cardOpen(c.id)).map((c) => c.id)])].sort();
+  return { ...s, rules: RULES, ...(title ? { title } : null), ...(had.length ? { had } : null) };
+}
+/** The steps of the rules up to 5. */
+function older(state, value) {
   if (!state) return state;
   const quick = Number.isFinite(state.quick) && state.quick < -1 ? state.quick : null, seen = quick == null ? null : { seen: quick };
-  if (state.rules >= RULES && (quick == null || state.seen >= quick)) return state;
+  if (state.rules >= LAPS_ALONE && (quick == null || state.seen >= quick)) return state;
   const cards = state.cards || {}, words = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
-  if (!Object.keys(cards).length && !state.shown && !state.title && quick == null) return { ...state, rules: RULES };
+  if (!Object.keys(cards).length && !state.shown && !state.title && quick == null) return { ...state, rules: LAPS_ALONE };
   const best = (id) => { const e = own(cards, id) ? cards[id] : null, b = e && e.best; return b && Number.isFinite(b.score) ? value(id, b) : null; };
-  if (state.rules >= RULES && Object.keys(cards).some((id) => best(id) != null)) return { ...state, ...seen };
+  if (state.rules >= LAPS_ALONE && Object.keys(cards).some((id) => best(id) != null)) return { ...state, ...seen };
   const all = withSteps(state.rules >= 4 ? () => null : best, quick == null ? null : -quick), had = Number.isInteger(state.title) ? Math.max(0, Math.min(6, state.title)) : 0, title = Math.max(had, titleBefore(PATH, all));      // (the bars rose with 4: the title he had stays)
   const kept = { ...state, ...(title ? { title } : null), ...seen };
-  if (state.rules >= 3) return { ...kept, rules: Math.max(state.rules, RULES) };
+  if (state.rules >= 3) return { ...kept, rules: Math.max(state.rules, LAPS_ALONE) };
   const L = locksOf({ best: all, lit: () => false, title, locks: state.rules === 2 ? BEFORE_STEPS : BEFORE });
-  return { ...kept, rules: RULES, had: [...new Set([...words(state.had), ...CARDS.filter((c) => !c.young && L.cardOpen(c.id)).map((c) => c.id)])].sort() };
+  return { ...kept, rules: LAPS_ALONE, had: [...new Set([...words(state.had), ...CARDS.filter((c) => !c.young && L.cardOpen(c.id)).map((c) => c.id)])].sort() };
 }
 
 /** A need in its parts, or null. */
 function read(need) {
   const p = typeof need === 'string' ? need.split(':') : [];
   if (p[0] === 'step' && p.length === 2) { const step = STEPS.find((s) => s.id === 'step-' + p[1]); return step ? { kind: 'step', step } : null; }
-  if (p[0] === 'title' && p.length === 2 && /^[0-6]$/.test(p[1])) return { kind: 'title', title: +p[1] };
+  if (p[0] === 'title' && p.length === 2 && /^[0-6]$/.test(p[1])) return { kind: 'title', title: rankOf(+p[1]) };
+  if (p[0] === 'stars' && p.length === 2 && /^[1-9]$/.test(p[1]) && +p[1] <= STARS.length) return { kind: 'stars', n: +p[1] };
   if (p[0] === 'card' && p.length === 3) { const card = CARDS.find((c) => c.id === p[1]), points = pointsOf(p[2]); return card && points != null ? { kind: 'card', card, points, colour: p[2] } : null; }
   if (p[0] === 'lap' && (p.length === 4 || p.length === 5) && (p[1] === 'd1' || p[1] === 'd2') && /^\d+(\.\d+)?$/.test(p[3])) {
     const cond = p[2] === 'dry' ? 'standard' : p[2], tyre = p[4];
@@ -106100,11 +106254,13 @@ function createProgress({ challenges, laps = null }) {
     if (!q) return false;
     if (q.kind === 'step') return lit(q.step.id);
     if (q.kind === 'title') return now().title >= q.title;
+    if (q.kind === 'stars') return !!challenges.crown || now().won >= q.n;
     if (q.kind === 'card') return (best(q.card.id) || 0) >= q.points;
     if (challenges.met && challenges.met(need)) return true;
     try { return !!laps && q.tyres.some((t) => { const e = laps.bestLap(q.layout, t, q.cond); return !!e && Number.isFinite(e.t) && e.t < q.under; }); } catch (e) { return false; }
   }
-  for (let k = 0; k < STRENGTHS.length; k++) known.set('title:' + k, false);
+  for (const k of RANKS) known.set('title:' + k, false);
+  STARS.forEach((_, k) => known.set('stars:' + (k + 1), false));
   for (const s of STEPS) known.set('step:' + s.level, false);
   for (const c of CARDS) for (const [, name] of COLOURS) known.set('card:' + c.id + ':' + name, false);
   for (const n of known.keys()) known.set(n, met(n));
@@ -106129,9 +106285,10 @@ function createProgress({ challenges, laps = null }) {
   return {
     get title() { return now().title; },
     get points() { return now().profile; },
+    get stars() { return now().won; },
     get lap() { return challenges.lap ?? null; },
     get steps() { const t = challenges.lap ?? null; return STEPS.map((s) => { const on = lit(s.id); return { ...s, lit: on, share: on ? 1 : t == null ? 0 : Math.max(0, Math.min(1, (s.from - t) / (s.from - s.under))), missing: on || t == null ? null : t - s.under }; }); },
-    get next() { const s = now(); return s.next ? { title: s.title + 1, more: s.next.more } : null; },
+    get next() { const s = now(); return s.next ? { title: s.next.title, more: s.next.more } : null; },
     stageOpen: (n) => locks().stageOpen(n),
     cardOpen: (id) => locks().cardOpen(id),
     stageNeed: (n) => locks().need(n),
@@ -106147,6 +106304,7 @@ function createProgress({ challenges, laps = null }) {
       if (!q) return '';
       if (q.kind === 'step') return 'A lap under ' + q.step.under.toFixed(1);
       if (q.kind === 'title') return STRENGTHS[q.title];
+      if (q.kind === 'stars') return STRENGTHS[RANKS[RANKS.length - 1]] + ', ' + q.n + (q.n > 1 ? ' stars' : ' star');
       if (q.kind === 'card') return q.colour[0].toUpperCase() + q.colour.slice(1) + ' in ' + q.card.title;
       const where = { standard: '', wet: ' in the wet', damp: ' in the damp', soaked: ' in heavy rain', cold: ' in the cold', hot: ' in the heat' };
       return 'A lap under ' + q.text + (q.layout === 'd1' ? ' on the long layout' : '') + (own(where, q.cond) ? where[q.cond] : ' (' + LAP_CONDITIONS[q.cond].toLowerCase() + ')') + (q.tyre ? ' on ' + TYRE_SETS[q.tyre].label.toLowerCase() + ' tyres' : '');
@@ -106156,7 +106314,7 @@ function createProgress({ challenges, laps = null }) {
   };
 }
 
-return { FIRST, LOCKS, BEFORE, BEFORE_STEPS, RULES, locksOf, titleFor, upgrade, createProgress };
+return { FIRST, LOCKS, BEFORE, SEVEN, SEVEN_BARS, BEFORE_STEPS, RULES, locksOf, titleFor, upgrade, createProgress };
 })();
 
 const __mod_stagehelmets = (() => {
@@ -106174,18 +106332,20 @@ return { STAGE_HELMETS };
 })();
 
 const __mod_badges = (() => {
-const { STRENGTHS } = __mod_challengecards;
+const { RANKS, STRENGTHS } = __mod_challengecards;
+const { rankOf } = __mod_challengescore;
 const { STAGE_HELMETS } = __mod_stagehelmets;
-// js/badges.js - the seven badges for the titles, drawn. Pure text (SVG) plus one small wrapper for the page.
+// js/badges.js - the five badges of the ranks, drawn. Pure text (SVG) plus one small wrapper for the page.
 //
-//   badge(title, size)          -> <svg> element, size in px (or a CSS length; none: 1em)       title 0..6 = STRENGTHS
-//   badgeSvg(title, size, o)    -> the same as text; o.label: '' for a badge that stands beside its own name
+//   badge(title, size)          -> <svg> element, size in px (or a CSS length; none: 1em)       title: a place in STRENGTHS, one of RANKS (1 and 6 of before 2.04 are read as Slow and Pro)
+//   badgeSvg(title, size, o)    -> the same as text; o.label: '' for a badge that stands beside its own name; o.stars: 0..5 under it, beyond the last rank
 //   helmetArt(stage)            -> <g> of the helmet of a stage 1..5, about -50..50 in both directions, looking right
 //
-// ONE FAMILY. In the middle the wheel of a kart; round it the track's kerb in twelve pieces: two more light up in red and white with every
-// title, from the bottom up both sides, so the rank can be counted. Outside, the silhouette grows: nothing, then pine from the dunes of
-// Lignano, the chequered flags, the first rays of the sun, at last all of them. Inside, the day grows: an empty hub, the sea, a pine at the sea, the
-// sunrise, the full sun, the helmet, his helmet. The rim goes from rubber over iron, bronze and silver to gold.
+// ONE FAMILY. In the middle the wheel of a kart; round it the track's kerb in eight pieces: two more light up in red and white with every
+// rank, from the bottom up both sides, so it can be counted. Outside, the silhouette grows: nothing, then pine from the dunes of Lignano, more of it,
+// the chequered flags, all the rays of the sun. Inside, the day grows: an empty hub, a pine at the sea, the sunrise, the full sun, the helmet.
+// The rim goes from rubber over bronze and silver to gold.
+
 
 
 
@@ -106199,11 +106359,9 @@ const below = (r, y, fill) => { const x = Math.sqrt(r * r - y * y); return `<pat
 
 const METAL = [
   { hi: '#6a6e70', mid: '#4a4e50', lo: '#2b2e30' },          // rubber
-  { hi: '#9aa0a3', mid: '#6d7376', lo: '#3c4144' },          // iron
   { hi: '#efb07c', mid: '#bf7439', lo: '#6b3917' },          // bronze
   { hi: '#ffffff', mid: '#c3cbd1', lo: '#6d7880' },          // silver
   { hi: '#fff0a0', mid: '#f0b91c', lo: '#8c5d08' },          // gold
-  { hi: '#fff0a0', mid: '#f0b91c', lo: '#8c5d08' },
   { hi: '#fffbe0', mid: '#ffd21a', lo: '#a86a05' },
 ];
 
@@ -106245,15 +106403,13 @@ function helmetArt(stage) {
 function hub(t) {
   const R = 41;
   if (t === 0) return disc(R, '#17191a') + [0, 1, 2, 3].map((k) => `<circle cx="${f1(21 * Math.cos((k * 90 + 45) * Math.PI / 180))}" cy="${f1(21 * Math.sin((k * 90 + 45) * Math.PI / 180))}" r="5.5" fill="#3a3e40"/>`).join('') + disc(10, '#0a0b0b') + piece(8, 11, 200, 340, '#4d5052');
-  const sky = ['', '#59666d', '#7f9aa5', '#f08a3c', '#4aa6cf', '#7cc4e4', '#10395f'][t], sea = ['', '#33454f', '#1f5b70', '#1c4f6b', '#1573a0', '#1c6c98', '#0b2743'][t], shine = ['', '#4c606b', '#3a7c92', '#ffb35a', '#6cc7e8', '#2e80ab', '#21558a'][t];
+  const sky = ['', '#7f9aa5', '#f08a3c', '#4aa6cf', '#10395f'][t], sea = ['', '#1f5b70', '#1c4f6b', '#1573a0'][t], shine = ['', '#3a7c92', '#ffb35a', '#6cc7e8'][t];
   let g = disc(R, sky);
   const wave = (y, x, w) => `<path d="M${x} ${y}q${w / 4} -4.4 ${w / 2} 0t${w / 2} 0" fill="none" stroke="${shine}" stroke-width="3.6" stroke-linecap="round"/>`;
-  if (t === 1) g += below(R, 2, sea) + wave(12, -24, 30) + wave(23, -8, 28);
-  if (t === 2) g += below(R, 12, sea) + wave(23, -20, 26) + tree(6, 15, 1, '#214f33', '#123420');
-  if (t === 3) g += `<path d="M-23 12A23 23 0 0 1 23 12Z" fill="${SUN}"/>` + below(R, 12, sea) + wave(21, -14, 28) + wave(30, -10, 20) + tree(-22, 14, 0.66, '#1c4a30', '#102e1d');
-  if (t === 4) g += rays(12, 17, 30, 26, '#ffe98a', '#ffd21a').replace(/^/, '<g transform="translate(0 -5)">') + disc(18, SUN) + '</g>' + below(R, 21, sea) + wave(29, -12, 24);
-  if (t === 5) g += below(R, 18, sea) + `<g transform="translate(-1 1) scale(.74)">${helmetArt(4)}</g>`;
-  if (t === 6) g += rays(16, 18, 40, 34, '#1d5587', '#174a78') + `<g transform="translate(-1 1) scale(.78)">${helmetArt(5)}</g>`;
+  if (t === 1) g += below(R, 12, sea) + wave(23, -20, 26) + tree(6, 15, 1, '#214f33', '#123420');
+  if (t === 2) g += `<path d="M-23 12A23 23 0 0 1 23 12Z" fill="${SUN}"/>` + below(R, 12, sea) + wave(21, -14, 28) + wave(30, -10, 20) + tree(-22, 14, 0.66, '#1c4a30', '#102e1d');
+  if (t === 3) g += rays(12, 17, 30, 26, '#ffe98a', '#ffd21a').replace(/^/, '<g transform="translate(0 -5)">') + disc(18, SUN) + '</g>' + below(R, 21, sea) + wave(29, -12, 24);
+  if (t === 4) g += rays(16, 18, 40, 34, '#1d5587', '#174a78') + `<g transform="translate(-1 1) scale(.78)">${helmetArt(4)}</g>`;
   return g;
 }
 /** An umbrella pine, its foot at x, y. */
@@ -106261,21 +106417,22 @@ function tree(x, y, s, light, dark) {
   return `<g transform="translate(${x} ${y}) scale(${s})"><path d="M-3 2L-1 -20L-10 -31M-1 -18L8 -31" fill="none" stroke="#5b3a22" stroke-width="5" stroke-linecap="round"/><path d="M-25 -29C-25 -38 -14 -44 0 -44C14 -44 25 -38 25 -29C16 -25 -16 -25 -25 -29Z" fill="${dark}"/><path d="M-22 -32C-19 -39 -10 -43 0 -43C12 -43 20 -39 23 -32C12 -35 -10 -35 -22 -32Z" fill="${light}"/></g>`;
 }
 
+/** The stars beyond the last rank, in a row across the foot of the badge. */
+const starRow = (n) => Array.from({ length: n }, (_, k) => { const x = (k - (n - 1) / 2) * 41, y = 88 - Math.abs(k - (n - 1) / 2) ** 2 * 3; return `<path transform="translate(${f1(x)} ${f1(y)}) scale(2.7)" d="M0-8.5L2.3-2.9 8.3-2.5 3.7 1.4 5.2 7.3 0 4.1-5.2 7.3-3.7 1.4-8.3-2.5-2.3-2.9Z" fill="${SUN}" stroke="${BLACK}" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round"/>`; }).join('');
 let nth = 0;
-function badgeSvg(title, size = '1em', { label = null } = {}) {
-  const t = Math.max(0, Math.min(6, Math.trunc(title) || 0)), M = METAL[t], id = 'bdg' + (nth++).toString(36), px = typeof size === 'number' ? size + 'px' : size;
+function badgeSvg(title, size = '1em', { label = null, stars = 0 } = {}) {
+  const r = rankOf(title), t = RANKS.indexOf(r), n = t === 4 ? Math.max(0, Math.min(5, stars | 0)) : 0, M = METAL[t], id = 'bdg' + (nth++).toString(36), px = typeof size === 'number' ? size + 'px' : size;
   // (the wheel itself grows a little up to Average; after that the things around it make the badge bigger)
-  const scale = [0.86, 0.92, 0.97, 0.97, 0.97, 0.95, 0.9][t], name = label == null ? STRENGTHS[t] : label;
+  const scale = [0.86, 0.95, 0.97, 0.97, 0.9][t], name = label == null ? STRENGTHS[r] + (n ? ', ' + n + (n > 1 ? ' stars' : ' star') : '') : label;
   let back = '';
-  if (t === 6) back += rays(24, 70, 110, 95, '#ffe98a', '#e79a08');
-  if (t === 5) back += rays(24, 70, 102, 92, '#ffe98a', '#e79a08', 31);
-  if (t >= 4) back += `<g transform="translate(0 ${t === 6 ? 2 : -2})">` + flag(-1) + flag(1) + '</g>';
-  if (t >= 2) back += pine(-1, [0, 0, 2, 4, 4, 5, 5][t], '#1d4a30', '#3f8a55') + pine(1, [0, 0, 2, 4, 4, 5, 5][t], '#1d4a30', '#3f8a55');
+  if (t === 4) back += rays(24, 70, 110, 95, '#ffe98a', '#e79a08');
+  if (t >= 3) back += `<g transform="translate(0 ${t === 4 ? 2 : -2})">` + flag(-1) + flag(1) + '</g>';
+  if (t >= 1) back += pine(-1, [0, 2, 4, 4, 5][t], '#1d4a30', '#3f8a55') + pine(1, [0, 2, 4, 4, 5][t], '#1d4a30', '#3f8a55');
   let ring = '';
-  for (let k = 0; k < 12; k++) {
-    // (piece 0 and 11 are at the bottom, 5 and 6 at the top)
-    const a = 90 + 30 * k, up = Math.min(k, 11 - k), lit = up < t;
-    ring += piece(62, 77, a + 1.2, a + 28.8, lit ? (k % 2 ? WHITE : RED) : '#3b4042') + (lit ? piece(73.5, 77, a + 1.2, a + 28.8, k % 2 ? '#ffffff' : '#ff6a55') : '');
+  for (let k = 0; k < 8; k++) {
+    // (piece 0 and 7 are at the bottom, 3 and 4 at the top)
+    const a = 90 + 45 * k, up = Math.min(k, 7 - k), lit = up < t;
+    ring += piece(62, 77, a + 1.2, a + 43.8, lit ? (k % 2 ? WHITE : RED) : '#3b4042') + (lit ? piece(73.5, 77, a + 1.2, a + 43.8, k % 2 ? '#ffffff' : '#ff6a55') : '');
   }
   const face = `<radialGradient id="${id}t" gradientUnits="userSpaceOnUse" cx="-22" cy="-30" r="100"><stop offset="0" stop-color="#4a4e51"/><stop offset=".55" stop-color="#222526"/><stop offset="1" stop-color="#0f1011"/></radialGradient>`
     + `<linearGradient id="${id}m" gradientUnits="userSpaceOnUse" x1="-32" y1="-45" x2="32" y2="45"><stop offset="0" stop-color="${M.hi}"/><stop offset=".45" stop-color="${M.mid}"/><stop offset=".72" stop-color="${M.lo}"/><stop offset="1" stop-color="${M.mid}"/></linearGradient>`;
@@ -106283,7 +106440,7 @@ function badgeSvg(title, size = '1em', { label = null } = {}) {
     + [0, 1, 2, 3, 4, 5, 6, 7].map((k) => piece(53, 59.5, k * 45 + 8, k * 45 + 12, '#0b0c0d')).join('')
     + disc(50, BLACK) + disc(48.5, `url(#${id}m)`) + disc(42.5, BLACK) + hub(t)
     + `<path d="M-33 -23A40 40 0 0 1 8 -39A46 46 0 0 0 -33 -23Z" fill="#ffffff" opacity="${t < 1 ? 0.12 : 0.34}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-110 -110 220 220" style="width:${px};height:${px};flex:none;display:block;overflow:visible" ${name ? `role="img" aria-label="${name}"` : 'aria-hidden="true"'} data-title="${t}"><defs>${face}</defs>${back}<g transform="scale(${scale})">${wheel}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-110 -110 220 220" style="width:${px};height:${px};flex:none;display:block;overflow:visible" ${name ? `role="img" aria-label="${name}"` : 'aria-hidden="true"'} data-title="${r}"${n ? ` data-stars="${n}"` : ''}><defs>${face}</defs>${back}<g transform="scale(${scale})">${wheel}</g>${starRow(n)}</svg>`;
 }
 function badge(title, size, o) {
   const box = document.createElement('div');
@@ -106412,7 +106569,7 @@ const CSS = `
   #titleMoment .tm-opened canvas, #titleMoment .tm-opened img { height: 5rem; width: auto; display: block; }
   #titleMoment::before, #titleMoment::after { content: ""; position: absolute; left: 0; right: 0; height: .6rem; background: var(--kerb); } #titleMoment::before { top: 0; } #titleMoment::after { bottom: 0; }
 `;
-const LONG = 3600, STILL = 2000, PIECES = 12;
+const LONG = 3600, STILL = 2000, PIECES = 8;
 
 function createTitleMoment({ parent, chime = () => {} }) {
   if (!document.getElementById('titleMomentCss')) { const s = document.createElement('style'); s.id = 'titleMomentCss'; s.textContent = CSS; document.head.append(s); }
@@ -106442,7 +106599,7 @@ function createTitleMoment({ parent, chime = () => {} }) {
     box.replaceChildren(stage, word, opened); box.hidden = false; box.focus({ preventScroll: true });
     const go = (el, frames, o) => { if (el.animate) running.push(el.animate(frames, { fill: 'both', easing: 'cubic-bezier(.2,.8,.2,1)', ...o })); };
     if (!still) {
-      // the old one: it trembles, then flies apart in twelve pieces, along the joints of its kerb
+      // the old one: it trembles, then flies apart in eight pieces, along the joints of its kerb
       const old = badgeSvg(from, '100%', { label: '' });
       for (let k = 0; k < PIECES; k++) {
         const e = div('', old), a = (k * 360 / PIECES) * Math.PI / 180, b = ((k + 1) * 360 / PIECES) * Math.PI / 180, m = (a + b) / 2, p = (q) => (50 + 80 * Math.cos(q)).toFixed(1) + '% ' + (50 + 80 * Math.sin(q)).toFixed(1) + '%';
@@ -107561,7 +107718,7 @@ return { FAIR, createChallengeJudge, HOLD_RULES, STAY, FOUL, createRaceJudge };
 })();
 
 const __mod_challengestore = (() => {
-const { scoreOf, resultPoints, withSteps } = __mod_challengescore;
+const { rankOf, scoreOf, resultPoints, withSteps } = __mod_challengescore;
 const { RULES, upgrade } = __mod_progress;
 const { GONE, STEPS } = __mod_challengecards;
 // js/challengestore.js - the scores of the challenges in the browser: a key of its own and a second copy of the last good state.
@@ -107572,7 +107729,8 @@ const { GONE, STEPS } = __mod_challengecards;
 //   s.entry(id)                   -> { best: { score, result, dirt, facts, cardV, phys, date }, tries, last: [scores], at } or null
 //   s.older(id)                   -> true: the best was driven on an older version of the card or the physics
 //   s.add(card, { score, result, facts }) -> { before, best, isBest }       one attempt
-//   s.title, s.raise(k)           the highest title so far (index into STRENGTHS): it only ever goes up
+//   s.title, s.raise(k)           the highest rank so far (one of RANKS, js/challengecards.js): it only ever goes up. What is stored may be a title of before 2.04 (1 or 6): it stays
+//   s.crown                       he had the title Verstappen, which there was until 2.03: what it opened stays open
 //   s.on(fn)                      fn() after every change, also one from another tab (s.refresh())
 //   s.met(need), s.keepMet([..])  lap needs that were met once (js/progress.js): they stay met when the lap is deleted
 //   s.shown, s.show({ title, open })      what the player has SEEN happen: the last title of the title moment, the cards seen open.
@@ -107618,7 +107776,7 @@ const quickIn = (o) => (Number.isFinite(o.quick) && o.quick < -1 ? o.quick : nul
 const titleIn = (o) => (Number.isInteger(o.title) && o.title > 0 ? Math.min(6, o.title) : 0);
 const words = (l) => (Array.isArray(l) ? l.filter((x) => typeof x === 'string') : []);
 const metIn = (o) => words(o.met);
-const shownIn = (o) => (isObj(o.shown) ? { ...o.shown, title: titleIn(o.shown), open: words(o.shown.open) } : null);
+const shownIn = (o) => (isObj(o.shown) ? { ...o.shown, title: rankOf(titleIn(o.shown)), open: words(o.shown.open) } : null);
 /** Two states in one: of every card the better best and the newer row of tries. value(id, best): what a best is worth today. */
 function merge(a, b, value = (id, best) => best.score) {
   const cards = {};
@@ -107703,8 +107861,9 @@ function createChallengeStore({ cards, phys = 1, storage = null, now = () => new
       save(); changed();
       return { before, best: worth(card.id), isBest };
     },
-    get title() { return titleIn(state); },
-    raise(k) { if (k <= titleIn(state)) return; state.title = k; save(); changed(); },
+    get title() { return rankOf(titleIn(state)); },
+    get crown() { return titleIn(state) === 6; },
+    raise(k) { if (k <= rankOf(titleIn(state))) return; state.title = k; save(); changed(); },
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Another tab wrote. */
     refresh() { const there = read(); if (!there) return; state = merge(state, there, value); changed(); },
@@ -108043,7 +108202,7 @@ const draw = (html, cls = '') => { const t = document.createElement('template');
 function titleBar(S, size) {
   const way = el('div', 'ch-way'), full = el('i'), gain = el('i', 'ch-gain'), fresh = el('i', 'ch-fresh'), to = S.next ? S.next.from : S.most, share = (p) => 100 * Math.min(1, Math.max(0, (p - S.from) / Math.max(1, to - S.from)));
   way.append(gain, full, fresh);
-  const box = el('div', 'ch-bar', badge(S.title, size), el('b', '', S.name), way, S.next ? badge(S.title + 1, size) : null);
+  const box = el('div', 'ch-bar', badge(S.title, size, { stars: S.won }), el('b', '', S.name), way, S.next ? badge(S.next.title, size) : null);
   const left = el('small', '', String(S.next ? S.next.more : S.profile));       // (the length that is left, its points written in it; at the last title all he has)
   const stars = (S.stars || []).map((p) => { const s = draw('<svg class="ch-star" viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-8.5L2.3-2.9 8.3-2.5 3.7 1.4 5.2 7.3 0 4.1-5.2 7.3-3.7 1.4-8.3-2.5-2.3-2.9Z"/></svg>'); s.style.left = share(p) + '%'; way.append(s); return [p, s]; });
   if (S.stars) { left.className = 'ch-all'; box.append(left); } else way.append(left);
@@ -108054,7 +108213,7 @@ function titleBar(S, size) {
 const keyOf = (k, whole = false) => el('span', 'ch-key', draw(lockSign()), ...(k.byMedals ? [] : [badge(k.title, '1em'), ...(whole && k.cards ? [el('span', 'ch-or', '+'), el('span', 'ch-row', ...Array.from({ length: k.cards }, (_, i) => draw(medalSign('bronze'), i < k.won ? '' : 'ch-todo')))] : [])]), ...(k.medals ? [k.byMedals ? '' : el('span', 'ch-or', 'or'), el('span', 'ch-row', ...Array.from({ length: k.medals }, (_, i) => draw(medalSign(k.colour), i < k.have ? '' : 'ch-todo')))] : []));
 /** A measured thing in the end card's sign of a hit: 'P1', '640 m'. */
 const shown = (card, x) => (card.goal.type === 'place' ? 'P' + x : x >= card.curve[card.curve.length - 1][0] ? 'Past' : Math.round(x) + ' m');
-const ROW = { N: 1, B: 1, S: 2, A: 2, F: 3, P: 4, V: 5 };             // the helmets of the rivals
+const ROW = { N: 1, B: 2, S: 2, A: 2, F: 3, P: 4, V: 5 };             // the helmets of the rivals
 
 function createBoard({ formatTime: ft, start, home, step: lap = () => {}, part = () => {}, film = null, watch = null, clip = null }) {
   style();
@@ -108069,9 +108228,9 @@ function createBoard({ formatTime: ft, start, home, step: lap = () => {}, part =
   // (whoever comes back from a card stands on it again)
   const look = () => { const b = !box.hidden && buttons().find((x) => x.dataset.id === wanted); if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' }); } };
 
-  const RIVAL = { V: 'Verstappen', P: 'Pro', F: 'Fast', A: 'Average', S: 'Slow', B: 'Bad', N: 'Noob' };
+  const RIVAL = { V: 'Verstappen', P: 'Pro', F: 'Fast', A: 'Average', S: 'Slow', N: 'Noob' };
   /** '3 Pro, 2 Fast' */
-  const field = (bots) => Object.keys(RIVAL).map((c) => [c, [...bots].filter((x) => x === c).length]).filter(([, n]) => n).map(([c, n]) => (c === 'V' ? RIVAL[c] : n + ' ' + RIVAL[c] + (n > 1 && 'PN'.includes(c) ? 's' : ''))).join(', ');
+  const field = (bots) => Object.keys(RIVAL).map((c) => [c, [...bots].filter((x) => (x === 'B' ? 'S' : x) === c).length]).filter(([, n]) => n).map(([c, n]) => (c === 'V' ? RIVAL[c] : n + ' ' + RIVAL[c] + (n > 1 && 'PN'.includes(c) ? 's' : ''))).join(', ');
   /** The tyre, where it is not the usual one. */
   const tyreOf = (card) => { if (card.race.tyre === 'fresh') return null; const e = draw(tyreSvg(card.race.tyre), 'ch-tyre'); e.setAttribute('role', 'img'); e.setAttribute('aria-label', tyreLabel(card.race.tyre) + ' tyres'); return e; };
   /** How far he is in a card: his best on a line with a notch for every medal. */
@@ -108396,7 +108555,7 @@ return { createBoard, createEndCard };
 })();
 
 const __mod_challengerunner = (() => {
-const { CARDS, GONE, HIS_LAP, LEVELS, PATH, STEP_LAP, TIER, TITLES, TURNS, SPLITS, STRENGTHS, cardOf } = __mod_challengecards;
+const { CARDS, GONE, HIS_LAP, LEVELS, PATH, RANKS, STEP_LAP, TIER, TITLES, TURNS, SPLITS, STRENGTHS, cardOf } = __mod_challengecards;
 const { GOALS, VERDICTS, colourOf, didText, easiest, fullOf, ladder, measure, needShort, needText, nextStep, profileOf, resultPoints, scoreOf, standing, takenBy, verdictOf, wayFrom } = __mod_challengescore;
 const { createChallengeJudge, createRaceJudge } = __mod_challengejudge;
 const { advice, usual } = __mod_challengecoach;
@@ -108435,6 +108594,8 @@ const { worst } = __mod_challengeproof;
 
 /** The lights of a repeat: the same gantry, quicker. R to rolling takes about two and a half seconds. (Time counts from lights out.) */
 const QUICK = { lightsDelay: 0.3, lights: { count: 5, interval: 0.3, holdMin: 0.4, holdMax: 0.9, greenSeconds: 3 } };
+/** s in which he comes up to a race that he takes over at speed: with a look from outside the first time, from the seat at every repeat. */
+const COMING_UP = { first: 2.8, again: 2 };
 const PAUSES = 2;                   // free ones in an attempt; from the next on it does not count
 const FLAG = 900;                          // ms: the flag is seen before the card comes
 const SLOW = 0.02;                         // this share of the time lost by a picture that cannot keep up: a mark on the end card
@@ -108490,7 +108651,7 @@ function createChallenges(env) {
   }
   // ------------------------------------------------------------------ what the board shows
   function model() {
-    const best = (id) => store.best(id), open = openNow(), seen = store.shown, free = CARDS.filter((c) => !c.draft && open.includes(c.id)), reach = Math.max(progress.title + 1, 1 + Math.min(LEVELS.length, ...free.filter((c) => !colourOf(best(c.id) || 0)).map((c) => c.level)));
+    const best = (id) => store.best(id), open = openNow(), seen = store.shown, free = CARDS.filter((c) => !c.draft && open.includes(c.id)), reach = Math.max(1 + RANKS.indexOf(progress.title), 1 + Math.min(LEVELS.length, ...free.filter((c) => !colourOf(best(c.id) || 0)).map((c) => c.level)));
     // the next one: the easiest points left, but climbing, not jumping: up to the stage of his title, or one above the lowest without all medals
     const near = free.filter((c) => c.level <= reach), weight = (l) => LEVELS[l - 1].weight, top = easiest(near, best, weight) || easiest(free, best, weight);
     return { film: !!env.film && store.film, kept: store.kept, empty: store.empty, levels: LEVELS, standing: stand(), picture: gear ? gear.picture : null,
@@ -108507,7 +108668,7 @@ function createChallenges(env) {
     ...(env.runs ? { watch: (id) => see(id), clip: (id) => see(id, true) } : null) });
   /** The card that a medal in this one opens. */
   const after = (c) => CARDS.find((x) => x.after === c.id && progress.cardOpen(x.id)) || null;
-  const end = env.end({ again: () => launch(true), next() { const c = after(card), was = card; if (!c) return; settle(); card = c; entrance(launch(['tyre', 'weather', 'light'].every((k) => c.race[k] === was.race[k]))); }, board: () => menu.leave('challenges'), ...(env.runs ? { watch: (hit) => see(null, false, hit), clip: () => see(null, true) } : null) });
+  const end = env.end({ again: () => launch(true), next() { const c = after(card), was = card; if (!c) return; settle(); card = c; entrance(launch(['tyre', 'weather', 'light'].every((k) => c.race[k] === was.race[k]), true)); }, board: () => menu.leave('challenges'), ...(env.runs ? { watch: (hit) => see(null, false, hit), clip: () => see(null, true) } : null) });
   /** A recorded run in the replay; id null: the one that is under the end card; hit: at this contact. It comes back to where it was opened. */
   function see(id, clip = false, hit = null) {
     if (moment && moment.open) return;
@@ -108521,13 +108682,13 @@ function createChallenges(env) {
     if (!env.runs) return false;
     try { const film = env.runs.film(); if (!film) return false; const take = film.take; let tape = null; film.take = () => (tape ||= take()); env.runs.keep(film, { card: card.id, score, best }); return film; } catch (e) { console.error('challenges: the run was not recorded', e); return false; }      // (the score counts all the same)
   }
-  function launch(again) {
+  function launch(again, fresh = !again) {
     settle();
     away();
     ended = false; flagAt = null; pauses = 0; lastBest = null; lost = { at: null, wall: 0, sim: 0 };
     const r = card.race;
     opts = {
-      own: true, quiet: true, challenge: card.id, ...fieldOf(card), seed: r.seed, day: races() ? r.day ?? dayOf(card) : null,      // (r.day: a fixed one, for tests)
+      own: true, quiet: true, challenge: card.id, ...fieldOf(card), ...(r.rolling ? { runUp: fresh ? COMING_UP.first : COMING_UP.again, outside: fresh } : null), seed: r.seed, day: races() ? r.day ?? dayOf(card) : null,      // (r.day: a fixed one, for tests)
      
       config: { qualifyingSeconds: 0, raceLaps: r.laps, playerRetires: false, botsRetire: false, ...(again ? QUICK : null) },
       say, onFlag: races() ? flagged : finish, limits: false, ...(races() ? null : { best: () => (judge ? judge.facts().best : lastBest) }),       // (the HUD: no warnings of a normal race, no lap that does not count)
@@ -108639,7 +108800,8 @@ function createChallenges(env) {
   function say(type, d) {
     if (!judge && type !== 'phase') return false;
     if (type === 'phase') { if (!d || d.phase !== 'START_SEQUENCE') return false; hud.flash(goalOf(card), '', 2600); aim(); return true; }
-    if (type === 'start' && card.race.rolling) { hud.flash(goalOf(card), '', 2200); aim(); return true; }      // (no lights: he is driving already)
+    if (type === 'runUp') { hud.flash(goalOf(card), '', 2200); aim(); return true; }
+    if (type === 'start' && card.race.rolling) return true;
     if (type === 'finalLap' && card.race.rolling) return true;
     if (type === 'go' && card.race.ahead) return true;            // (the others: they are heard, and seen on the map)
     if (races()) { if (type === 'finish' && d.racer.isPlayer) { hud.flash('Finish', 'flag', 4000); return true; } return type === 'limits' || type === 'grid' || (type === 'lapVoid' && card.goal.type === 'worst'); }
@@ -108734,6 +108896,7 @@ function createChallenges(env) {
       /** The title moment lies over everything: any button of a gamepad ends it (js/menu.js). */
       cover: () => (moment && moment.open ? () => moment.skip() : null),
       key(e) {
+        if (session && session.state.runUp > 0 && opts && opts.outside && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) { opts.outside = false; return false; }        // (into the seat at once; the run-up stays)
         if (moment && moment.open) { if (e.code !== 'Tab') e.preventDefault(); if (!e.repeat && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) moment.skip(); return true; }
         if (end.open) return end.key(e);
         if (!board.el.hidden) return board.key(e);
@@ -108753,7 +108916,7 @@ function createChallenges(env) {
   return api;
 }
 
-return { QUICK, PAUSES, fieldOf, createChallenges };
+return { QUICK, COMING_UP, PAUSES, fieldOf, createChallenges };
 })();
 
 const __mod_markcone = (() => {
@@ -111160,7 +111323,7 @@ const { RACE_ZONES, RACE_SESSION, RACE_TRACK_LIMITS } = __mod_raceConfig;
 
 
 const TICK_HZ = 120;
-const DUEL_RULES = 6;
+const DUEL_RULES = 7;
 const SUB = 2, DT = 1 / 240, TICK = SUB * DT, LIM = RACE_TRACK_LIMITS, SKIP = LIM.skipMetres, OFF_MU = 0.8, LATE = 90, NEVER = -1e9, LINGER = 10, QLATE = 80, AWAY = 6;        // LINGER: s that bots may still take to the line when the players are home; QLATE: s for the last lap of the qualifying; AWAY: s until the kart of somebody who has left is taken off the track
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -111487,9 +111650,10 @@ const { mulberry32 } = __mod_geo;
 const { createAIRacer } = __mod_aiRacer;
 const { lineFromReference, lapDelta } = __mod_referenceLine;
 const { SKILL_TIERS, SKILL_TIER_IDS, RACE_SESSION } = __mod_raceConfig;
-const { fieldNames, shuffle, tierName } = __mod_raceField;
+const { fieldNames, shuffle, surpriseField, tierName } = __mod_raceField;
 const { dressField } = __mod_wardrobe;
 const { botSeed, dayStream, formOf, planStarts } = __mod_startPlan;
+const { zoneOf, zoned } = __mod_temperament;
 const { LOOK_TABLE } = __mod_lookTable;
 const { pack, TICK_HZ } = __mod_duelsim;
 // js/duelbots.js - bots in a race over the internet (js/duelmode.js): who they are, where they start, and on the host's computer their heads. Pure JS.
@@ -111500,11 +111664,14 @@ const { pack, TICK_HZ } = __mod_duelsim;
 //
 //   field: { tiers: [...], start: 'back' | 'front' | 'mixed' } where the two friends start, or { tiers, start: 'own', order: [racer ids from pole] }:
 //          exactly like that; quali: minutes of qualifying first, 0 or not there: none; packField(field) <-> readField(text)
-//   castField(field, id) -> [{ tier, name, look, tint, person }]     from the id of the invitation: the same on both sides
+//          surprise: true: nobody knows who they are until the result, tiers only says how many: 'x' and the number of bots in the text. Another field for every race (dealt)
+//   castField(field, id, race) -> [{ tier, name, look, tint, person, zone }] and for a surprise { hidden, guise }     from the id of the invitation: the same on both sides
+//   castSeed(field, id, race): what makes them who they are, for createBotHeads (who)
 //   gridOf(field, id, pole, race, players = 2) -> racer ids from pole (0 host, 1 (and 2) guests, then the bots); pole: which player is the first of them; race: its number, for another random grid every time
 //   reseat(field, was, will) -> the same field for other people in the seats
 //   fieldFor(field, players) -> the same field for one player more he stands behind the last of the others
 //   const heads = createBotHeads({ sim, tiers, people, seed, who, KART, reference })      heads.think(out)  words for this tick     heads.contact(i, j, closing)
+
 
 
 
@@ -111526,12 +111693,14 @@ const NO_FIELD = Object.freeze({ tiers: [], start: 'back' });
 const EVERY = 2;                                          // ticks between two decisions: 60 a second, as in every race
 
 const QUALIS = [3, 5];
-const packField = (f) => (f.quali ? 'q' + f.quali : '') + (f.start === 'own' || f.start === 'mixed' || f.tiers.length ? STARTS.indexOf(f.start) + '' + f.tiers.map((t) => SKILL_TIER_IDS.indexOf(t)).join('') + (f.start === 'own' ? '.' + f.order.map((q) => q.toString(36)).join('') : '') : '');
+const packField = (f) => (f.quali ? 'q' + f.quali : '') + (f.surprise && f.tiers.length ? 'x' + f.tiers.length.toString(36) : f.start === 'own' || f.start === 'mixed' || f.tiers.length ? STARTS.indexOf(f.start) + '' + f.tiers.map((t) => SKILL_TIER_IDS.indexOf(t)).join('') + (f.start === 'own' ? '.' + f.order.map((q) => q.toString(36)).join('') : '') : '');
 /** null: not a field. */
 function readField(text, players = 2) {
   if (text === '') return NO_FIELD;
   const q = typeof text === 'string' && /^q(\d)(.*)$/.exec(text);
   if (q) { const f = QUALIS.includes(+q[1]) ? readField(q[2], players) : null; return f && { ...f, quali: +q[1] }; }
+  const x = typeof text === 'string' && /^x([1-9a-e])$/.exec(text);
+  if (x) return { tiers: Array(parseInt(x[1], 36)).fill('average_consistent'), start: 'mixed', surprise: true };
   const m = typeof text === 'string' && /^(?:([0-2])([0-9]*)|(3)([0-9]*)\.([0-9a-z]+))$/.exec(text);
   if (!m) return null;
   const tiers = [...(m[2] || m[4] || '')].map((c) => SKILL_TIER_IDS[+c]), order = m[5] ? [...m[5]].map((c) => parseInt(c, 36)) : null;
@@ -111541,9 +111710,11 @@ function readField(text, players = 2) {
 }
 /** Who the bots of an invitation are. */
 const seedOf = (id) => parseInt(id, 16) >>> 0 || 1;
-function castField(field, id) {
-  const names = fieldNames(field.tiers, null, seedOf(id)), clothes = dressField(seedOf(id), field.tiers.map((tier, k) => ({ id: k + 2, tier, name: names[k] })), LOOK_TABLE);
-  return field.tiers.map((tier, k) => { const w = clothes.get(k + 2); return { tier, name: names[k], look: w ? w.look : null, tint: w ? w.tint : null, person: w ? { ...LOOK_TABLE[w.look].person } : null }; });
+const castSeed = (field, id, race = 0) => (field.surprise ? (seedOf(id) + Math.imul(race + 1, 0x9e3779b1)) >>> 0 || 1 : seedOf(id));
+function castField(field, id, race = 0) {
+  const who = castSeed(field, id, race), hidden = field.surprise ? surpriseField(field.tiers.length, mulberry32(who ^ 0x73757270)) : null, tiers = hidden ? hidden.tiers : field.tiers;
+  const names = hidden ? hidden.names : fieldNames(tiers, null, who), clothes = dressField(who, tiers.map((tier, k) => ({ id: k + 2, tier: hidden ? hidden.guises[k] : tier, name: names[k] })), LOOK_TABLE);
+  return tiers.map((tier, k) => { const w = clothes.get(k + 2); return { tier, name: names[k], zone: tier === 'verstappen' ? null : zoneOf(botSeed(who, k + 1)), ...(hidden ? { hidden: true, guise: hidden.guises[k] } : null), look: w ? w.look : null, tint: w ? w.tint : null, person: w ? { ...LOOK_TABLE[w.look].person } : null }; });
 }
 /** "Marco · Pro, Lena · Average" */
 const fieldText = (people) => people.map((p) => (p.tier === 'verstappen' ? p.name : p.name + ' \u00b7 ' + tierName(p.tier))).join(', ');
@@ -111576,7 +111747,7 @@ function createBotHeads({ sim, tiers, people, seed, who = null, KART, reference 
   const { racers, frame } = sim, P = sim.players, N = racers.length, L = frame.length, lines = new Map(), rand = mulberry32((seed ^ 0x626f7473) >>> 0 || 1), dt = EVERY / TICK_HZ;
   const lineOf = (tier) => { const ref = reference(1, null, tier); if (!lines.has(ref)) lines.set(ref, lineFromReference(frame, ref) || lineFromReference(frame, reference(1, null))); return lines.get(ref); };
   const bots = tiers.map((id, k) => {
-    const tier = SKILL_TIERS[id], ai = createAIRacer({ frame, baseLine: lineOf(tier), tierId: id, tier, KART, seed: botSeed(who ?? seed, k + 1), day: who === null ? null : { rand: (what) => dayStream(seed, k + 1, what), form: formOf(seed, k + 1) }, grip: 1, tyres: null });
+    const tier = zoned(id, SKILL_TIERS[id], people[k].zone), ai = createAIRacer({ frame, baseLine: lineOf(SKILL_TIERS[id]), tierId: id, tier, KART, seed: botSeed(who ?? seed, k + 1), day: who === null ? null : { rand: (what) => dayStream(seed, k + 1, what), form: formOf(seed, k + 1) }, grip: 1, tyres: null });
     if (people[k].person) ai.meet(people[k].person);
     return { r: racers[k + P], ai, tier, launch: sim.green + tier.reaction[0] + (tier.reaction[1] - tier.reaction[0]) * rand(), off: false, still: 0, resetAt: -1e9, input: { steer: 0, throttle: 0, brake: 1 }, pos: { i: 0, s: 0, n: 0 } };
   });
@@ -111645,7 +111816,7 @@ function createBotHeads({ sim, tiers, people, seed, who = null, KART, reference 
   };
 }
 
-return { MAX_PLAYERS, PLAYER_COLOURS, MAX_BOTS, STARTS, NO_FIELD, QUALIS, packField, readField, seedOf, castField, fieldText, gridOf, fieldFor, reseat, createBotHeads };
+return { MAX_PLAYERS, PLAYER_COLOURS, MAX_BOTS, STARTS, NO_FIELD, QUALIS, packField, readField, seedOf, castSeed, castField, fieldText, gridOf, fieldFor, reseat, createBotHeads };
 })();
 
 const __mod_dueltape = (() => {
@@ -111654,6 +111825,7 @@ const { createRaceEvents } = __mod_raceEvents;
 const { createImpacts } = __mod_impacts;
 const { PLAYER_COLOURS } = __mod_duelbots;
 const { RACE_TRACK_LIMITS, SKILL_TIERS, hisNumber } = __mod_raceConfig;
+const { NOBODY } = __mod_raceField;
 // js/dueltape.js - a race over the internet on tape (js/race/raceRecording.js), so that it can be watched like any race. The race that is driven is run back
 // and forward again whenever the friend's inputs come late; nothing of that may be on a tape. So a second pair of karts, which
 // nobody sees, drives the same race a moment later, only from inputs that both sides know for certain. It reads from the
@@ -111674,6 +111846,7 @@ const { RACE_TRACK_LIMITS, SKILL_TIERS, hisNumber } = __mod_raceConfig;
 
 
 
+
 const GAP_M = 10, AFTER = 2.5, TIER = 'average_consistent';        // m, s of the race after its end; the tier only chooses the friend's helmet
 
 const freshState = () => ({ phase: 'GRID_LINEUP', phaseClock: 0, clock: 0, step: 0, qualifying: false, qualiRemaining: 0, lit: 0, green: false, raceStart: null, finalLapShown: false, results: null, playerAutopilot: false, cue: '', gridOrder: [], contacts: 0 });
@@ -111687,7 +111860,7 @@ function racersOf(names, people, karts) {
   return karts.map((kart, k) => {
     if (k < P) return racerOf(k, k ? names[k - 1] : 'You', kart);
     const q = people[k - P], tier = SKILL_TIERS[q.tier];
-    return Object.assign(racerOf(k, q.name, kart), { tierId: q.tier, tier, short: tier.short, number: q.tier === 'verstappen' ? hisNumber(people.length) : 10 + k, colour: tier.colour, person: q.person });
+    return Object.assign(racerOf(k, q.name, kart), { tierId: q.tier, tier, zone: q.zone ?? null, ...(q.hidden ? { hidden: true, guise: q.guise } : null), short: q.hidden ? '' : tier.short, number: q.tier === 'verstappen' && !q.hidden ? hisNumber(people.length) : 10 + k, colour: q.hidden ? NOBODY : tier.colour, person: q.person });
   });
 }
 /** A player as a racer of Race Mode; 0 is the one who sits here. */
@@ -111796,7 +111969,7 @@ function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, w
     if (later && sim.tick >= later.tick) { sim.load(later.state); later = null; }
     sim.step(...peer.inputsAt(sim.tick));
     if (sim.over && endAt === Infinity) endAt = sim.clock + AFTER;
-    if (sim.over && !S.results) S.results = sim.classification().map((r, k) => { const f = racers[seen(r.id)]; return { position: k + 1, name: f.name, short: f.short, tierId: f.tierId, isPlayer: f.isPlayer, id: f.id, number: f.number, colour: f.colour, laps: r.laps, bestLap: r.best > 0 ? r.best : null, totalTime: r.finishT < 0 ? null : r.finishT + r.penalty, penalty: r.penalty, offences: r.offences, qualiRank: f.qualiRank, dnf: sim.lost(r) }; });
+    if (sim.over && !S.results) S.results = sim.classification().map((r, k) => { const f = racers[seen(r.id)]; return { position: k + 1, name: f.name, short: f.short, tierId: f.tierId, zone: f.zone, isPlayer: f.isPlayer, id: f.id, number: f.number, colour: f.colour, laps: r.laps, bestLap: r.best > 0 ? r.best : null, totalTime: r.finishT < 0 ? null : r.finishT + r.penalty, penalty: r.penalty, offences: r.offences, qualiRank: f.qualiRank, dnf: sim.lost(r) }; });
     const first = S.phase !== 'RACE_FINISH';
     follow(c, sim.over ? 'RACE_FINISH' : sim.started ? 'RACE_ACTIVE' : 'START_SEQUENCE');
     if (sim.over && first) emit('results', { results: S.results });
@@ -112540,15 +112713,15 @@ return { createDuelPact };
 })();
 
 const __mod_duelgrid = (() => {
-const { SKILL_TIERS, SKILL_TIER_IDS } = __mod_raceConfig;
-const { randomTiers } = __mod_raceSession;
-const { FIELD_PRESETS, LEVELS, nearestLevel, presetTiers, tierName, fixOrder, moveInOrder, withoutDriver } = __mod_raceField;
+const { SKILL_TIERS } = __mod_raceConfig;
+const { FIELD_PRESETS, LEVELS, STRENGTH_TIERS, drawTier, nearestLevel, presetTiers, sameField, strengthOfTier, tierName, fixOrder, moveInOrder, withoutDriver } = __mod_raceField;
+const { zoneSign } = __mod_zoneSign;
 const { createGridDrag } = __mod_gridDrag;
 const { MAX_BOTS, PLAYER_COLOURS, QUALIS } = __mod_duelbots;
 // js/duelgrid.js - who races in a race over the internet and where everybody starts: two sliders, ready-made fields and the grid with a box for every
 // kart, as in the race menu (js/race/raceHud.js; the look is the same CSS in dev.html). DOM only.
 //
-//   const g = createFieldSetup({ get() -> { tiers, start, order, quali: minutes or 0 }, set({ tiers, start, order, quali }), grid(field) -> racer ids from pole, people(tiers) -> names of the bots, us: ['You', 'Bo'] })
+//   const g = createFieldSetup({ get() -> { tiers, start, order, quali: minutes or 0, surprise }, set({ tiers, start, order, quali, surprise }), grid(field) -> racer ids from pole, people(tiers) -> the bots (js/duelbots.js castField), us: ['You', 'Bo'] })
 //     racer ids: 0 .. us.length - 1 the players, then the bots; start: 'back' | 'front' | 'mixed' | 'own' (js/duelbots.js)
 //   g.el      g.draw()       what get() says now. While somebody is being dragged it waits until he is let go
 
@@ -112566,8 +112739,8 @@ const PICTURE = { star: ['verstappen', 'average_consistent', 'complete_noob', 's
 function createFieldSetup({ get, set, grid, people, us }) {
   const P = us.length, me = us.indexOf('You'), root = el('div', 'gridset'), row = el('div', 'row'), ctl = el('div', 'fieldctl'), chips = el('div', 'chips tri'), seg = el('div', 'tri seg'), field = el('div', 'field');
   let preset = null, waiting = false, boxes = [];
-  const put = (o) => { const c = get(); set({ tiers: c.tiers, start: c.start, order: c.order, quali: c.quali || 0, ...o }); draw(); };
-  const isMade = (id, l) => l.length > 0 && presetTiers(id, l.length).join() === l.join();
+  const put = (o) => { const c = get(); set({ tiers: c.tiers, start: c.start, order: c.order, quali: c.quali || 0, surprise: !!c.surprise, ...o }); draw(); };
+  const isMade = (id, l) => l.length > 0 && sameField(presetTiers(id, l.length), l);
   const made = (l) => (preset && isMade(preset, l) ? preset : (FIELD_PRESETS.find((p) => isMade(p.id, l)) || {}).id || null);
   const ordered = (tiers) => { const c = get(); return c.order ? fixOrder(c.order, tiers.length + P) : null; };
   const fill = (tiers) => put({ tiers, order: ordered(tiers) });
@@ -112583,12 +112756,14 @@ function createFieldSetup({ get, set, grid, people, us }) {
     const now = get().tiers, n = +cnt.value - P, was = made(now) || (now.length ? null : 'club');
     if (n !== now.length) fill(was && n ? presetTiers(was, n) : [...now.slice(0, n), ...Array(Math.max(0, n - now.length)).fill('average_consistent')]);
   });
-  const take = (id) => { preset = id; fill(presetTiers(id, get().tiers.length || FIRST)); };
+  const take = (id) => { const tiers = presetTiers(id, get().tiers.length || FIRST); preset = id; put({ tiers, order: ordered(tiers), surprise: false }); };
+  // everybody anew for every race, and nobody knows who they are until the result
+  const secret = el('button', 'tile surprise'), masks = el('span', 'pic'); masks.append(el('i', 'helmet'), el('i', 'helmet'), el('i', 'helmet')); secret.append(masks, el('b', '', 'Surprise grid')); secret.title = secret.ariaLabel = 'Surprise grid: other drivers in every race, how strong they are is shown with the result';
+  secret.addEventListener('click', () => { const c = get(), tiers = c.tiers.length ? c.tiers : presetTiers('club', FIRST); put({ tiers, order: ordered(tiers), surprise: !c.surprise }); }); ctl.append(secret);
   hard.addEventListener('input', () => take(LEVELS[+hard.value].id));
   chips.role = 'group'; chips.ariaLabel = 'Special fields';
   const pictured = (b, tiers) => { const s = el('span', 'pic'); for (const t of tiers) { const i = el('i', 'helmet'); if (t) tint(i, helmetOf(t)); s.append(i); } b.prepend(s); return b; }, chipOf = {};
   for (const p of FIELD_PRESETS.filter((q) => q.level == null)) { const b = chipOf[p.id] = pictured(el('button', 'is-' + p.id, p.label), PICTURE[p.id] || []); b.title = p.title; b.addEventListener('click', () => take(p.id)); chips.append(b); }
-  const any = pictured(el('button', 'rnd', 'Surprise'), [null, null, null]); any.title = 'Anybody at all'; any.addEventListener('click', () => { preset = null; fill(randomTiers(get().tiers.length || FIRST)); }); chips.append(any);
   row.append(ctl, chips);
 
   // ------------------------------------------------------------------ where everybody starts
@@ -112599,13 +112774,14 @@ function createFieldSetup({ get, set, grid, people, us }) {
   minutes.role = 'group'; minutes.ariaLabel = 'Length of the qualifying';
   for (const [id, text, title] of [['back', 'At the back', we + ' at the back'], ['front', 'At the front', we + ' at the front'], ['mixed', 'Random', 'Another grid every time'], ['own', 'My order', 'Exactly as below: drag anybody']]) {
     const b = starts[id] = el('button', '', text); b.title = title; b.dataset.start = id;
-    b.addEventListener('click', () => { const c = get(); put({ start: id, quali: 0, order: id === 'own' ? ordered(c.tiers) || grid(c) : c.order }); }); seg.append(b);
+    b.addEventListener('click', () => { const c = get(); put({ start: id, quali: 0, ...(id === 'mixed' ? null : { surprise: false }), order: id === 'own' ? ordered(c.tiers) || grid(c) : c.order }); }); seg.append(b);
   }
-  const shown = () => grid(get());
+  const shown = () => { const c = get(); return grid(c.surprise ? { ...c, start: 'back' } : c); };
   /** Whoever is put somewhere by hand makes it his own order, whatever it was before. */
-  const move = (id, to) => put({ start: 'own', quali: 0, order: moveInOrder(shown(), id, to) });
+  const move = (id, to) => !get().surprise && put({ start: 'own', quali: 0, order: moveInOrder(shown(), id, to) });
   function leaveOut(id) {
-    const c = get(), k = id - P, n = c.tiers.length, tiers = withoutDriver({ tiers: c.tiers, names: [], order: [] }, k, n).tiers.slice(0, -1), gone = (l) => l && l.filter((q) => q !== id).map((q) => (q > id ? q - 1 : q));
+    const c = get(); if (c.surprise) return;
+    const k = id - P, n = c.tiers.length, tiers = withoutDriver({ tiers: c.tiers, names: [], order: [] }, k, n).tiers.slice(0, -1), gone = (l) => l && l.filter((q) => q !== id).map((q) => (q > id ? q - 1 : q));
     preset = null; put({ tiers, order: gone(c.start === 'own' ? shown() : c.order) });
     const b = boxes[Math.min(id, boxes.length - 1)]; if (b) b.grip.focus({ preventScroll: true });
   }
@@ -112613,12 +112789,12 @@ function createFieldSetup({ get, set, grid, people, us }) {
   const CAN = typeof HTMLSelectElement !== 'undefined' && 'showPicker' in HTMLSelectElement.prototype;
   function box(id, order, tiers, names) {
     const lab = el('div', 'slot' + (id === me ? ' you' : id < P ? ' pal' : '')), grip = el('button', 'grip'), place = el('select', 'place'), how = el('span', 'how'), who = el('label', 'who'), dot = el('i', 'helmet'), tier = id < P ? null : tiers[id - P];
-    const name = id < P ? us[id] : names[id - P], colour = tier ? helmetOf(tier) : PLAYER_COLOURS[id === me ? 0 : id < me ? id + 1 : id];
+    const hidden = !!tier && !!get().surprise, name = id < P ? us[id] : hidden ? '?' : names[id - P].name, colour = hidden ? '#9a9c98' : tier ? helmetOf(tier) : PLAYER_COLOURS[id === me ? 0 : id < me ? id + 1 : id];
     lab.dataset.id = String(id); grip.tabIndex = -1; grip.title = 'Drag to another place (or Alt and the arrow keys)'; grip.ariaLabel = 'Move ' + name;
     order.forEach((_, q) => { const o = el('option', '', 'P' + (q + 1)); o.value = String(q); place.append(o); });
     place.value = String(order.indexOf(id)); place.ariaLabel = 'Place of ' + name; place.addEventListener('change', () => move(id, +place.value));
     tint(lab, colour); tint(dot, colour); who.append(dot, el('b', 'name', name)); lab.append(grip, place, how, who);
-    lab.addEventListener('pointerdown', (e) => { dragging.fresh(); if (!CAN && e.target.tagName === 'SELECT') return; if (e.pointerType !== 'touch' || grip.contains(e.target) || how.contains(e.target)) dragging.start(e, id); });
+    lab.addEventListener('pointerdown', (e) => { dragging.fresh(); if (get().surprise) return; if (!CAN && e.target.tagName === 'SELECT') return; if (e.pointerType !== 'touch' || grip.contains(e.target) || how.contains(e.target)) dragging.start(e, id); });
     lab.addEventListener('mousedown', (e) => { if (CAN && !e.button && e.target.tagName === 'SELECT') { e.preventDefault(); e.target.focus({ preventScroll: true }); } });      // (a list opens at the click, so that the press can become a drag)
     lab.addEventListener('click', (e) => { if (dragging.dragged && e.detail) { e.preventDefault(); e.stopPropagation(); return; } if (CAN && e.target.tagName === 'SELECT' && e.detail) try { e.target.showPicker(); } catch (x) { /* the keys do it */ } }, true);
     lab.addEventListener('keydown', (e) => {
@@ -112626,26 +112802,26 @@ function createFieldSetup({ get, set, grid, people, us }) {
       const d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
       if (e.altKey && d) { e.preventDefault(); e.stopPropagation(); move(id, Math.max(0, shown().indexOf(id) + d)); }
     });
-    if (tier) {
+    if (tier && !hidden) {
       const sel = el('select', 'strength'), off = el('button', 'off', '\u00d7');
-      for (const t of SKILL_TIER_IDS) { const o = el('option', '', SKILL_TIERS[t].label); o.value = t; o.disabled = !!SKILL_TIERS[t].maxPerRace && t !== tier && tiers.includes(t); sel.append(o); }
-      sel.value = tier; sel.ariaLabel = 'Strength of ' + name; sel.addEventListener('change', () => { preset = null; const l = tiers.slice(); l[id - P] = sel.value; put({ tiers: l }); });
+      for (const t of STRENGTH_TIERS) { const o = el('option', '', SKILL_TIERS[t].label); o.value = t; o.disabled = !!SKILL_TIERS[t].maxPerRace && t !== tier && tiers.includes(t); sel.append(o); }
+      sel.value = strengthOfTier(tier); sel.ariaLabel = 'Strength of ' + name; sel.addEventListener('change', () => { preset = null; const l = tiers.slice(); l[id - P] = drawTier(sel.value); put({ tiers: l }); });
       off.tabIndex = -1; off.title = off.ariaLabel = 'Without ' + name; off.addEventListener('click', () => leaveOut(id));
-      who.append(el('span', 'tier', tier === 'verstappen' ? '' : tierName(tier)), sel); lab.append(off);
+      who.append(...[el('span', 'tier', tier === 'verstappen' ? '' : tierName(tier)), zoneSign(names[id - P].zone), sel].filter(Boolean)); lab.append(off);
     }
     return { lab, grip, place };
   }
 
   function draw() {
     if (dragging.held) { if (!waiting) { waiting = true; const t = setInterval(() => { if (!dragging.held) { clearInterval(t); waiting = false; draw(); } }, 100); } return; }
-    const c = get(), n = c.tiers.length, order = shown(), on = made(c.tiers), p = FIELD_PRESETS.find((q) => q.id === on), names = people(c.tiers);
+    const c = get(), n = c.tiers.length, order = shown(), on = c.surprise ? null : made(c.tiers), p = FIELD_PRESETS.find((q) => q.id === on), names = people(c.tiers);
     cnt.value = String(n + P); cntVal.textContent = cnt.value;
-    hard.disabled = !n; hard.value = String(p && p.level != null ? p.level : n ? nearestLevel(c.tiers) : 2); hardVal.textContent = !n ? '\u2013' : p ? p.short || p.label : '\u2248 ' + LEVELS[+hard.value].label; hard.ariaValueText = hardVal.textContent;
+    hard.disabled = !n || !!c.surprise; secret.ariaPressed = String(!!c.surprise && n > 0); hard.value = String(p && p.level != null ? p.level : n ? nearestLevel(c.tiers) : 2); hardVal.textContent = !n ? '\u2013' : p ? p.short || p.label : '\u2248 ' + LEVELS[+hard.value].label; if (c.surprise && n) hardVal.textContent = '?'; hard.ariaValueText = hardVal.textContent;
     for (const id of Object.keys(chipOf)) chipOf[id].ariaPressed = String(id === on);
-    for (const id of Object.keys(starts)) starts[id].ariaPressed = String(c.quali ? id === 'quali' : id === c.start);
+    for (const id of Object.keys(starts)) starts[id].ariaPressed = String(c.quali ? id === 'quali' : id === (c.surprise ? 'mixed' : c.start));
     minutes.hidden = !c.quali; for (const b of minutes.children) b.ariaPressed = String(+b.dataset.min === c.quali);
     const a = field.contains(document.activeElement) ? document.activeElement : null, at = a && [a.closest('.slot').dataset.id, a.className];
-    field.className = 'field ' + (c.quali ? 'quali' : c.start === 'mixed' ? 'random' : 'own');
+    field.className = 'field ' + (c.quali ? 'quali' : c.start === 'mixed' || c.surprise ? 'random' : 'own') + (c.surprise ? ' secret' : '');
     boxes = Array.from({ length: n + P }, (_, id) => box(id, order, c.tiers, names));
     field.replaceChildren(...order.map((id) => boxes[id].lab));
     if (at && boxes[+at[0]]) { const b = [...boxes[+at[0]].lab.querySelectorAll('button, select')].find((q) => q.className === at[1]); if (b) b.focus({ preventScroll: true }); }        // (it stays on the driver who has moved)
@@ -112666,7 +112842,7 @@ const { createImpacts } = __mod_impacts;
 const { RACE_CONTACT, RACE_TRACK_LIMITS, RACE_SESSION } = __mod_raceConfig;
 const { createDuelSim, DUEL_RULES, TICK_HZ } = __mod_duelsim;
 const { createDuelPeer } = __mod_duelcore;
-const { createBotHeads, castField, fieldFor, reseat, fieldText, gridOf, packField, readField, seedOf: whoOf, MAX_PLAYERS, PLAYER_COLOURS, QUALIS } = __mod_duelbots;
+const { createBotHeads, castField, castSeed, fieldFor, reseat, fieldText, gridOf, packField, readField, seedOf: whoOf, MAX_PLAYERS, PLAYER_COLOURS, QUALIS } = __mod_duelbots;
 const { tierName } = __mod_raceField;
 const { createFieldSetup, helmetOf } = __mod_duelgrid;
 const { createDuelTape, createFollowed, racersOf, seenAs, kartOf, freshState, follow } = __mod_dueltape;
@@ -112830,6 +113006,7 @@ function createDuel(env) {
       if (DUEL_LAPS.includes(o.laps)) c.laps = o.laps;
       if (f && f.tiers.length === o.tiers.length) { c.tiers = f.tiers.slice(); c.start = f.start; if (f.order) c.order = f.order; }
       if (QUALIS.includes(o.quali)) c.quali = o.quali;
+      if (o.surprise === true) c.surprise = true;
       if (env.lights[o.light]) c.light = o.light;
     } catch (e) { /* the usual */ }
     return c;
@@ -112879,7 +113056,7 @@ function createDuel(env) {
   const HONEST = 'Everybody in the race will see each other\u2019s internet address. Google or Cloudflare is asked once for yours.';
   // ------------------------------------------------------------------ the bots, the grid
   /** Bots as dots in the colours of their strengths, as in the race menu. */
-  function dots(list) { const d = el('span', 'duel-dots'); for (const t of list) { const i = el('i'); i.style.background = helmetOf(t); d.append(i); } return d; }
+  function dots(list, hidden = false) { const d = el('span', 'duel-dots'); for (const t of list) { const i = el('i'); i.style.background = hidden ? '#9a9c98' : helmetOf(t); d.append(i); } return d; }
   /** A small grid with the places of the players: him who looks at it in orange, his friends in blue and yellow. */
   function gridSign(f, id, front, mine, P) {
     const t = el('template'), any = f.start === 'mixed' || !!f.quali, order = gridOf(f, id, front, 0, P);
@@ -112901,7 +113078,7 @@ function createDuel(env) {
   function choice(C, change, { asSet = false, extra = [], id, front, us, who }) {
     const all = el('div', 'duel-set'), line = el('div', 'duel-line'), more = el('button', 'duel-more'), part = el('div'), lapsEl = el('div', 'duel-lapsbox'), light = el('select', 'plain');
     Object.assign(C, partsOf(reseat(fieldOf(C), C.who, who)), { who });
-    const field = createFieldSetup({ us, people: (tiers) => castField({ tiers }, id).map((q) => q.name), grid: (f) => gridOf(f, id, front, 0, us.length), get: () => C, set: (o) => { Object.assign(C, o); change(); draw(); } });
+    const field = createFieldSetup({ us, people: (tiers) => castField({ tiers }, id), grid: (f) => gridOf(f, id, front, 0, us.length), get: () => C, set: (o) => { Object.assign(C, o); change(); draw(); } });
     more.type = 'button'; more.addEventListener('click', () => { open_ = !open_; draw(); });
     const l = el('label', 'duel-field', 'Light'); light.dataset.key = 'light';
     for (const [v, text] of [...(asSet ? [['', 'As set']] : []), ...Object.entries(env.lights)]) { const q = el('option', '', text); q.value = v; light.append(q); }
@@ -112912,8 +113089,8 @@ function createDuel(env) {
       lapsEl.replaceChildren(group('duel-laps', 'Laps', DUEL_LAPS.map((n, k) => [n + (k === DUEL_LAPS.length - 1 ? ' laps' : ''), n, null, '', n + ' laps']), (n) => n === C.laps, (n) => { C.laps = n; change(); draw(); }));
       if (had) lapsEl.querySelector('[aria-pressed=true]').focus({ preventScroll: true });
       more.setAttribute('aria-expanded', String(open_)); part.hidden = !open_;
-      more.replaceChildren(...(C.tiers.length ? [dots(C.tiers)] : []), C.tiers.length ? C.tiers.length + (C.tiers.length > 1 ? ' bots' : ' bot') : 'No bots', ...(C.quali ? [C.quali + ' min'] : []), ...(C.light && (asSet || C.light !== env.daylight()) ? [env.lights[C.light]] : []));
-      more.setAttribute('aria-label', 'Bots, grid and light: ' + (C.tiers.length ? C.tiers.map(tierName).join(', ') : 'no bots') + (C.quali ? ', ' + C.quali + ' minutes of qualifying' : ''));
+      more.replaceChildren(...(C.tiers.length ? [dots(C.tiers, C.surprise)] : []), C.tiers.length ? C.tiers.length + (C.tiers.length > 1 ? ' bots' : ' bot') : 'No bots', ...(C.quali ? [C.quali + ' min'] : []), ...(C.light && (asSet || C.light !== env.daylight()) ? [env.lights[C.light]] : []));
+      more.setAttribute('aria-label', 'Bots, grid and light: ' + (C.surprise ? 'a surprise' : C.tiers.length ? C.tiers.map(tierName).join(', ') : 'no bots') + (C.quali ? ', ' + C.quali + ' minutes of qualifying' : ''));
       light.value = C.light;
     }
     draw();
@@ -112952,9 +113129,9 @@ function createDuel(env) {
     const f = fieldFor(d.field, P);
     if (!f.tiers.length && !f.quali) return null;
     const e = el('div', 'duel-told'), front = frontOf(d.id, P), order = gridOf(f, d.id, front, 0, P);
-    e.title = 'With ' + (f.tiers.length ? f.tiers.length + (f.tiers.length > 1 ? ' bots: ' : ' bot: ') + fieldText(castField(f, d.id)) : 'no bots') + '. ' + (f.quali ? f.quali + ' minutes of qualifying.' : f.start === 'mixed' ? 'A random grid.' : 'You start P' + (order.indexOf(mine) + 1) + '.') + (env.lights[d.light] ? ' ' + env.lights[d.light] + '.' : '');
+    e.title = 'With ' + (f.tiers.length ? f.tiers.length + (f.tiers.length > 1 ? ' bots: ' : ' bot: ') + (f.surprise ? 'a surprise' : fieldText(castField(f, d.id))) : 'no bots') + '. ' + (f.quali ? f.quali + ' minutes of qualifying.' : f.start === 'mixed' ? 'A random grid.' : 'You start P' + (order.indexOf(mine) + 1) + '.') + (env.lights[d.light] ? ' ' + env.lights[d.light] + '.' : '');
     e.setAttribute('role', 'img'); e.setAttribute('aria-label', e.title);
-    if (f.tiers.length) e.append(dots(f.tiers));
+    if (f.tiers.length) e.append(dots(f.tiers, f.surprise));
     e.append(f.quali ? el('b', '', 'Qualifying ' + f.quali + ' min') : gridSign(f, d.id, front, mine, P));
     return e;
   }
@@ -113158,7 +113335,7 @@ function createDuel(env) {
     show('together'); start_();
   }
   // ------------------------------------------------------------------ what is going to be driven
-  const fieldOf = (C) => ({ tiers: C.tiers.slice(), start: C.start, ...(C.start === 'own' ? { order: C.order.slice() } : null), ...(C.quali ? { quali: C.quali } : null) }), partsOf = (f) => ({ tiers: f.tiers.slice(), start: f.start, quali: f.quali || 0, ...(f.order ? { order: f.order.slice() } : null) });
+  const fieldOf = (C) => ({ tiers: C.tiers.slice(), start: C.start, ...(C.start === 'own' ? { order: C.order.slice() } : null), ...(C.quali ? { quali: C.quali } : null), ...(C.surprise && C.tiers.length ? { surprise: true, start: 'mixed', order: undefined } : null) }), partsOf = (f) => ({ tiers: f.tiers.slice(), start: f.start, quali: f.quali || 0, surprise: !!f.surprise, ...(f.order ? { order: f.order.slice() } : null) });
   /** A race as it is told to the others, for the people in these seats; and what they tell. */
   const packed = (q, ids) => ({ id: q.id, laps: q.laps, field: packField(reseat(q.field, q.who, ids)), players: ids.length, light: q.light });
   function readPlan(o, ids) { const f = o && o.players === ids.length && readField(o.field, o.players); return f && typeof o.id === 'string' && /^[0-9a-f]{8}$/.test(o.id) && DUEL_LAPS.includes(o.laps) && typeof o.light === 'string' && Object.hasOwn(env.lights, o.light) ? { id: o.id, laps: o.laps, field: f, light: o.light, who: ids.slice() } : null; }
@@ -113230,13 +113407,13 @@ function createDuel(env) {
     if (!q || !q.seats.includes(room.me)) { show('idle', 'You are not connected any more.'); return false; }
     hideCard();
     deal = q.q;
-    const P = q.seats.length, side = q.seats.indexOf(room.me), field = deal.field, people = castField(field, deal.id), mates = Array.from({ length: P - 1 }, (_, k) => pals.get(q.seats[kartOf(k + 1, side, P)])), names = mates.map((f) => (f && f.name) || 'Friend');
+    const P = q.seats.length, side = q.seats.indexOf(room.me), field = deal.field, people = castField(field, deal.id, q.n), mates = Array.from({ length: P - 1 }, (_, k) => pals.get(q.seats[kartOf(k + 1, side, P)])), names = mates.map((f) => (f && f.name) || 'Friend');
     const seed = crc32(new TextEncoder().encode(deal.id + q.n)), laps = env.testLaps || deal.laps;
     if (drive.lend({ tyreSet: 'fresh', weather: 'standard', daylight: deal.light }) === false && drive.lend({ tyreSet: 'fresh', weather: 'standard' }) === false) return false;
     let session = null;
     const seat = (b, to, how) => { if (room) room[how](b, q.seats[to]); };
     const ok = drive.race({ own: true, quiet: true, bots: [...names.map(() => TIER), ...people.map((b) => b.tier)], names: [...names, ...people.map((b) => b.name)], people: [...names.map(() => null), ...people], seed, config: { raceLaps: laps }, say: words,
-      session: (o) => (session = createDuelSession(o, { side, seed, who: whoOf(deal.id), grid: gridOf(field, deal.id, q.front, q.n, P), people, laps, quali: env.testQuali != null && field.quali ? env.testQuali : (field.quali || 0) * 60, race: q.n, him: names, dirt: env.playerDirt, net: { fast: (b, to) => seat(b, to, 'fast'), state: (b, to) => seat(b, to, 'state') }, now, audio: env.audio, wears: mates.map((f) => f && f.look), watch: env.laps,
+      session: (o) => (session = createDuelSession(o, { side, seed, who: castSeed(field, deal.id, q.n), grid: gridOf(field, deal.id, q.front, q.n, P), people, laps, quali: env.testQuali != null && field.quali ? env.testQuali : (field.quali || 0) * 60, race: q.n, him: names, dirt: env.playerDirt, net: { fast: (b, to) => seat(b, to, 'fast'), state: (b, to) => seat(b, to, 'state') }, now, audio: env.audio, wears: mates.map((f) => f && f.look), watch: env.laps,
         gone: (s) => { const id = q.seats[s]; if (room && pals.has(id)) room.drop(id); } })) });
     if (ok === false || !session) return false;
     settledT = 0; awayT = 0; said = ''; for (const f of pals.values()) f.film = '';
@@ -113383,7 +113560,7 @@ function createDuel(env) {
     nextSet = { C, of: ids.join(), ...choice(C, () => {
       const g = fieldOf(C);
       // (kept as if he were the host himself)
-      Object.assign(mine_, { laps: C.laps, tiers: g.tiers.slice(), start: g.start, quali: C.quali, order: g.order ? g.order.map((r) => (r === mine ? 0 : r < mine ? r + 1 : r)) : null, who: [0, ...ids.filter((id) => id !== room.me)] }); if (mine_.start === 'own' && !mine_.order) mine_.start = 'back'; keepChoice();
+      Object.assign(mine_, { laps: C.laps, tiers: g.tiers.slice(), start: g.start, quali: C.quali, surprise: !!C.surprise, order: g.order ? g.order.map((r) => (r === mine ? 0 : r < mine ? r + 1 : r)) : null, who: [0, ...ids.filter((id) => id !== room.me)] }); if (mine_.start === 'own' && !mine_.order) mine_.start = 'back'; keepChoice();
       pact.propose({ id: deal.id, laps: C.laps, field: g, light: C.light, who: ids });
     }, { id: deal.id, front, us, who: ids }) };
     nextEl.replaceChildren(nextSet.el);
@@ -113723,7 +113900,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 24, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 25, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -115191,7 +115368,7 @@ const { unpack } = __mod_profilelaps;
 const { packStats, unpackStats } = __mod_profilestats;
 const { packMore, readMore } = __mod_profilehistory;
 const { CARDS, GONE, PATH, STEP_LAP } = __mod_challengecards;
-const { scoreOf, standing } = __mod_challengescore;
+const { profileOf, rankOf, scoreOf, standing, titleOf, withSteps } = __mod_challengescore;
 const { createChallengeStore } = __mod_challengestore;
 // js/profileparts.js - what a profile copies, taken from the game's own stores and given back to them (js/profilesync.js asks). No DOM.
 //
@@ -115340,7 +115517,11 @@ function readCard(c, loginOf) {
   if (!c || typeof c.name !== 'string' || loginOf(c.name) !== c.id) return null;               // (nobody goes by another one's name)
   const map = (t, ok) => Object.fromEntries(String(t || '').slice(0, 1200).split(';').map((x) => /^([\w|.-]{1,60})=(\d{1,8})$/.exec(x)).filter((m) => m && ok(+m[2])).map((m) => [m[1], +m[2]]));
   const int = (v, max) => (Number.isFinite(v) ? Math.max(0, Math.min(max, Math.round(v))) : 0);
-  return { id: c.id, name: Array.from(c.name).slice(0, 16).join(''), title: int(c.title, 6), points: int(c.points, 1000), medals: map(c.medals, (v) => v <= 100), laps: Object.fromEntries(Object.entries(map(c.laps, (v) => v > 0)).map(([k, v]) => [k, v / 1000])), look: typeof c.look === 'string' ? c.look.slice(0, 300) : '', shared: unpack(c.shared), total: unpackStats(c.stats).laps, sectors: unpackStats(c.stats).sectors, ...readMore(c.more) };
+  const medals = map(c.medals, (v) => v <= 100), laps = Object.fromEntries(Object.entries(map(c.laps, (v) => v > 0)).map(([k, v]) => [k, v / 1000]));
+  // (a card holds 1000 points at most, tools/profiles.rules: beyond that they are counted from the scores on it)
+  let points = int(c.points, 1000); if (points === 1000) points = Math.max(points, profileOf(PATH, withSteps((id) => medals[id] ?? null, laps[STEP_LAP.layout + '|' + STEP_LAP.tyre + '|' + STEP_LAP.cond] ?? null)));
+  // (a friend with an older version sends one of the seven titles of before 2.04)
+  return { id: c.id, name: Array.from(c.name).slice(0, 16).join(''), title: Math.max(rankOf(int(c.title, 6)), titleOf(points)), points, medals, laps, look: typeof c.look === 'string' ? c.look.slice(0, 300) : '', shared: unpack(c.shared), total: unpackStats(c.stats).laps, sectors: unpackStats(c.stats).sectors, ...readMore(c.more) };
 }
 
 return { TASTE, lift, createParts, safetyCopies, readCard };
@@ -115401,16 +115582,18 @@ return { FIRST, kindSwitch, nextKind };
 const __mod_profiledriver = (() => {
 const { allroundBox } = __mod_allroundview;
 const { helmet: stageHelmet, medal, sign: signOf } = __mod_challengesigns;
+const { rankAfter, starsOf } = __mod_challengescore;
 const { evenness, readLog } = __mod_profilehistory;
 const { kindOk } = __mod_profilelaps;
 const { kindSwitch, nextKind } = __mod_profilekinds;
 // js/profiledriver.js - the page of one driver, opened from the friends' list (js/profilepanel.js): how he looks, what he has driven, how even he drives,
 // his challenges and his laps. DOM only. Pictures instead of words; a thin yellow mark is always the player himself.
 //
-//   const page = createDriverPage({ ft, sign(title, px), names, figure, helmet(look, px) -> Promise<canvas> | null, unpackLook, dot(id), acts(card, row), old(row), nSectors(kind),
+//   const page = createDriverPage({ ft, sign(title, px, stars), names, figure, helmet(look, px) -> Promise<canvas> | null, unpackLook, dot(id), acts(card, row), old(row), nSectors(kind),
 //     topsOf(cards, kind), allroundOf(laps), titles, CARDS, LEVELS, colourOf, log(card) -> Promise<bytes | null>, challenge(id), open(id), back(), home(), kind(), setKind(kind) })
 //   page.el, page.show(card, all, me), page.close(), page.key(e), page.move(code), page.turnKind(), page.tell(text), page.id
 // Everything of others is only ever set as text.
+
 
 
 
@@ -115494,7 +115677,7 @@ function createDriverPage(env) {
     heads.replaceChildren(...all.map((c) => {
       const b = el('button', ''); b.title = c.name; b.setAttribute('aria-label', c.name); b.dataset.id = c.id; b.setAttribute('aria-current', String(c.id === card.id));
       const pic = c.look && env.helmet ? env.helmet(c.look, 40) : null, d = env.dot(c.id);
-      if (pic) pic.then((cv) => b.prepend(cv)).catch(() => b.prepend(env.sign(c.title, 36))); else b.append(env.sign(c.title, 36));
+      if (pic) pic.then((cv) => b.prepend(cv)).catch(() => b.prepend(env.sign(c.title, 36, starsOf(c.title, c.points)))); else b.append(env.sign(c.title, 36, starsOf(c.title, c.points)));
       if (d) b.append(d);
       b.addEventListener('click', () => env.open(c.id));
       return b;
@@ -115503,9 +115686,9 @@ function createDriverPage(env) {
     if (now) { heads.scrollLeft = now.offsetLeft - heads.offsetLeft - heads.clientWidth / 2 + now.clientWidth / 2; if (had) now.focus({ preventScroll: true }); }
   }
   function person(fresh) {
-    const plate = el('div', 'dv-name', env.sign(card.title, 62), el('div', '', el('b', '', card.name, env.dot(card.id)), el('span', '', env.names[card.title] || '')));
+    const plate = el('div', 'dv-name', env.sign(card.title, 62, starsOf(card.title, card.points)), el('div', '', el('b', '', card.name, env.dot(card.id)), el('span', '', env.names[card.title] || '')));
     const look = card.look && figure ? env.unpackLook(card.look) : null;
-    him.replaceChildren(...(look ? [canvas] : [el('div', 'dv-none', env.sign(card.title, 190))]), plate);
+    him.replaceChildren(...(look ? [canvas] : [el('div', 'dv-none', env.sign(card.title, 190, starsOf(card.title, card.points)))]), plate);
     if (!fresh) return;
     if (!look) { if (figure) figure.rest(); return; }
     canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', card.name);
@@ -115519,10 +115702,10 @@ function createDriverPage(env) {
     if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (figure && figure.on) figure.size(); }).observe(him); }
 
   function sums() {
-    const from = env.titles[card.title] || 0, to = env.titles[card.title + 1], share = to ? Math.max(0, Math.min(1, (card.points - from) / (to - from))) : 1, fill = el('i'), n = card.total == null ? null : el('div', 'dv-num', ic(WATCH), card.total.toLocaleString('en-GB'));
+    const from = env.titles[card.title] || 0, up = rankAfter(card.title), to = up == null ? 0 : env.titles[up], share = to ? Math.max(0, Math.min(1, (card.points - from) / (to - from))) : 1, fill = el('i'), n = card.total == null ? null : el('div', 'dv-num', ic(WATCH), card.total.toLocaleString('en-GB'));
     fill.style.width = 100 * share + '%';
-    const way = el('div', 'dv-way', String(card.points), el('i', '', fill), to ? env.sign(card.title + 1, 34) : null), round = env.allroundOf(card.laps);
-    way.title = card.points + ' points' + (to ? ', ' + (env.names[card.title + 1] || '') + ' from ' + to : ''); if (n) n.title = card.total.toLocaleString('en-GB') + ' laps driven';
+    const way = el('div', 'dv-way', String(card.points), el('i', '', fill), to ? env.sign(up, 34) : null), round = env.allroundOf(card.laps);
+    way.title = card.points + ' points' + (to ? ', ' + (env.names[up] || '') + ' from ' + to : ''); if (n) n.title = card.total.toLocaleString('en-GB') + ' laps driven';
     return el('div', 'dv-sum', n, way, round && round.total ? allroundBox(round, { ft, small: true }) : null);
   }
   function pick(k, what) { env.setKind(k); most = SHOWN; fill(); laps.scrollTop = 0; const b = what && mid.querySelector('.pk [data-kind="' + what + '"]'); if (b) b.focus({ preventScroll: true }); }
@@ -115628,6 +115811,7 @@ return { createDriverPage };
 const __mod_profilepanel = (() => {
 const { allroundBox } = __mod_allroundview;
 const { createDriverPage } = __mod_profiledriver;
+const { starsOf } = __mod_challengescore;
 const { FIRST, kindSwitch, nextKind } = __mod_profilekinds;
 // js/profilepanel.js - what the player sees of the profiles: the name with its badge in the corner of the main menu, and one panel (a dock of the
 // menu): logged out, name and password; logged in, the friends. DOM only; js/profilesync.js does the work.
@@ -115638,6 +115822,7 @@ const { FIRST, kindSwitch, nextKind } = __mod_profilekinds;
 //     online, calls: js/profileonline.js and how an invitation gets into the 1v1 (js/main.js). topsOf(cards, kind), idealOf(list, n): js/profilestats.js
 //   p.mode    for menu.addMode(): it stands in no spot on the road, but in the corner
 // Names and everything else of others is only ever set as text.
+
 
 
 
@@ -115722,7 +115907,7 @@ const WRONG = {
 function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null, formatTime: ft, ask, readCard, medalsOf, allroundOf = null, allroundMine = null, nameOk, boardOf, kindsOf, online, calls, topsOf, idealOf, nSectors, driver }) {
   if (!document.getElementById('profileCss')) { const s = el('style', '', CSS); s.id = 'profileCss'; document.head.append(s); }
   const titleOf = (title) => el('span', 'pf-title', names[title] || '');
-  const sign = (title, px) => { const b = el('span', 'pf-badge', badge ? badge(title, px) : plate(title)); b.title = names[title] || ''; return b; };
+  const sign = (title, px, stars = 0) => { const b = el('span', 'pf-badge', badge ? badge(title, px, { stars }) : plate(title)); b.title = names[title] || ''; return b; };
   const who = el('button', ''), close = el('button', 'close', '×'), body = el('div', 'scroll'), foot = el('div', 'pf-foot'), box = el('section', 'dock', el('header', '', el('h2', '', 'Drivers'), close), body, foot);
   who.id = 'who'; box.id = 'profile'; box.hidden = true; box.setAttribute('aria-label', 'Drivers'); close.setAttribute('aria-label', 'Back to the menu');
   let page = '', want = '', typed = '', list = null, listAt = 0, turn = 0, busy = false, tab = 'laps', kind = FIRST, opened = '', loading = 0, asking = 0, whose = '';
@@ -115750,7 +115935,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     const me = sync.me, s = standing();
     const n = me && me.in ? online.n : 0, many = n ? el('span', 'pf-many', el('i', 'pf-on'), String(n)) : null;
     if (many) many.title = n + (n > 1 ? ' friends are' : ' friend is') + ' online';
-    who.replaceChildren(...[sign(s.title, 38), many, el('span', '', me ? me.name : 'Log in')].filter(Boolean));
+    who.replaceChildren(...[sign(s.title, 38, starsOf(s.title, s.points)), many, el('span', '', me ? me.name : 'Log in')].filter(Boolean));
     who.classList.toggle('mind', sync.state === 'again' || sync.state === 'trouble' || sync.state === 'update');
     who.title = me ? SAY[sync.state] || '' : 'Your scores online, your friends’ laps';
     who.setAttribute('aria-label', (me ? me.name + ', ' + (names[s.title] || '') : 'Log in') + (many ? ', ' + many.title : '') + (who.classList.contains('mind') ? '. ' + who.title : ''));
@@ -115792,7 +115977,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     page = 'ask';
     const s = standing(), t = best(), new_ = typed.trim(), safe = button(r.ask === 'yours' ? 'Not mine' : 'Cancel', '', () => { if (r.ask === 'yours') answer(false); else { sync.cancel(); want = ''; show(); } }), go = r.ask === 'yours' ? button('They are mine', '', () => answer(true)) : button('Go on', '', () => answer(false));
     const answer = (yes) => { try { sync.answer(yes); want = typed = ''; show(); } catch (e) { form(WRONG[e.why] || WRONG.other); } };
-    body.replaceChildren(el('div', 'pf-ask', el('div', 'pf-own', sign(s.title, 64), el('span', '', r.owner || names[s.title] || ''), t ? el('span', '', ft(t)) : null), el('p', '', r.ask === 'yours' ? 'Are these scores yours, ' + new_ + '?' : 'This is ' + r.owner + '’s place.'),
+    body.replaceChildren(el('div', 'pf-ask', el('div', 'pf-own', sign(s.title, 64, starsOf(s.title, s.points)), el('span', '', r.owner || names[s.title] || ''), t ? el('span', '', ft(t)) : null), el('p', '', r.ask === 'yours' ? 'Are these scores yours, ' + new_ + '?' : 'This is ' + r.owner + '’s place.'),
       el('div', 'pf-note', r.ask === 'yours' ? 'Not mine: you get a separate place, these stay.' : new_ + ' gets a separate one.'), el('div', 'pf-row', safe, go)));
     foot.replaceChildren(); safe.focus({ preventScroll: true });
   }
@@ -115812,7 +115997,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     return el('ul', 'pf-list pf-points', ...ranked(all).map((c) => {
       const me = sync.me, m = medalsOf(c.medals), score = allroundOf && allroundOf(c.laps), whole = roundParts(score, c.id);
       const medals = el('span', 'pf-medals', ...['diamond', 'gold', 'silver', 'bronze'].filter((k) => m[k]).map((k) => { const s = el('span', k, el('i'), String(m[k])); s.title = m[k] + ' ' + k; return s; }));
-      const li = el('li', me && c.id === me.id ? 'me' : '', sign(c.title, 46), el('span', '', el('b', '', nameOf(c)), el('span', 'pf-under', titleOf(c.title), medals)), el('span', 'pf-t', round(score, c.id, people), String(c.points)));
+      const li = el('li', me && c.id === me.id ? 'me' : '', sign(c.title, 46, starsOf(c.title, c.points)), el('span', '', el('b', '', nameOf(c)), el('span', 'pf-under', titleOf(c.title), medals)), el('span', 'pf-t', round(score, c.id, people), String(c.points)));
       if (whole) li.append(whole);
       li.dataset.id = c.id;
       return li;
@@ -115835,7 +116020,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     show_.setAttribute('role', 'switch'); show_.setAttribute('aria-checked', String(!online.hidden));
     show_.addEventListener('click', () => { online.hidden = !online.hidden; people(); focus('.pf-show'); });
     return [el('ul', 'pf-list pf-people', ...l.map((c) => {
-      const s = online.of(c.id), act = el('span', 'pf-do'), li = el('li', s ? '' : 'off', sign(c.title, 46), el('b', '', nameOf(c, dot(c.id))), number(c.total), act);
+      const s = online.of(c.id), act = el('span', 'pf-do'), li = el('li', s ? '' : 'off', sign(c.title, 46, starsOf(c.title, c.points)), el('b', '', nameOf(c, dot(c.id))), number(c.total), act);
       if (!c.total) li.children[1].style.gridColumn = '2 / 4';
       li.dataset.id = c.id;
       if (s === 'free') { const b = el('button', '', 'Invite'); b.title = 'Race ' + c.name + ' online'; b.setAttribute('aria-label', b.title); b.dataset.act = 'invite'; b.addEventListener('click', () => tell(invite(c))); act.append(b); } else if (s === 'driving') { const w = el('span', 'pf-wheel', icon('wheel')); w.title = 'driving'; act.append(w); }
@@ -115857,7 +116042,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     calls.prepare(c);
     const yes = button('Accept', 'drive', () => { const l = calls.accept(c, from.name); if (l !== 'ok') ring(); }), no = button('No', '', () => { online.answer(c, 'no'); }), left = el('i');
     left.style.animationDuration = c.left / 1000 + 's';
-    card = el('div', '', el('div', 'pf-ch', sign(from.title, 44), el('b', '', from.name), el('span', '', 'Race \u00b7 ' + o.laps + ' laps')), o.sign(), el('div', 'pf-row', yes, no), el('small', '', 'You will see each other’s internet address.'), el('div', 'pf-left', left));
+    card = el('div', '', el('div', 'pf-ch', sign(from.title, 44, starsOf(from.title, from.points)), el('b', '', from.name), el('span', '', 'Race \u00b7 ' + o.laps + ' laps')), o.sign(), el('div', 'pf-row', yes, no), el('small', '', 'You will see each other’s internet address.'), el('div', 'pf-left', left));
     card.id = 'pfCall'; card.setAttribute('role', 'alertdialog'); card.setAttribute('aria-label', from.name + ' asks for a race, ' + o.laps + ' laps'); cardOf = c.was;
     place(at);
   }
@@ -115910,7 +116095,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
       { const d = dot(c.id); if (d) name.append(d); }
       if (r.best) { const o = old(r.best); if (o) name.append(o); }
       li.dataset.id = c.id;
-      li.append(el('div', 'pf-line', el('span', 'pf-no', String(n + 1)), sign(c.title, 36), name, number(c.total) || el('span', 'pf-num'), el('time', '', ft(r.t)), el('span', 'pf-gap', r.gap > 0.0005 ? '+' + r.gap.toFixed(3) : ''), acts(c, r.best)));
+      li.append(el('div', 'pf-line', el('span', 'pf-no', String(n + 1)), sign(c.title, 36, starsOf(c.title, c.points)), name, number(c.total) || el('span', 'pf-num'), el('time', '', ft(r.t)), el('span', 'pf-gap', r.gap > 0.0005 ? '+' + r.gap.toFixed(3) : ''), acts(c, r.best)));
       const s = sectors(c, top, parts); if (s) li.append(s);
       return li;
     });
@@ -115944,7 +116129,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     const own = el('div', 'pf-round'), fill = () => { const s = allroundMine && allroundMine(); own.replaceChildren(...[round(s, 'me', fill), roundParts(s, 'me')].filter(Boolean)); };
     fill();
     said.hidden = true; said.setAttribute('role', 'alert'); tabs.setAttribute('role', 'tablist');
-    body.replaceChildren(el('div', 'pf-me', sign(s.title, 78), el('b', '', me.name), el('span', 'pf-under', titleOf(s.title), st), el('span', 'pf-mine')), own, tabs, said, ul);
+    body.replaceChildren(el('div', 'pf-me', sign(s.title, 78, starsOf(s.title, s.points)), el('b', '', me.name), el('span', 'pf-under', titleOf(s.title), st), el('span', 'pf-mine')), own, tabs, said, ul);
     foot.replaceChildren(button('Another driver', '', () => { want = 'other'; typed = ''; form(); }), button('Log out', '', () => { list = null; asking++; sync.leave(); show(); }));
     if (sync.canUndo) { const u = button('Undo the first login', 'pf-undo', undo); u.title = 'These scores were not yours after all'; foot.append(u); }
     state(); people(); ask_(); online.refresh();
@@ -115988,7 +116173,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
   const api = {
     home: () => {}, corner,
     /** For the online races (js/duelmode.js): the friends who are there, invite one of them, ask for their names. */
-    there: () => (list || []).filter((c) => online.of(c.id) && !(sync.me && c.id === sync.me.id)).map((c) => ({ id: c.id, name: c.name, state: online.of(c.id), sign: sign(c.title, 44) })).sort((a, b) => (b.state === 'free') - (a.state === 'free') || (a.name < b.name ? -1 : 1)),
+    there: () => (list || []).filter((c) => online.of(c.id) && !(sync.me && c.id === sync.me.id)).map((c) => ({ id: c.id, name: c.name, state: online.of(c.id), sign: sign(c.title, 44, starsOf(c.title, c.points)) })).sort((a, b) => (b.state === 'free') - (a.state === 'free') || (a.name < b.name ? -1 : 1)),
     inviteTo(id) { const c = (list || []).find((x) => x.id === id); return c ? invite(c) : 'Not now.'; },
     seek(then) { if (list && online.ids.some((id) => !list.some((c) => c.id === id)) && Date.now() - listAt > 15000) listAt = 0; ask_().then(then); },
     /** After a lap was watched: the page as it was. */
@@ -116050,14 +116235,14 @@ const FINISHES = [
   F('faded', 'Faded', '', [0, 0.82, 0, 0.5], [0, 0, 0, 0], [0, 1, 0]),
   F('gloss', 'Gloss', '', [0, 0.40, 1, 0.045]),
   F('matt', 'Matt', '', [0, 0.66, 0.10, 0.62]),
-  F('satin', 'Satin', 'title:1', [0, 0.44, 0.55, 0.36]),
+  F('satin', 'Satin', 'title:2', [0, 0.44, 0.55, 0.36]),
   F('neon', 'Neon', 'title:2', [0, 0.52, 0.45, 0.22], [0, 0, 0, 1]),
   F('metallic', 'Metallic', 'title:3', [0.72, 0.40, 1, 0.045], [0.30, 0, 0, 0]),
   F('pearl', 'Pearl', 'title:4', [0.18, 0.40, 1, 0.035], [0.10, 1, 0, 0]),
   F('flake', 'Flake', 'title:5', [0.85, 0.34, 1, 0.025], [1, 0, 0, 0]),
   F('shift', 'Colour shift', 'title:5', [0.88, 0.30, 1, 0.03], [0.18, 0, 1, 0]),
-  F('carbon', 'Carbon', 'title:6', [0.45, 0.34, 1, 0.04], [0, 0, 0, 0], [1, 0, 0]),
-  F('chrome', 'Chrome', 'title:6', [1, 0.055, 0, 0.03], [0, 0, 0, 0], [0, 0, 1]),
+  F('carbon', 'Carbon', 'stars:1', [0.45, 0.34, 1, 0.04], [0, 0, 0, 0], [1, 0, 0]),
+  F('chrome', 'Chrome', 'stars:3', [1, 0.055, 0, 0.03], [0, 0, 0, 0], [0, 0, 1]),
 ];
 const fin = new Map(FINISHES.map((f) => [f.id, f]));
 const finishOf = (id) => fin.get(id) || null;
@@ -116066,7 +116251,7 @@ const V = (id, name, need, edge, low, high, metal = 1, race = null) => ({ id, na
 /** Colours are linear: where it turns away, below the eyes, above them. race: the one colour of the small helmet in a race, sRGB. */
 const VISORS = [
   V('smoke', 'Smoke', '', [0.10, 0.11, 0.12], [0.045, 0.046, 0.05], [0.028, 0.03, 0.034], 0.35, '#23262a'),
-  V('black', 'Black', 'title:1', [0.05, 0.05, 0.055], [0.012, 0.012, 0.014], [0.009, 0.009, 0.011], 0.2, '#0c0d0f'),
+  V('black', 'Black', 'title:2', [0.05, 0.05, 0.055], [0.012, 0.012, 0.014], [0.009, 0.009, 0.011], 0.2, '#0c0d0f'),
   V('silver', 'Silver', 'title:2', [0.42, 0.47, 0.55], [0.72, 0.74, 0.77], [0.56, 0.60, 0.66], 0.86, '#969ea6'),
   V('blue', 'Blue', 'title:3', [0.36, 0.10, 0.52], [0.05, 0.33, 0.86], [0.03, 0.16, 0.66], 0.86, '#1f52a8'),
   V('gold', 'Gold', 'title:3', [0.50, 0.24, 0.10], [1.0, 0.68, 0.20], [0.92, 0.50, 0.09], 0.86, '#b07d1e'),
@@ -116227,7 +116412,7 @@ const __mod_palettes = (() => {
 
 // js/gear/palettes.js - the ready sets of colours, the single colours, and the colours a piece was given (its dye). Pure: no DOM, no three.js.
 //
-//   SETS      [{ id, need, rank, colours: [ground, second, accent], finish: [id, id, id] }]      they grow with the title, in number and in kind
+//   SETS      [{ id, need, rank, colours: [ground, second, accent], finish: [id, id, id] }]      rank: the kind, 0..6 (below); they grow with the rank, in number and in kind
 //   INKS      [{ id, need, rank, colour, finish }]      single colours, for one of the three
 //   KEEPS     pieces that are what they are: no set is offered for them
 //   A look's `dye` is one text: a part for each of SLOTS (js/gear/gearlist.js), with '.' between them; empty: the piece has the colours it always had.
@@ -116235,7 +116420,9 @@ const __mod_palettes = (() => {
 //
 // Kinds: 0 faded and plain, 1 ordinary, 2 clear and glossy, 3 clean pairs, satin, 4 pearl and matt, 5 metal, neon, flakes, 6 chrome, carbon, colours that turn with the angle.
 
-const S = (rank, id, colours, finish) => ({ id, rank, need: rank ? 'title:' + rank : '', colours, finish });
+/** What opens a kind: the ranks (js/challengecards.js RANKS), then the stars: carbon with the first, chrome with the third (js/gear/finish.js). */
+const needs = (rank, finish) => (!rank ? '' : rank > 5 ? 'stars:' + ([].concat(finish).includes('chrome') ? 3 : 1) : 'title:' + Math.max(2, rank));
+const S = (rank, id, colours, finish) => ({ id, rank, need: needs(rank, finish), colours, finish });
 const SETS = [
   S(0, 'brick', ['#7f2f24', '#dcd8cc', '#2b2c2e'], ['faded', 'faded', '']),
   S(0, 'harbour', ['#3f5b7c', '#dcd8cc', '#2b2c2e'], ['faded', 'faded', '']),
@@ -116296,7 +116483,7 @@ const SETS = [
   S(6, 'rosegold', ['#17100e', '#d08a6a', '#e9dcc8'], ['matt', 'chrome', 'pearl']),
 ];
 
-const one = (rank, finish, ...list) => list.map((c, i) => ({ id: rank + finish + i, rank, need: rank ? 'title:' + rank : '', colour: c, finish }));
+const one = (rank, finish, ...list) => list.map((c, i) => ({ id: rank + finish + i, rank, need: needs(rank, finish), colour: c, finish }));
 const INKS = [
   ...one(0, 'faded', '#7f2f24', '#a0551f', '#97721f', '#465f3f', '#3f5b7c', '#5f452d', '#dcd8cc', '#2b2c2f'),
   ...one(1, '', '#6d1f2a', '#b3261e', '#d9a21b', '#1f3d2e', '#2a5c96', '#1f3557', '#8d9196', '#1b1c1f'),
@@ -116343,7 +116530,7 @@ const { finishOf, visorOf } = __mod_finish;
 const { KEEPS, cleanDye, dyeOf, openDye } = __mod_palettes;
 // js/gear/gearlist.js - what the player can wear and drive, what opens it, and a look as a short text. Pure: no DOM, no three.js.
 //
-//   GEAR      [{ id, slot, name, need, rank, paint, inks? }]     slot: livery | helmet | suit | gloves | shoes; rank 0..6: the title it belongs to
+//   GEAR      [{ id, slot, name, need, rank, paint, inks? }]     slot: livery | helmet | suit | gloves | shoes; rank 0..6: how fine it is, from used things to works; `need` opens it
 //             need: '' = always his, else as js/progress.js reads it. paint: the design (js/gear/livery.js, the pictures <part>-<paint>_zones)
 //             inks: how the three free colours fall on this piece, as places in [c1, c2, c3], or 'dark', 'light' (none: 0 1 2); fixed: colours of its own; shown: the free colours on its small picture
 //   gearFor(need) -> [items]        itemOf(id) -> item | null        DEFAULT_LOOK
@@ -116370,15 +116557,15 @@ const GEAR = [
   G('livery', 'levante', 'Levante', 'title:4', 4, 'levante'),
   G('livery', 'bora', 'Bora', 'card:hunted:silver', 4, 'bora'),
   G('livery', 'scirocco', 'Scirocco', 'title:5', 5, 'scirocco', { flake: true }),
-  G('livery', 'carbon', 'Carbon', 'title:6', 6, 'carbon', { carbon: true }),
+  G('livery', 'carbon', 'Carbon', 'stars:1', 6, 'carbon', { carbon: true }),
   G('livery', 'night', 'Night', 'card:beat-him:bronze', 6, 'night', { fixed: ['#07070a', '#8f0c06', '#f01408'] }),
   G('livery', 'patched', 'Patched', '', 0, 'patched', { fixed: ['#54708f', '#b8973f', '#9c4a3e'] }),
   G('livery', 'ghosts', 'Sun-bleached', '', 0, 'ghosts', { fixed: ['#a2695b', '#7f2b21', '#b98d80'] }),
   G('livery', 'roller', 'Roller', '', 0, 'roller', { fixed: ['#50665a', '#b5683f', '#e2ddcf'] }),
   G('livery', 'barrier', 'Barrier tape', '', 0, 'barrier', { fixed: ['#40536c', '#b52a20', '#22262c'] }),
-  G('livery', 'can', 'Rattle can', 'title:1', 1, 'can', { shown: ['#d8d4c8', '#1f4d6b', '#c23a1e'] }),
-  G('livery', 'roundel', 'Roundel', 'title:1', 1, 'roundel', { shown: ['#1f3d2e', '#ece6d4', '#d9a21b'] }),
-  G('livery', 'halves', 'Halves', 'title:1', 1, 'halves', { shown: ['#e6e1d3', '#7d1f1c', '#1b1c1f'] }),
+  G('livery', 'can', 'Rattle can', 'title:2', 1, 'can', { shown: ['#d8d4c8', '#1f4d6b', '#c23a1e'] }),
+  G('livery', 'roundel', 'Roundel', 'title:2', 1, 'roundel', { shown: ['#1f3d2e', '#ece6d4', '#d9a21b'] }),
+  G('livery', 'halves', 'Halves', 'title:2', 1, 'halves', { shown: ['#e6e1d3', '#7d1f1c', '#1b1c1f'] }),
   G('livery', 'chequer', 'Chequer', 'title:2', 2, 'chequer', { shown: ['#ece9e0', '#15171b', '#d81e14'] }),
   G('livery', 'sash', 'Sash', 'title:2', 2, 'sash', { shown: ['#dba11c', '#17181b', '#f0ede4'] }),
   G('livery', 'seventies', 'Seventies', 'title:3', 3, 'seventies', { shown: ['#e9dcc0', '#7a3417', '#e08a1e'] }),
@@ -116387,7 +116574,7 @@ const GEAR = [
   G('livery', 'figure', 'Figure', 'title:4', 4, 'figure', { shown: ['#e9e7e0', '#16181c', '#e5b21a'] }),
   G('livery', 'laguna', 'Laguna', 'title:5', 5, 'laguna', { finish: ['', 'pearl', ''], shown: ['#dfe3d6', '#0b4a57', '#ff6a2b'] }),
   G('livery', 'stroke', 'Brush stroke', 'title:5', 5, 'stroke', { finish: ['matt', 'gloss', 'gloss'], shown: ['#e9e6dc', '#14161a', '#d92a14'] }),
-  G('livery', 'quicksilver', 'Quicksilver', 'title:6', 6, 'quicksilver', { inks: ['light', 0, 2], finish: ['chrome', 'matt', ''], shown: ['#c8102e', '#f4f2ec', '#101215'] }),
+  G('livery', 'quicksilver', 'Quicksilver', 'stars:4', 6, 'quicksilver', { inks: ['light', 0, 2], finish: ['chrome', 'matt', ''], shown: ['#c8102e', '#f4f2ec', '#101215'] }),
 
   G('helmet', 'hire', 'Yellow', '', 0, 'hire', { fixed: ['#e0ad08', '#e6e2d6', '#16171a'], old: true }),
   G('helmet', 'tape', 'Taped', '', 0, 'tape', { fixed: ['#d3a21c', '#e6e2d6', '#1b1c1f'], old: true, brow: true }),
@@ -116401,9 +116588,9 @@ const GEAR = [
   G('helmet', 'sprayed', 'Sprayed', '', 0, 'sprayed', { fixed: ['#26272a', '#dcd8cb', '#6fa39c'], old: true, finish: ['matt', '', 'faded'] }),
   G('helmet', 'slid', 'Slid once', '', 0, 'slid', { fixed: ['#5a2a2c', '#ddd3b8', '#a89c86'], old: true }),
   G('helmet', 'scooter', 'Scooter club', '', 0, 'scooter', { fixed: ['#8fb0b4', '#e6e0cf', '#26272b'], old: true }),
-  G('helmet', 'eyes', 'Look back', 'title:1', 1, 'eyes', { fixed: ['#b5532f', '#ece0c0', '#1d1e22'], old: true }),
-  G('helmet', 'pour', 'Spilt paint', 'title:1', 1, 'pour', { old: true }),
-  G('helmet', 'wide', 'Wide load', 'title:1', 1, 'wide', { old: true }),
+  G('helmet', 'eyes', 'Look back', 'title:2', 1, 'eyes', { fixed: ['#b5532f', '#ece0c0', '#1d1e22'], old: true }),
+  G('helmet', 'pour', 'Spilt paint', 'title:2', 1, 'pour', { old: true }),
+  G('helmet', 'wide', 'Wide load', 'title:2', 1, 'wide', { old: true }),
   G('helmet', 'hoop', 'Hoop', 'title:2', 2, 'hoop', { inks: [1, 0, 2] }),
   G('helmet', 'half', 'Half and half', 'title:2', 2, 'half'),
   G('helmet', 'vee', 'Vee', 'title:2', 2, 'vee', { shown: ['#ece9e0', '#7a1518', '#101215'] }),
@@ -116414,7 +116601,7 @@ const GEAR = [
   G('helmet', 'stroke', 'One stroke', 'title:4', 4, 'stroke', { inks: [2, 0, 1], visor: 'black' }),
   G('helmet', 'plumage', 'Falcon', 'title:5', 5, 'plumage', { inks: [1, 0, 2], shown: ['#4a3022', '#ead9b4', '#ff7a1f'], finish: ['satin', 'satin', ''], visor: 'gold' }),
   G('helmet', 'engraved', 'Engraved', 'title:5', 5, 'engraved', { finish: ['', '', 'chrome'], visor: 'silver' }),
-  G('helmet', 'flash', 'Flash', 'title:6', 6, 'flash', { inks: [0, 'dark', 2], finish: ['pearl', 'carbon', 'chrome'], visor: 'black' }),
+  G('helmet', 'flash', 'Flash', 'stars:3', 6, 'flash', { inks: [0, 'dark', 2], finish: ['pearl', 'carbon', 'chrome'], visor: 'black' }),
 
   G('suit', 'hoodie', 'Hoodie', '', 0, 'hoodie', { fixed: ['#8b8d90', '#33465f', '#d9d6cc'], own: true, as: ['noob_hoodie', '#a0a294'] }),
   G('suit', 'hoodie2', 'Hoodie', '', 0, 'hoodie', { fixed: ['#7a3b32', '#2a2b2f', '#cfc9ba'], own: true, as: ['noob_hoodie', '#a8624e'] }),
@@ -116433,8 +116620,8 @@ const GEAR = [
   G('suit', 'dungarees', 'Dungarees', '', 0, 'dungarees', { fixed: ['#ded6c3', '#47617f', '#a8452f'], own: true, as: ['noob_hoodie', '#a0a294'], fabric: ['jersey', 'denim', 'jersey', 'thread'], lift: [1, 0, 0.25], also: { trim: '#d0a05a', collar: '#ded6c3' }, seams: false }),
   G('suit', 'yoke', 'Yoke jumper', '', 0, 'yoke', { fixed: ['#6f7f86', '#6b4f38', '#ece4d0'], own: true, as: ['noob_hoodie', '#4f7a84'], fabric: ['knit', 'corduroy', 'knit', 'knit'], lift: [-0.9, 0, 0], also: { trim: '#2c3a46', collar: '#2c3a46' }, seams: false }),
   G('suit', 'leather', 'Biker jacket', '', 0, 'leather', { fixed: ['#46332a', '#4a5058', '#c4c1b8'], own: true, as: ['noob_hoodie', '#a8624e'], fabric: ['hide', 'denim', 'stretch', 'hide'], lift: [-1, 0.5, 0], also: { trim: '#17110e' }, seams: false }),
-  G('suit', 'sash', 'Football shirt', 'title:1', 1, 'sash', { own: true, as: ['noob_hoodie', '#4f7a84'], fabric: ['jersey', 'jersey', 'jersey', 'rib'], lift: [0, 0, 0], also: { trim: '#1b1c20', collar: '#1b1c20' }, seams: false }),
-  G('suit', 'anorak', 'Windbreaker', 'title:1', 1, 'anorak', { own: true, as: ['noob_hoodie', '#4f7a84'], fabric: ['nylon', 'nylon', 'nylon', 'nylon'], lift: [0, 0, 0.3], seams: false }),
+  G('suit', 'sash', 'Football shirt', 'title:2', 1, 'sash', { own: true, as: ['noob_hoodie', '#4f7a84'], fabric: ['jersey', 'jersey', 'jersey', 'rib'], lift: [0, 0, 0], also: { trim: '#1b1c20', collar: '#1b1c20' }, seams: false }),
+  G('suit', 'anorak', 'Windbreaker', 'title:2', 1, 'anorak', { own: true, as: ['noob_hoodie', '#4f7a84'], fabric: ['nylon', 'nylon', 'nylon', 'nylon'], lift: [0, 0, 0.3], seams: false }),
   G('suit', 'hire', 'Black and orange', 'title:2', 2, 'hire', { fixed: ['#2c2c2f', '#ff590e', '#edece7'] }),
   G('suit', 'plain', 'Club', 'title:3', 3, 'plain'),
   G('suit', 'levante', 'Levante', 'title:4', 4, 'levante'),
@@ -116442,9 +116629,9 @@ const GEAR = [
   G('suit', 'scirocco', 'Scirocco', 'title:5', 5, 'scirocco'),
   G('suit', 'night', 'Night', 'card:beat-him:bronze', 6, 'night', { fixed: ['#0a0a0c', '#8f0c06', '#f01408'] }),
   // (more racing suits: source/gear/suit_race_more.py)
-  G('suit', 'overall', 'Old overall', 'title:1', 1, 'overall', { fixed: ['#6f879f', '#425671', '#d6cdb6'], fabric: ['denim', 'denim', 'thread', 'cloth'], also: { trim: '#1d1f22' } }),
-  G('suit', 'school', 'Closed school', 'title:1', 1, 'school', { fixed: ['#a2574b', '#dcd3c0', '#78332d'], also: { trim: '#4d2420' } }),
-  G('suit', 'twosuits', 'Two suits', 'title:1', 1, 'twosuits', { shown: ['#8d8f8c', '#27415f', '#b9572c'], lift: [0, 0, 0.4] }),
+  G('suit', 'overall', 'Old overall', 'title:2', 1, 'overall', { fixed: ['#6f879f', '#425671', '#d6cdb6'], fabric: ['denim', 'denim', 'thread', 'cloth'], also: { trim: '#1d1f22' } }),
+  G('suit', 'school', 'Closed school', 'title:2', 1, 'school', { fixed: ['#a2574b', '#dcd3c0', '#78332d'], also: { trim: '#4d2420' } }),
+  G('suit', 'twosuits', 'Two suits', 'title:2', 1, 'twosuits', { shown: ['#8d8f8c', '#27415f', '#b9572c'], lift: [0, 0, 0.4] }),
   G('suit', 'hoop', 'Hoop', 'title:2', 2, 'hoop', { inks: [1, 0, 2], shown: ['#e8e4d8', '#1f5a42', '#d99a22'] }),
   G('suit', 'quarters', 'Quarters', 'title:2', 2, 'quarters', { inks: [2, 1, 0], shown: ['#efe9da', '#a9c6d4', '#7f1d2b'] }),
   G('suit', 'flow', 'Flank', 'title:3', 3, 'flow', { shown: ['#26292e', '#c9c4b5', '#c8202a'] }),
@@ -116453,36 +116640,36 @@ const GEAR = [
   G('suit', 'dots', 'One arm', 'title:4', 4, 'dots', { inks: [1, 2, 0], shown: ['#e9e6dc', '#1d1f23', '#74b4cf'] }),
   G('suit', 'onda', 'Adriatic', 'title:5', 5, 'onda', { inks: [1, 0, 2], shown: ['#dfe6e2', '#12475c', '#e2571e'] }),
   G('suit', 'armour', 'Works', 'title:5', 5, 'armour', { inks: [1, 0, 2], shown: ['#b9bdc0', '#1d1f23', '#e2571e'], fabric: ['stretch', 'cloth', 'thread', 'stretch'], lift: [1, 0, -0.6], also: { trim: '#2c2f35' } }),
-  G('suit', 'master', 'Made to measure', 'title:6', 6, 'master', { fixed: ['#131418', '#163077', '#9aa1a9'], fabric: ['leather', 'leather', 'thread', 'leather'], lift: [0.5, 0.25, -0.45], also: { trim: '#0c163a' } }),
+  G('suit', 'master', 'Made to measure', 'stars:5', 6, 'master', { fixed: ['#131418', '#163077', '#9aa1a9'], fabric: ['leather', 'leather', 'thread', 'leather'], lift: [0.5, 0.25, -0.45], also: { trim: '#0c163a' } }),
 
   G('gloves', 'work', 'Work gloves', '', 0, 'levante', { fixed: ['#b9935a', '#8a6a3c', '#d8c79c'] }),
   G('gloves', 'garden', 'Garden gloves', '', 0, 'levante', { fixed: ['#5b7f58', '#3d5a3d', '#d7d2bf'] }),
   G('gloves', 'wool', 'Winter gloves', '', 0, 'levante', { fixed: ['#6c6f75', '#4b4e54', '#9b9da1'] }),
   G('gloves', 'bike', 'Bicycle gloves', '', 0, 'levante', { fixed: ['#2f3f58', '#22293a', '#b7bcc4'] }),
   G('gloves', 'hire', 'White and orange', 'title:2', 2, 'levante', { fixed: ['#edece7', '#232326', '#ff590e'] }),
-  G('gloves', 'plain', 'Black', 'title:1', 1, 'levante', { fixed: ['#1b1c1f', '#1b1c1f', '#3a3c41'] }),
+  G('gloves', 'plain', 'Black', 'title:2', 1, 'levante', { fixed: ['#1b1c1f', '#1b1c1f', '#3a3c41'] }),
   G('gloves', 'levante', 'Levante', 'title:4', 4, 'levante'),
   G('gloves', 'turned', 'Bora', 'card:hold-pros:silver', 4, 'levante', { inks: [2, 1, 0] }),
   G('gloves', 'night', 'Night', 'card:hold-him:silver', 6, 'levante', { fixed: ['#0a0a0c', '#0a0a0c', '#f01408'] }),
   G('gloves', 'knit', 'Knitted star', '', 0, 'knit', { fixed: ['#cbbf9f', '#7a2c2a', '#2f4a42'] }),
   G('gloves', 'dip', 'Dipped', '', 0, 'dip', { fixed: ['#b9b2a1', '#a94a28', '#d9b23e'], dipped: true, seams: false }),
   G('gloves', 'string', 'String backs', '', 0, 'string', { fixed: ['#d9cfb2', '#3a5570', '#9c4434'] }),
-  G('gloves', 'driver', 'Sunday drive', 'title:1', 1, 'driver', { fixed: ['#9c6236', '#43281a', '#d6b27c'] }),
-  G('gloves', 'taped', 'Taped up', 'title:1', 1, 'taped'),
+  G('gloves', 'driver', 'Sunday drive', 'title:2', 1, 'driver', { fixed: ['#9c6236', '#43281a', '#d6b27c'] }),
+  G('gloves', 'taped', 'Taped up', 'title:2', 1, 'taped'),
   G('gloves', 'club', 'Club', 'title:2', 2, 'club'),
   G('gloves', 'moto', 'Off road', 'title:3', 3, 'moto'),
   G('gloves', 'quilt', 'First run', 'title:3', 3, 'quilt'),
   G('gloves', 'chevron', 'Gauntlet', 'title:4', 4, 'chevron'),
   G('gloves', 'whorl', 'Fingerprint', 'title:5', 5, 'whorl'),
   G('gloves', 'talon', 'Talons', 'title:5', 5, 'talon', { metal: true }),
-  G('gloves', 'cord', 'One cord', 'title:6', 6, 'cord', { fixed: ['#4b0f1a', '#4b0f1a', '#c79a4b'], metal: true }),
+  G('gloves', 'cord', 'One cord', 'stars:2', 6, 'cord', { fixed: ['#4b0f1a', '#4b0f1a', '#c79a4b'], metal: true }),
 
   G('shoes', 'white', 'Old trainers', '', 0, 'levante', { fixed: ['#d5d0c2', '#b9b4a6', '#8d8a80'] }),
   G('shoes', 'red', 'Red canvas', '', 0, 'levante', { fixed: ['#a13a34', '#8a2f2b', '#e3dfd2'] }),
   G('shoes', 'blue', 'Blue canvas', '', 0, 'levante', { fixed: ['#3a5680', '#2d4468', '#e3dfd2'] }),
   G('shoes', 'brown', 'Walking shoes', '', 0, 'levante', { fixed: ['#6b4e34', '#54402d', '#b39b6e'] }),
   G('shoes', 'hire', 'White and orange', 'title:2', 2, 'levante', { fixed: ['#e4e1d8', '#232326', '#ff590e'] }),
-  G('shoes', 'plain', 'Black', 'title:1', 1, 'levante', { fixed: ['#1b1c1f', '#26272b', '#3a3c41'] }),
+  G('shoes', 'plain', 'Black', 'title:2', 1, 'levante', { fixed: ['#1b1c1f', '#26272b', '#3a3c41'] }),
   G('shoes', 'levante', 'Levante', 'title:4', 4, 'levante'),
   G('shoes', 'turned', 'Bora', 'card:twenty:silver', 4, 'levante', { inks: [1, 'dark', 2] }),
   G('shoes', 'gold', 'Gold', 'card:he-starts-last:bronze', 6, 'levante', { fixed: ['#b98a2c', '#141416', '#e8c15a'], metal: true }),
@@ -116491,15 +116678,15 @@ const GEAR = [
   G('shoes', 'canvas', 'High canvas', '', 0, 'canvas', { fixed: ['#56684f', '#dcd6c6', '#a8452f'], heel: 1, sole: '#dcd6c6', stuff: ['canvas', 'rubber', 'rubber'], lift: [0.7, 0, 0] }),
   G('shoes', 'runner', 'Running shoes', '', 0, 'runner', { fixed: ['#9d9e98', '#44686f', '#b8954e'], heel: 2, sole: '#cfcabb', stuff: ['mesh', 'suede', 'smooth', 'mesh'], lift: [0.5, 0, 0] }),
   G('shoes', 'hiking', 'Mountain boots', '', 0, 'hiking', { fixed: ['#75543a', '#5d6047', '#c2a25e'], heel: '#5b3f2a', sole: '#2a2724', lace: '#a5402e', stuff: ['suede', 'canvas', 'canvas', 'rubber'], lift: [-0.6, 0, 0.8] }),
-  G('shoes', 'skate', 'Breaker', 'title:1', 1, 'skate', { heel: 1, sole: '#b98a55', stuff: ['suede', 'leather', 'leather'], lift: [0.6, 0, 0] }),
-  G('shoes', 'work', 'Steel toe', 'title:1', 1, 'work', { fixed: ['#a97a43', '#aeb2b6', '#6d4a2b'], heel: 3, sole: '#2a2522', lace: '#5a4630', stuff: ['suede', 'metal', 'suede'], lift: [-0.7, 0, 0] }),
+  G('shoes', 'skate', 'Breaker', 'title:2', 1, 'skate', { heel: 1, sole: '#b98a55', stuff: ['suede', 'leather', 'leather'], lift: [0.6, 0, 0] }),
+  G('shoes', 'work', 'Steel toe', 'title:2', 1, 'work', { fixed: ['#a97a43', '#aeb2b6', '#6d4a2b'], heel: 3, sole: '#2a2522', lace: '#5a4630', stuff: ['suede', 'metal', 'suede'], lift: [-0.7, 0, 0] }),
   G('shoes', 'court', 'Wing tip', 'title:2', 2, 'court', { heel: 2, sole: '#ece9e0', stuff: ['smooth', 'polished', 'smooth'], lift: [0.6, 0, 0] }),
   G('shoes', 'club', 'Kerb', 'title:3', 3, 'club', { heel: 2, sole: 4, stuff: ['rubber', 'suede', 'rubber', 'rubber'], lift: [0, 0, 0.6] }),
   G('shoes', 'halves', 'Two halves', 'title:3', 3, 'halves', { heel: 4, lift: [0, 0.6, 0] }),
   G('shoes', 'chevron', 'Arrowhead', 'title:4', 4, 'chevron', { heel: 2, lift: [0.4, 0.4, 0] }),
   G('shoes', 'wrap', 'Wrapped', 'title:5', 5, 'wrap', { heel: 4, sole: 4, stuff: ['smooth', 'suede', 'polished', 'suede'], lift: [0.6, 0.8, 0.4] }),
   G('shoes', 'talon', 'Talon', 'title:5', 5, 'talon', { heel: 1, sole: 4, stuff: ['suede', 'polished', 'smooth', 'mesh'], lift: [0.8, 0, 0] }),
-  G('shoes', 'atelier', 'One piece', 'title:6', 6, 'atelier', { fixed: ['#9a121c', '#141210', '#e4d8c0'], also: { trim: '#2c0608' }, heel: 2, sole: '#141210', lace: '#141210', seams: false, stuff: ['polished', 'smooth', 'smooth', 'smooth'], lift: [0, 0.7, -0.8] }),
+  G('shoes', 'atelier', 'One piece', 'stars:2', 6, 'atelier', { fixed: ['#9a121c', '#141210', '#e4d8c0'], also: { trim: '#2c0608' }, heel: 2, sole: '#141210', lace: '#141210', seams: false, stuff: ['polished', 'smooth', 'smooth', 'smooth'], lift: [0, 0.7, -0.8] }),
 ];
 const byId = new Map(GEAR.map((g) => [g.id, g]));
 const itemOf = (id) => byId.get(id) || null;
@@ -116657,7 +116844,9 @@ function withInk(look, slot, i, ink) {
   return { ...look, dye: withDye(look, at(slot), { colours, finish }) };
 }
 
-const tierOf = (g) => (/^title:/.test(g.need) ? +g.need.slice(6) : g.rank);
+/** Its place on the shelf: the rank that opens it, 6 to 10 with the stars beyond the last one; what a medal or a lap opens stands with its kind, the dark set last of all. */
+const tierOf = (g) => (/^title:/.test(g.need) ? +g.need.slice(6) : /^stars:/.test(g.need) ? 5 + +g.need.slice(6) : g.rank > 6 ? 20 + g.rank : g.rank > 5 ? 10 : g.rank);
+const needOf = (tier) => (tier > 5 ? 'stars:' + (tier - 5) : 'title:' + tier);
 /** What is open first, the best of it in front; the rest by title, the nearest first. */
 function byTitle(list, has) {
   const his = list.filter((g) => !g.need || has(g.need)), rest = list.filter((g) => g.need && !has(g.need)), ranks = [...new Set(rest.map(tierOf))].sort((a, b) => a - b);
@@ -116673,22 +116862,22 @@ function luckyLook(look, has, seed) {
   const luck = () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const draw = (list, weight) => { const w = list.map(weight), all = w.reduce((a, b) => a + b, 0); let x = luck() * all; for (let i = 0; i < list.length; i++) if ((x -= w[i]) <= 0) return list[i]; return list[list.length - 1]; };
   const open = (g) => !g.need || has(g.need), sets = SETS.filter(open), was = wornSet(look, 'livery');
-  const set = draw(sets.filter((q) => q.id !== was), (q) => (1 + q.rank) ** 1.6), top = Math.max(...GEAR.filter(open).map(tierOf)), level = Math.max(0, top - Math.floor(3 * luck() * luck()));
+  const set = draw(sets.filter((q) => q.id !== was), (q) => (1 + q.rank) ** 1.6), top = Math.max(...GEAR.filter(open).map((g) => g.rank)), level = Math.max(0, top - Math.floor(3 * luck() * luck()));
   let next = { ...look };
   for (const slot of SLOTS) {
     // (clothes and kart of about the same class; what keeps its own colours only where they go with the rest)
     const fits = GEAR.filter((g) => g.slot === slot && open(g) && (suits(g, set) || (g.fixed && goes(g, set))));
-    const g = draw(fits, (q) => 2.2 ** -Math.abs(tierOf(q) - level)); next = { ...next, [slot]: g.id };
+    const g = draw(fits, (q) => 2.2 ** -Math.abs(q.rank - level)); next = { ...next, [slot]: g.id };
     next.dye = withDye(next, at(slot), suits(g, set) ? set : null);
   }
   delete next.finish; delete next.visor;
   return next;
 }
 /** For the test: nothing in a set may need more than the set itself. */
-const earlyPaint = (s) => [].concat(s.finish).filter((f) => { const q = f && finishOf(f); return q && q.need && +q.need.slice(6) > s.rank; });
+const earlyPaint = (s) => [].concat(s.finish).filter((f) => { const q = f && finishOf(f); return q && q.need && tierOf(q) > tierOf(s); });
 const shownNow = (look, slot) => ({ colours: inksOf(itemOf(look[slot]), look), finish: finishesOf(itemOf(look[slot]), look) });
 
-return { hangsIn, takesColour, suits, zonesOf, plainSet, setOn, wornSet, withPiece, withSet, withInk, byTitle, luckyLook, earlyPaint, shownNow };
+return { hangsIn, takesColour, suits, zonesOf, plainSet, setOn, wornSet, withPiece, withSet, withInk, tierOf, needOf, byTitle, luckyLook, earlyPaint, shownNow };
 })();
 
 const __mod_gearstore = (() => {
@@ -118579,7 +118768,7 @@ const __mod_garage = (() => {
 const { GEAR, SLOTS, cleanName, cleanNumber, itemOf } = __mod_gearlist;
 const { FINISHES, VISORS, finishOf, paintBall, paintSheet, visorOf } = __mod_finish;
 const { INKS, SETS } = __mod_palettes;
-const { byTitle, luckyLook, plainSet, setOn, shownNow, suits, takesColour, withInk, withPiece, withSet, wornSet, zonesOf } = __mod_gearchoice;
+const { byTitle, luckyLook, needOf, plainSet, setOn, shownNow, suits, takesColour, withInk, withPiece, withSet, wornSet, zonesOf } = __mod_gearchoice;
 const { openParcel } = __mod_parcel;
 const { createStudio } = __mod_studio;
 const { createStand } = __mod_stand;
@@ -118695,6 +118884,7 @@ function createGarage(T, { renderer, own, progress = null, menu, badge = null, q
   function lockSign(needed, size = 58) {
     const [kind, a, b, c] = needed.split(':');
     if (kind === 'title' && badge) return badge(+a, size);
+    if (kind === 'stars' && badge) return badge(5, size, { stars: +a });
     if (kind === 'card') { const [hi, lo] = MEDAL[b] || MEDAL.bronze; return svg(`<svg viewBox="0 0 60 70" style="width:${size * 0.86}px;height:${size}px"><path d="M14 2h12l8 24H22zM46 2H34l-8 24h12z" fill="#d8301f"/><circle cx="30" cy="46" r="22" fill="${lo}"/><circle cx="30" cy="46" r="18" fill="${hi}"/><circle cx="30" cy="46" r="13" fill="none" stroke="${lo}" stroke-width="3"/></svg>`); }
     return svg(`<svg viewBox="0 0 60 70" style="width:${size * 0.86}px;height:${size}px"><rect x="25" y="2" width="10" height="8" fill="#f2efe6"/><circle cx="30" cy="38" r="26" fill="#161718" stroke="#f2efe6" stroke-width="5"/><text x="30" y="45" text-anchor="middle" font-family="Archivo" font-weight="850" font-size="19" fill="#ffc20e">${parseFloat(c) || ''}</text></svg>`);
   }
@@ -118708,7 +118898,7 @@ function createGarage(T, { renderer, own, progress = null, menu, badge = null, q
   /** His own first, then what opens next, title by title, each behind its badge. */
   function shelves(items, build, cls) {
     const { his, next } = byTitle(items, has);
-    return [el('div', cls, ...his.map((g) => build(g, true))), ...next.map(([r, l]) => { const s = badge ? badge(r, 48) : el('span', '', String(r)), box = el('div', 'g-next' + (progress && progress.title + 1 < r ? ' far' : ''), el('div', 'g-badge', s, PADLOCK.cloneNode(true)), el('div', '', ...l.map((g) => build(g, false)))); box.dataset.rank = r; box.firstElementChild.dataset.need = 'title:' + r; s.setAttribute('aria-label', say('title:' + r)); return box; })];
+    return [el('div', cls, ...his.map((g) => build(g, true))), ...next.map(([r, l]) => { const need = needOf(r), s = badge ? lockSign(need, 48) : el('span', '', String(r)), box = el('div', 'g-next' + (progress && (progress.next ? progress.next.title : 6 + progress.stars) < r ? ' far' : ''), el('div', 'g-badge', s, PADLOCK.cloneNode(true)), el('div', '', ...l.map((g) => build(g, false)))); box.dataset.rank = r; box.firstElementChild.dataset.need = need; s.setAttribute('aria-label', say(need)); return box; })];
   }
   function drawTabs() {
     const fresh = own.fresh();
@@ -118724,7 +118914,7 @@ function createGarage(T, { renderer, own, progress = null, menu, badge = null, q
     hung = key; clearThings('list'); const fresh = own.fresh();
     list.replaceChildren(...shelves(items, (g, open) => {
       const b = el('button', 'g-tile', show(el('canvas'), g.id)); b.dataset.id = g.id;
-      if (!open && !/^title:/.test(g.need)) b.append(el('span', 'g-lock', lockSign(g.need, 26)));
+      if (!open && !/^(title|stars):/.test(g.need)) b.append(el('span', 'g-lock', lockSign(g.need, 26)));
       if (open && fresh.includes(g.id)) { const c = el('i', 'g-cover'); c.addEventListener('animationend', () => c.remove()); b.append(c); }
       return thing(b, 'list', (l) => withPiece(l, g.id), g.need, (l) => l[s] === g.id, g.name);
     }, 'g-his')); list.scrollTop = 0;
@@ -118760,7 +118950,7 @@ function createGarage(T, { renderer, own, progress = null, menu, badge = null, q
     const inPlace = palled.split(',').slice(0, 2).join() === key.split(',').slice(0, 2).join(), top = pals.scrollTop; palled = key; clearThings('pals'); waiting.length = 0;
     const button = (cv, id) => { const b = el('button', 'g-sheet', cv); b.dataset.set = id; return b; };
     if (!able && zone !== 'visor') pals.replaceChildren();
-    else if (zone === 'visor') pals.replaceChildren(...shelves([{ id: '', need: '', rank: 9, name: 'As it is' }, ...VISORS.map((v) => ({ ...v, rank: +(v.need || ':0').split(':')[1] }))], (v) => thing(button(glass(v.id || item.visor || ''), v.id || 'plain'), 'pals', (q) => { const n = { ...q, visor: v.id }; if (!v.id) delete n.visor; return n; }, v.need, (q) => (q.visor || '') === v.id, v.name), 'g-sheets'));
+    else if (zone === 'visor') pals.replaceChildren(...shelves([{ id: '', need: '', rank: 9, name: 'As it is' }, ...VISORS.map((v) => ({ ...v, rank: 0 }))], (v) => thing(button(glass(v.id || item.visor || ''), v.id || 'plain'), 'pals', (q) => { const n = { ...q, visor: v.id }; if (!v.id) delete n.visor; return n; }, v.need, (q) => (q.visor || '') === v.id, v.name), 'g-sheets'));
     else if (zone !== null) pals.replaceChildren(...shelves(INKS, (k) => thing(button(sheet([k.colour], [k.finish]), k.id), 'pals', (q) => withInk(q, s, zone, k), k.need, (q) => { const n = setOn(q, s); return n.colours[zone] === k.colour && (n.finish[zone] || '') === k.finish; }, k.finish ? finishOf(k.finish).name : 'Colour', paintWord(k.finish)), 'g-sheets'));
     else {
       const more = !s ? [] : [...(mine[s] ? [mine[s]] : []), { ...plainSet(l, s), rank: 8 }];
@@ -123073,13 +123263,32 @@ function updateCamera(dt, now) {
   }
   if (replayActive && player.race && player.camera === 'cockpit') raceReplay.headView(camera, psi, cm);
   if (practice.active && inCockpit) practice.headView(camera, psi, cm);
+  if (race.active && inCockpit && !replayActive) openingView(psi, dt);
   if (race.active && inCockpit && !replayActive) race.headView(camera, psi, cm);   // the head in a hit (js/race/playerJolt.js)
   near = nearPlane(near);
-  if (Math.abs(camera.fov - camFov) > 0.01 || camera.near !== near) {
+  if (openShare > 0) { camera.fov = lerp(camFov, 58, openShare); camera.near = openShare > 0.25 ? 0.1 : near; camera.updateProjectionMatrix(); } else if (Math.abs(camera.fov - camFov) > 0.01 || camera.near !== near) {
     camera.fov = camFov;
     camera.near = near; // small near plane only in the cockpit keeps depth precision elsewhere
     camera.updateProjectionMatrix();
   }
+}
+
+// A race taken over at speed (js/race/raceSession.js runUp), the first time: from behind the fight he is dropped into the camera glides into his seat,
+// and is there a good second before the kart is his.
+let openShare = 0;
+const _openPos = new THREE.Vector3(), _openCam = new THREE.Object3D();
+function openingView(psi, dt) {
+  const S = race.session && race.session.state, o = race.opts, left = S ? S.runUp || 0 : 0, all = o ? o.runUp || 0 : 0;
+  const t = all - left, u = clamp((t - 0.35) / 1.2, 0, 1), want = left > 0 && o.outside ? 1 - u * u * (3 - 2 * u) : 0;
+  openShare = want > openShare && t > 0.1 ? openShare : Math.max(want, left > 0 ? openShare - 5 * dt : 0);       // (skipped: quickly, but no cut)
+  if (openShare < 0.001) { openShare = 0; return; }
+  const c = Math.cos(psi), s = Math.sin(psi), leads = o.grid && o.grid[0] === 0, back = leads ? 13 : 6.5, side = leads ? 3.2 : 2.3;
+  _openPos.set(drawn.x - back * c + side * s, leads ? 2.1 : 1.35, drawn.z - back * s - side * c);
+  _openCam.up.set(0, 1, 0); _openCam.position.copy(_openPos); camera.position.lerp(_openPos, openShare);
+  _openCam.lookAt(2 * _openPos.x - (drawn.x + 9 * c), 2 * _openPos.y - 0.5, 2 * _openPos.z - (drawn.z + 9 * s));       // (an object looks the other way round than a camera)
+  camera.quaternion.slerp(_openCam.quaternion, openShare);
+  camera.position.y += 0.35 * Math.sin(Math.PI * openShare);         // (over his shoulder)
+  for (const h of playerHead) h.visible = openShare > 0.13;
 }
 
 // Race Mode borrows the camera for the winner's moment (js/race/celebration.js); the shadows follow what is on screen.

@@ -1,11 +1,16 @@
 {
-  "build": 24,
-  "date": "2026-12-27",
-  "title": "2.04",
+  "build": 25,
+  "date": "2026-12-28",
+  "title": "2.05",
   "news": [
-    "+ One lap to go: you start at full throttle"
+    "+ Five ranks: Noob, Slow, Average, Fast, Pro",
+    "+ Five stars beyond Pro, they open the best gear",
+    "+ Bots: the same names, slow to fast",
+    "+ Surprise grid: you do not know who is who",
+    "+ One lap to go: a moment to settle in",
+    "- The ranks Bad and Verstappen"
   ],
-  "file": "game-24-ebd7a5f9.html",
-  "size": 35068830,
-  "hash": "ebd7a5f9c98863abf80c774cc1126de56c405e31bf7ef03018b84c57edf10da9"
+  "file": "game-25-d60fd811.html",
+  "size": 35093165,
+  "hash": "d60fd811d669b52c40e441d5b25a9a578f2ef8bd48cb8d2c48712bd3103ba194"
 }
