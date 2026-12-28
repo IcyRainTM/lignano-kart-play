@@ -1,14 +1,14 @@
 {
-  "build": 31,
+  "build": 32,
   "date": "2026-12-28",
-  "title": "2.11",
+  "title": "2.12",
   "news": [
-    "+ Your driver has a real upper body, no more pinched chest",
-    "+ Fair start: your kart goes 0.2 s after green, like the best bots",
-    "+ Replays and clips of a surprise grid show who was who",
-    "- Your name on every driver you watched in a replay"
+    "+ Trees with far more leaves, light and wind in the crowns",
+    "+ A different sky every time you drive",
+    "+ On hot days the air shimmers at the end of the straight",
+    "- 16 bugs, one could cost a best lap in online qualifying"
   ],
-  "file": "game-31-71694330.html",
-  "size": 35158671,
-  "hash": "71694330b9a04ab9e0e108860bb7839bb4e328315d177be7e1bb81ffe9cdd37f"
+  "file": "game-32-949c5a48.html",
+  "size": 35189095,
+  "hash": "949c5a48b72b8225b7d793f2fa333aca2eba91348a6fe56866271225f91c20ee"
 }

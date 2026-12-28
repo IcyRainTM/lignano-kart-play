@@ -67229,68 +67229,260 @@ function buildBank(ctx) {
 return { createTerrain, buildBank };
 })();
 
+const __mod_skyclouds = (() => {
+const { mulberry32 } = __mod_geo;
+// js/skyclouds.js - which sky it is today, and its clouds.
+//
+//   skyOf(seed, { light, mode }) -> the character of a sky: pure numbers, the same for everybody who has the seed
+//   createClouds(T) -> { map (texture), set(sky, toSun), draw(renderer), level(q), restore(), dispose() }
+//
+// The clouds are real bodies: heaps with a flat foot and a billowing top, towers far in the north over the Alps, broken cover, and
+// high over them wisps, ripples and old trails. All that is too dear for every frame and does not have to be: it is worked out
+// once, when a sky begins (behind the curtain, 10 to 20 ms on a graphics card), into a panorama. js/sky.js reads it once per pixel:
+//   red     how closed the heaps are       green   how much light they have (0 their dark foot .. 1 in the sun)
+//   blue    the high thin clouds           alpha   how near they are (0 = lost in the haze of the horizon)
+// across: once round the horizon (atan(z, x)), up: height ^ SKY_ROW, so that most rows lie where one looks from a kart.
+// No time of day is in it: the colours come from DAYLIGHT (js/track3d.js), only the side the light comes from is.
+
+
+
+const SKY_ROW = 0.62;
+
+const FAIR = { cover: 0.36, scale: 1, base: 1.15, thick: 0.75, ragged: 1, towers: 0, streaks: 0.12, ripples: 0, veil: 0, trails: 0, haze: 0, deep: 0 };
+/** The characters of a summer coast. [low, high] = drawn anew for every seed. */
+const KINDS = {
+  clear: { cover: [0.06, 0.15], thick: [0.3, 0.5], scale: [1.1, 1.5], streaks: [0, 0.15], deep: [0.2, 0.6] },
+  heaps: { cover: [0.32, 0.43], thick: [0.6, 1.0], scale: [0.8, 1.35], streaks: [0, 0.2] },
+  wisps: { cover: [0.05, 0.22], thick: [0.3, 0.55], streaks: [0.65, 1], veil: [0, 0.15], trails: [0, 1] },
+  ripples: { cover: [0.06, 0.16], thick: [0.3, 0.5], streaks: [0.1, 0.4], ripples: [0.6, 1] },
+  towers: { cover: [0.24, 0.35], thick: [0.5, 0.85], towers: [0.6, 1], streaks: [0.1, 0.35], haze: [0, 0.3] },
+  haze: { cover: [0.05, 0.18], thick: [0.25, 0.45], veil: [0.35, 0.7], streaks: [0.1, 0.3], haze: [0.6, 1] },
+  broken: { cover: [0.56, 0.66], thick: [0.40, 0.60], scale: [1.1, 1.6], base: [1.3, 1.7], ragged: [0.8, 1.2] },
+  washed: { cover: [0.38, 0.50], thick: [0.9, 1.3], scale: [0.65, 0.9], base: [0.8, 1.0], ragged: [1.2, 1.6], streaks: [0.2, 0.6], deep: [0.6, 1] },
+};
+/** How often each comes, by the weather that was chosen (js/weather.js) */
+const CHANCE = {
+  standard: { clear: 2, heaps: 3, wisps: 2.5, ripples: 1.5, towers: 2, haze: 1, broken: 1.2, washed: 1.5 },
+  hot: { clear: 3, haze: 3, towers: 2.5, wisps: 1.5, heaps: 0.6 },
+  cold: { clear: 2, wisps: 3, ripples: 2, broken: 2, washed: 1 },
+  showers: { washed: 3, heaps: 1.5, broken: 2, towers: 1.5 },
+  random: { heaps: 2, washed: 2, broken: 2, wisps: 1.5, ripples: 1, towers: 1, clear: 1 },
+};
+
+const SKY_KINDS = Object.keys(KINDS);
+
+/** The sky of a session. null: the sky of recordings from before there were several (fair heaps, a few wisps). kind: that one, for tests and pictures. */
+function skyOf(seed, { mode = 'standard', kind = null } = {}) {
+  const old = seed == null, dice = mulberry32(((old ? 7 : seed) ^ 0x5c1e77) >>> 0);
+  const chance = CHANCE[mode] || CHANCE.showers, all = Object.entries(chance);
+  let left = dice() * all.reduce((s, [, n]) => s + n, 0), name = all[0][0];
+  for (const [k, n] of all) { if (left < n) { name = k; break; } left -= n; }
+  if (old) name = 'heaps';
+  if (kind) name = kind;
+  const out = { ...FAIR, kind: name };
+  // (every number is drawn, also what this kind does not ask for: the same seed is the same place in all of them)
+  for (const k of Object.keys(FAIR)) { const d = dice(), v = KINDS[name][k]; if (v) out[k] = v[0] + (v[1] - v[0]) * d; }
+  out.at = [dice(), dice(), dice()]; out.wind = 6.2832 * dice(); out.north = (dice() - 0.5) * 1.1;
+  return out;
+}
+
+/** An entry of DAYLIGHT under this sky: a clearer or a hazier air. Only a little: the track is as bright, as deep in shade and as far to see as ever. */
+function skyLightOf(L, sky, mix) {
+  if (!sky || L.clouds.cover > 0.5 || (sky.haze <= 0 && sky.deep <= 0)) return L;
+  const { haze, deep } = sky, dark = !!L.masts;
+  return {
+    ...L,
+    sun: [L.sun[0], L.sun[1] * (1 - 0.04 * haze + 0.02 * deep), L.sun[2]],
+    hemi: [L.hemi[0], L.hemi[1], L.hemi[2] * (1 + 0.04 * haze)],
+    sky: [mix(L.sky[0], L.fog[0], 0.45 * haze), mix(mix(L.sky[1], L.sky[0], (dark ? 0.15 : 0.34) * haze), 0x16407e, dark ? 0 : 0.28 * deep), L.sky[2].map((v) => v * (1 - 0.30 * haze + 0.18 * deep))],
+    fog: [L.fog[0], L.fog[1], L.fog[2] * (1 - 0.28 * haze + 0.25 * deep)],
+  };
+}
+
+const HASH = `
+precision highp float; precision highp int; precision highp sampler3D;
+uint hashU(uvec3 v) { v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; return v.x ^ (v.y >> 3); }
+float rnd(ivec3 c) { return float(hashU(uvec3(c)) & 0xffffffu) / 16777215.0; }
+`;
+const FLAT = 'in vec3 position; out vec2 at; void main() { at = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+// a block of noise that repeats: r, b = soft (coarse, fine), g, a = billows (coarse, fine)
+const NOISE = `${HASH}
+in vec2 at; out vec4 o; uniform float layer;
+ivec3 wrap(ivec3 c, int n) { return ((c % n) + n) % n; }
+float soft(vec3 p, int n, int s) { p *= float(n); ivec3 c = ivec3(floor(p)); vec3 f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); float r = 0.0;
+  for (int k = 0; k < 8; k++) { ivec3 q = ivec3(k & 1, (k >> 1) & 1, k >> 2); vec3 w = mix(1.0 - f, f, vec3(q)); r += w.x * w.y * w.z * rnd(wrap(c + q, n) + s); } return r; }
+float billow(vec3 p, int n, int s) { p *= float(n); ivec3 c = ivec3(floor(p)); float best = 9.0;
+  for (int k = 0; k < 27; k++) { ivec3 q = c + ivec3(k % 3, (k / 3) % 3, k / 9) - 1, w = wrap(q, n); vec3 d = vec3(q) + vec3(rnd(w + s), rnd(w + s + 57), rnd(w + s + 113)) - p; best = min(best, dot(d, d)); } return 1.0 - min(1.0, sqrt(best)); }
+void main() {
+  vec3 p = vec3(at, layer);
+  float a = 0.54 * soft(p, 4, 11) + 0.27 * soft(p, 8, 12) + 0.13 * soft(p, 16, 13) + 0.06 * soft(p, 32, 14);
+  float b = 0.60 * billow(p, 5, 31) + 0.28 * billow(p, 10, 32) + 0.12 * billow(p, 20, 33);
+  o = vec4(smoothstep(0.22, 0.78, a), smoothstep(0.15, 0.80, b), 0.6 * soft(p, 14, 21) + 0.4 * soft(p, 28, 22), 0.65 * billow(p, 12, 41) + 0.35 * billow(p, 24, 42));
+}`;
+const PANORAMA = `${HASH}
+in vec2 at; out vec4 o;
+uniform sampler3D noise; uniform vec3 sun, place; uniform vec4 heaps, high, more; uniform vec2 wind; uniform int steps;      // heaps: cover, scale, foot, thickness; high: streaks, ripples, veil, trails; more: ragged, towers, their direction, light under the clouds
+vec4 N(vec3 p) { return textureLod(noise, p, 0.0); }
+// density at p (km, the eye in the middle), thick: how high they may grow here, cover: how closed the sky is
+float body(vec3 p, float cover, float thick, bool fine, float wide) {
+  vec2 q = p.xz * heaps.y / wide;
+  float c = 0.66 * N(vec3(q / 13.0 + place.xy, place.z)).r + 0.34 * N(vec3(q.yx / 4.1 + place.yz, place.x)).r, m = c - (1.0 - cover);
+  if (m <= 0.0) return 0.0;
+  float grown = thick * min(1.0, 0.25 + 3.4 * m), h = (p.y - heaps.z) / grown;
+  if (h <= 0.0 || h >= 1.0) return 0.0;
+  float d = min(1.0, 5.5 * m) * smoothstep(0.0, 0.10, h) * (1.0 - h * h);
+  vec3 r = p * heaps.y / wide + place * 7.0;
+  d -= (1.0 - N(r / 2.3).g) * (0.34 + 0.50 * h) * more.x;
+  if (d <= 0.0) return 0.0;
+  if (fine) d -= ((1.0 - N(r / 1.05 + 0.31).a) * 0.40 + (1.0 - N(r.zxy / 0.37).a) * 0.16) * more.x * (1.0 - 0.65 * d);
+  return clamp(d * 3.4, 0.0, 1.0);
+}
+float lightAt(vec3 p, float cover, float thick, float h, float wide) {
+  float sum = 0.0, ds = 0.055 * thick, t = 0.0; vec3 way = normalize(vec3(sun.x, max(sun.y, 0.10), sun.z));
+  for (int i = 0; i < 6; i++) { t += ds; sum += ds * body(p + way * t, cover, thick, i < 3, wide); ds *= 1.65; }
+  float beam = max(exp(-13.0 * sum / thick), 0.42 * exp(-2.6 * sum / thick));
+  return beam;
+}
+// one march: x = closed, y = light, z = mean distance
+vec3 march(vec3 d, float t0, float t1, float cover, float thick, int n, float jitter, float phase, float wide) {
+  float T = 1.0, L = 0.0, far = 0.0, ds = (t1 - t0) / float(n), t = t0 + ds * jitter;
+  for (int i = 0; i < n; i++, t += ds) {
+    vec3 p = d * t; float r = body(p, cover, thick, t < 28.0 * wide, wide);
+    if (r > 0.01) {
+      float h = clamp((p.y - heaps.z) / thick, 0.0, 1.0), k = 1.0 - exp(-r * ds * 11.0 / wide);
+      float l = more.w * (0.06 + 0.62 * h) + (1.0 - 0.5 * more.w) * (0.86 + phase) * lightAt(p, cover, thick, h, wide);
+      L += T * k * l; far += T * k * t; T *= 1.0 - k;
+      if (T < 0.015) break;
+    }
+  }
+  float a = 1.0 - T; return vec3(a, a > 0.001 ? L / a : 0.0, a > 0.001 ? far / a : 0.0);
+}
+void main() {
+  float y = pow(at.y, ${(1 / SKY_ROW).toFixed(5)}), an = (at.x - 0.5) * 6.2831853, flat_ = sqrt(max(0.0, 1.0 - y * y)); vec3 d = vec3(cos(an) * flat_, y, sin(an) * flat_);
+  float s = dot(d, sun), jitter = rnd(ivec3(gl_FragCoord.xy, 5)), phase = 0.22 * pow(max(0.0, s), 6.0) - 0.05; y = max(y, 0.004);
+  // the heaps, out to 60 km; the last of them sink into the haze
+  int n = y < 0.16 ? 2 * steps : steps; float t0 = heaps.z / y, t1 = min((heaps.z + heaps.w) / y, 75.0); vec3 near = vec3(0.0);
+  if (t0 < 70.0) near = march(d, t0, t1, heaps.x, heaps.w, n, jitter, phase, 1.0);
+  near.x *= smoothstep(70.0, 40.0, t0);
+  // towers in the north (-z), 24 to 50 km away
+  vec3 far = vec3(0.0); float off = abs(mod(an - more.z + 3.14159265, 6.2831853) - 3.14159265);
+  if (more.y > 0.0 && off < 1.0 && y < 0.24) far = march(d, max(24.0, t0), 50.0, 0.42 + 0.16 * more.y * smoothstep(1.0, 0.2, off), 6.0 * more.y * smoothstep(1.0, 0.15, off) + 0.6, n, jitter, phase, 2.6);
+  float a = near.x + (1.0 - near.x) * far.x, light = a > 0.001 ? (near.x * near.y + (1.0 - near.x) * far.x * far.y) / a : 0.0;
+  float dist = a > 0.001 ? (near.x * near.z + (1.0 - near.x) * far.x * far.z * 0.40) / a : 0.0;
+  // nine kilometres up: ice. Streaks lie along the wind there, ripples across it
+  vec2 p = d.xz / (y + 0.045) * 9.0, w = vec2(dot(p, wind), dot(p, vec2(-wind.y, wind.x)));
+  float low = smoothstep(0.02, 0.22, y);
+  vec2 bent = w + 5.0 * (vec2(N(vec3(w / 60.0, 0.2)).r, N(vec3(w / 60.0, 0.7)).r) - 0.5);
+  float fibre = 0.5 * N(vec3(bent.x / 90.0, bent.y / 15.0, 0.1)).b + 0.3 * N(vec3(bent.x / 60.0, bent.y / 5.5, 0.4)).b + 0.2 * N(vec3(bent.x / 34.0, bent.y / 2.3, 0.8)).b;
+  float field = N(vec3(w / 95.0 + place.xy, 0.55)).r, streaks = smoothstep(0.40, 0.72, fibre) * smoothstep(0.62 - 0.45 * high.x, 1.0 - 0.35 * high.x, field) * min(1.0, 2.0 * high.x);
+  float roll = N(vec3(bent / 30.0 + place.yx, 0.35)).r, small = N(vec3(bent.x / 11.0, bent.y / 7.0, 0.65)).g;
+  float ripples = smoothstep(0.30, 0.85, small * 0.75 + 0.35 * (0.5 + 0.5 * sin(bent.x * 1.9 + 4.0 * roll))) * smoothstep(0.72 - 0.5 * high.y, 1.0 - 0.3 * high.y, N(vec3(w / 80.0 + place.zx, 0.15)).r);
+  float veil = high.z * (0.55 + 0.45 * N(vec3(w / 120.0, 0.9)).r);
+  float trails = 0.0;
+  for (int i = 0; i < 3; i++) { float k = float(i); if (high.w < 0.25 + 0.3 * k) break;
+    float turn = 6.28 * fract(place.x * 7.3 + 0.37 * k); vec2 u = vec2(cos(turn), sin(turn)); float along = dot(p, u), wide = 0.16 + 0.9 * fract(place.y * 5.1 + 0.41 * k), side = dot(p, vec2(-u.y, u.x)) - 26.0 * (fract(place.z * 3.7 + 0.29 * k) - 0.5) - 0.8 * (N(vec3(along / 40.0, k * 0.3, 0.5)).r - 0.5);
+    trails = max(trails, exp(-side * side / (wide * wide)) * (0.35 + 0.65 * N(vec3(along / 9.0, side / 3.0, 0.3)).b) * smoothstep(-34.0, -8.0, along) * (0.30 / (0.30 + wide)) * 1.3); }
+  float thin = low * clamp(max(max(0.85 * streaks, 0.80 * ripples * high.y), trails) + veil, 0.0, 1.0);
+  o = vec4(a, clamp(light, 0.0, 1.0), thin, exp(-dist / 34.0));
+}`;
+
+function createClouds(T) {
+  const SIZE = [[1536, 384, 28], [2048, 512, 36], [4096, 1024, 72]];
+  const stage = new T.Scene(), camera = new T.Camera(), plane = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)));
+  plane.frustumCulled = false; stage.add(plane);
+  const target = new T.WebGLRenderTarget(4, 4, { colorSpace: T.NoColorSpace, wrapS: T.RepeatWrapping, wrapT: T.ClampToEdgeWrapping, generateMipmaps: false, minFilter: T.LinearFilter, magFilter: T.LinearFilter, depthBuffer: false });
+  const plain = (fragmentShader, uniforms) => new T.RawShaderMaterial({ glslVersion: T.GLSL3, vertexShader: FLAT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: T.NoBlending, toneMapped: false });
+  let sky = null, dirty = true, quality = 2, block = null;
+  const sun = new T.Vector3(0, 1, 0);
+  return {
+    map: target.texture,
+    get sky() { return sky; },
+    /** A sky begins, or the sun has moved: painted by the next draw(). */
+    set(next, toSun) { if (next === sky && sun.distanceToSquared(toSun) < 1e-6) return; sky = next; sun.copy(toSun); dirty = true; },
+    level(q) { if (q !== quality) { quality = q; dirty = true; } },
+    /** After a lost graphics device. (The block of noise went with it: to dispose of it now is an error to the new one.) */
+    restore() { dirty = true; block = null; },
+    /** Paints what has changed; costs nothing when nothing has. */
+    draw(renderer) {
+      if (!dirty || !sky) return false;
+      dirty = false;
+      const [w, h, steps] = SIZE[quality], old = renderer.getRenderTarget(), auto = renderer.autoClear, shadows = renderer.shadowMap.enabled, n = 64;
+      renderer.autoClear = false; renderer.shadowMap.enabled = false;
+      if (!block) {                    // (made once and kept: 1 MB)
+        block = new T.WebGL3DRenderTarget(n, n, n, { depthBuffer: false }); Object.assign(block.texture, { wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, wrapR: T.RepeatWrapping, minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false });
+        const grain = plain(NOISE, { layer: { value: 0 } });
+        plane.material = grain;
+        for (let k = 0; k < n; k++) { grain.uniforms.layer.value = (k + 0.5) / n; grain.uniformsNeedUpdate = true; renderer.setRenderTarget(block, k); renderer.render(stage, camera); }
+        grain.dispose();
+      }
+      const v = (x) => ({ value: x }), c = sky, m = plain(PANORAMA, {
+        noise: v(block.texture), sun: v(sun), place: v(new T.Vector3(...c.at)), heaps: v(new T.Vector4(c.cover, c.scale, c.base, c.thick)), high: v(new T.Vector4(c.streaks, c.ripples, c.veil, c.trails)),
+        more: v(new T.Vector4(c.ragged, c.towers, -Math.PI / 2 + c.north, 0.55)), wind: v(new T.Vector2(Math.cos(c.wind), Math.sin(c.wind))), steps: v(steps),
+      });
+      plane.material = m; target.setSize(w, h);
+      // (in upright strips: one single long draw could be taken for a hang on a weak graphics chip. Every flush may wait its turn behind other programs that
+      // draw, a whole picture of theirs each, so on High there is one)
+      const strips = quality > 1 ? 8 : 16;
+      target.scissorTest = true;
+      for (let k = 0; k < strips; k++) { target.scissor.set(Math.floor(w * k / strips), 0, Math.ceil(w / strips), h); renderer.setRenderTarget(target); renderer.render(stage, camera); if (quality < 2 || k === strips / 2 - 1) renderer.getContext().flush(); }
+      target.scissorTest = false; target.scissor.set(0, 0, w, h);
+      m.dispose();
+      renderer.setRenderTarget(old); renderer.autoClear = auto; renderer.shadowMap.enabled = shadows;
+      return true;
+    },
+    dispose() { target.dispose(); if (block) block.dispose(); plane.geometry.dispose(); },
+  };
+}
+
+return { SKY_ROW, SKY_KINDS, skyOf, skyLightOf, createClouds };
+})();
+
 const __mod_sky = (() => {
 const { addSurfaces } = __mod_surfaces;
 const { LAYER } = __mod_ground;
+const { createClouds, SKY_ROW } = __mod_skyclouds;
+const { WIND_DIR } = __mod_wind;
 // js/sky.js - the sky: a gradient, the glow round the sun and clouds, worked out per pixel.
 //
-// All colours are display colours, picked from photographs: the sky is not tone mapped. The clouds come from one texture,
-// drawn once at the start by a recipe of js/surfaces.js:
-//   red, green   cumulus round the horizon: how dense, how bright. The full circle, 15 degrees high, folded into 4 rows
-//   blue         wisps of cirrus, tileable            alpha   a closed cloud cover, tileable
+// All colours are display colours, picked from photographs: the sky is not tone mapped. The clouds of the day, another sky for
+// every seed, come from the panorama of js/skyclouds.js; what the weather brings, a closed grey cover, from a texture drawn
+// at the start by a recipe of js/surfaces.js (alpha: the cover, blue: fine fibres that fray the edges of all clouds).
 // It is drawn after the ground and only where neither the ground (stencil) nor anything that stands (depth) is, so the
-// price is a few instructions and one or two texture reads for every pixel of sky that is seen.
+// price is a few instructions and two texture reads for every pixel of sky that is seen.
+
+
 
 
 
 
 addSurfaces({ sky: { size: 1, relief: 1, slopes: false, glsl: `
-  // X: 0..1 round the horizon, y: 0..1 over 15 degrees. Flat bottoms, heaped tops; > 0 inside a cloud
-  float heap(float X, float y) {
-    const int N = 24; float best = -1.0; int c = int(floor(X * float(N)));
-    for (int j = -1; j <= 1; j++) {
-      ivec2 id = wrap(ivec2(c + j, 0), N); id.y = 0;
-      if (rnd(id, 11) > 0.70) continue;
-      float mid = (float(c + j) + 0.25 + 0.5 * rnd(id, 12)) / float(N), base = 0.07 + 0.30 * rnd(id, 13) * rnd(id, 13);
-      if (abs(fract(mid * 4.0 + 0.5) - 0.5) < 0.17) continue;                // (none where a row ends)
-      float wide = (0.35 + 0.60 * rnd(id, 14)) / float(N), high = 0.12 + 0.44 * rnd(id, 15) * rnd(id, 14);
-      float lean = X - mid + 0.10 * wide * sin(40.0 * y + 6.0 * rnd(id, 16));
-      vec2 q = vec2(lean / wide, (y - base) / high);
-      best = max(best, 1.0 - pow(abs(q.x), 1.7) - (q.y > 0.0 ? pow(q.y, 1.4) : -q.y * 11.0));
-    }
-    vec2 p = vec2(X, y * 15.0 / 360.0); ivec2 id;
-    float puff = 1.0 - cells(p, 170, 21, id).x, small = 1.0 - cells(p, 400, 22, id).x;
-    return best + (0.75 * (puff - 0.62) + 0.35 * (small - 0.6) + 1.1 * (fbm(p, 110, 23) - 0.5) + 0.5 * (fbm(p, 420, 24) - 0.5)) * smoothstep(-0.6, 0.3, best);
-  }
   void surface(vec2 p, out vec3 colour, out float height, out float rough) {
-    float row = floor(p.y * 4.0), X = (row + p.x) / 4.0, y = fract(p.y * 4.0);
-    float d = heap(X, y), up = heap(X, y + 0.055), side = heap(X + 0.0016, y + 0.02);
-    float ends = smoothstep(1.0, 0.86, y) * smoothstep(0.0, 0.05, y);
-    float light = clamp(0.95 * (d - up) + 0.55 * (d - side) + 0.62 - 0.55 * smoothstep(0.35, 1.0, d), 0.0, 1.0);
     vec2 w = p + 0.10 * (vec2(fbm(p, 3, 31), fbm(p, 3, 32)) - 0.5);
     float fibre = 0.55 * fbm(vec2(w.x, w.y * 5.0), 4, 33) + 0.45 * fbm(vec2(w.x * 2.0, w.y * 14.0), 5, 34);
     float wisp = smoothstep(0.47, 0.72, fibre) * smoothstep(0.42, 0.68, fbm(p, 3, 35));
     ivec2 id; vec2 v = p + 0.05 * (vec2(fbm(p, 7, 41), fbm(p, 7, 42)) - 0.5);
     float cover = 0.52 * fbm(v, 5, 43) + 0.25 * (1.0 - cells(v, 9, 44, id).x) + 0.13 * (1.0 - cells(v + 0.02 * fbm(p, 30, 46), 23, 45, id).x) + 0.10 * fbm(v, 40, 47);
     // (thin and frayed at the rim, thick in the middle)
-    colour = vec3(smoothstep(0.02, 0.62, d + 0.30 * (fbm(vec2(X, y * 15.0 / 360.0), 300, 25) - 0.5)) * ends, light, wisp);
+    colour = vec3(0.0, fbm(p, 24, 51), 0.5 * wisp + 0.5 * fbm(p, 48, 52));
     height = smoothstep(0.28, 0.80, cover); rough = 1.0;
   }` } });
 
 /**
- * createSky(T, ground) -> { mesh, set(L, toSun) }: L = an entry of DAYLIGHT (js/track3d.js), toSun = unit vector.
+ * createSky(T, ground) -> { mesh, clouds (js/skyclouds.js), set(L, toSun, sky) }: sky = skyOf(seed), L = an entry of DAYLIGHT (js/track3d.js), toSun = unit vector.
  * L.sky = [horizon, zenith, how fast red, green and blue go from the one to the other with the height],
  * L.fog[0] = the haze the land ends in, L.glow = [colour of the sky towards the sun, how much],
- * L.clouds = { heaps, wisps, cover (0..1 each), lit, shade }
+ * L.clouds = { heaps, wisps, cover (0..1 each), lit, shade }: heaps, wisps = how strongly what is in the panorama shows,
+ * js/weatherlight.js lets them go while the grey cover closes
  */
 function createSky(T, ground) {
-  const colour = () => ({ value: new T.Color() }), uniforms = {
+  const panorama = createClouds(T), colour = () => ({ value: new T.Color() }), uniforms = {
+    fair: { value: panorama.map }, drift: { value: new T.Vector2() }, own: { value: new T.Vector2() },
     map: { value: ground.surfaces.get('sky').map }, sun: { value: new T.Vector3(0, 1, 0) }, fall: { value: new T.Vector3() }, time: { value: 0 },
     horizon: colour(), zenith: colour(), haze: colour(), glow: colour(), lit: colour(), shade: colour(),
     glowAmount: { value: 0 }, clouds: { value: new T.Vector3() }, after: { value: new T.Vector3() },
   };
   const material = new T.ShaderMaterial({
-    uniforms, side: T.BackSide, depthWrite: false, toneMapped: false, fog: false,
+    uniforms, defines: { SKY_ROW: SKY_ROW.toFixed(3) }, side: T.BackSide, depthWrite: false, toneMapped: false, fog: false,
     stencilWrite: true, stencilRef: 0, stencilFunc: T.EqualStencilFunc,           // (only where no ground is)
     vertexShader: `
       varying vec3 ray;
@@ -67301,7 +67493,7 @@ function createSky(T, ground) {
       }`,
     fragmentShader: `
       varying vec3 ray;
-      uniform sampler2D map; uniform vec3 fall, sun, horizon, zenith, haze, glow, lit, shade, clouds; uniform float time, glowAmount;
+      uniform sampler2D map, fair; uniform vec2 drift, own; uniform vec3 fall, sun, horizon, zenith, haze, glow, lit, shade, clouds; uniform float time, glowAmount;
       #ifdef NIGHT
         uniform vec3 after;                // stars, glare round a sun that is gone, how fast the glow falls off with the height
       #endif
@@ -67316,34 +67508,44 @@ function createSky(T, ground) {
           col = mix(col, glow, glowAmount * near);
         #endif
         float halo = 0.55 * exp2(14.0 * (s - 1.0)) + 0.45 * exp2(300.0 * (s - 1.0));
+        // the clouds of the day: they wander over one with the wind, and hardly at all low on the horizon
+        vec3 e = normalize(vec3(d.x - up * drift.x, up + 0.0004, d.z - up * drift.y)); vec2 plane = d.xz / (up + 0.16);
+        vec4 day = textureLod(fair, vec2(atan(e.z, e.x) / 6.2831853 + 0.5, pow(e.y, SKY_ROW)), 0.0);
+        vec4 a = texture2D(map, plane * 0.085 + own + vec2(0.13, time * 0.00020));
+        // (the panorama is soft from near by: its edges are frayed here)
+        float fray = texture2D(map, vec2(atan(e.z, e.x) * 1.9, e.y * 3.1) + own).b - 0.5, heap = day.r;
+        heap = clamp(heap + fray * 2.2 * heap * (1.0 - heap), 0.0, 1.0) * clouds.x; float wisp = clamp(day.b * (1.0 + 0.7 * fray), 0.0, 1.0) * clouds.y;
         #ifdef NIGHT
           halo *= after.y;
           if (after.x > 0.0) {
             vec3 a = abs(d); bool top = a.y > max(a.x, a.z); vec2 f = (top ? d.xz / a.y : a.x > a.z ? d.yz / a.x : d.xy / a.z) * 70.0, id = floor(f), g = fract(f) - 0.5;
             vec3 h = fract(vec3(id.xyx) * vec3(0.1031, 0.1030, 0.0973) + (top ? 0.0 : a.x > a.z ? 0.21 : 0.43) + step(0.0, d.x + d.z) * 0.37); h += dot(h, h.yzx + 33.33);
             float r = fract((h.x + h.y) * h.z), r2 = fract((h.x + h.z) * h.y), px = fwidth(f.x) + fwidth(f.y) + 1e-5;
-            col += after.x * step(0.984, r) * mix(vec3(0.62, 0.58, 0.52), vec3(0.50, 0.58, 0.72), r2) * (0.12 + 0.88 * r2 * r2 * r2) * smoothstep(0.02 + 0.6 * px, 0.0, length(g - 0.6 * (vec2(r2, fract(r * 91.7)) - 0.5))) * min(1.0, 0.09 / px) * smoothstep(0.06, 0.5, up) * (1.0 - clouds.z);
+            col += after.x * step(0.984, r) * mix(vec3(0.62, 0.58, 0.52), vec3(0.50, 0.58, 0.72), r2) * (0.12 + 0.88 * r2 * r2 * r2) * smoothstep(0.02 + 0.6 * px, 0.0, length(g - 0.6 * (vec2(r2, fract(r * 91.7)) - 0.5))) * min(1.0, 0.09 / px) * smoothstep(0.06, 0.5, up) * (1.0 - clouds.z) * (1.0 - heap) * (1.0 - 0.7 * wisp);
           }
         #endif
         col = mix(col, glow * 0.45 + 0.55, halo * (1.0 - 0.80 * clouds.z));
-        // a flat layer overhead: high wisps, or the grey cover
-        // (the second layer is read only when the sky is closed)
-        vec2 plane = d.xz / (up + 0.16);
-        vec4 a = texture2D(map, plane * 0.085 + vec2(0.13, time * 0.00020));
-        col = mix(col, mix(col, lit, 0.75), clouds.y * smoothstep(0.06, 0.30, up) * min(1.0, a.b * (0.60 + 0.9 * a.a)));
+        // high ice: whiter than the sky, and lit through round the sun
+        col = mix(col, mix(col, mix(lit, glow, 0.35 * near), 0.80), wisp);
+        // the grey cover (read only when the sky is closed)
         if (clouds.z > 0.0) {
           float grey = smoothstep(0.20, 0.84, 0.50 * a.a + 0.30 * texture2D(map, plane.yx * 0.21 + vec2(time * 0.00035, 0.4)).a + 0.20 * texture2D(map, plane * 0.57 + vec2(0.3, time * 0.0006)).a);
           col = mix(col, mix(shade, lit, grey) * (1.0 + 0.10 * near), clouds.z * smoothstep(0.0, 0.10, up));
         }
-        // heaps over the horizon
-        if (up < 0.2588 && clouds.x > 0.0) {
-          float turn = (atan(d.z, d.x) / 6.2831853 + 0.5 + time * 0.000015) * 4.0, high = clamp(up / 0.2588, 0.002, 0.998);
-          vec4 heap = textureLod(map, vec2(fract(turn), (mod(floor(turn), 4.0) + high) * 0.25), 0.0);
-          col = mix(col, mix(mix(shade, lit, heap.g), horizon, 0.45 * exp2(-up * 22.0)), heap.r * clouds.x);
+        // heaps: a foot in the shade of the cloud itself, tops in the sun, the far ones sunk in haze
+        {
+          vec3 body = mix(shade * mix(0.80, 1.0, smoothstep(0.0, 0.25, day.g)), lit, smoothstep(0.08, 0.86, day.g)); body = mix(body, glow, 0.30 * near * day.g * glowAmount);
+          // round the sun their thin edges are lit through; after sunset only by what is left of its light, at night not at all
+          #ifdef NIGHT
+            body = mix(body, glow, 0.85 * near * near * glowAmount * after.y * (1.0 - day.r * day.r));
+          #else
+            body = mix(body, glow * 0.5 + 0.5, 0.85 * near * near * glowAmount * (1.0 - day.r * day.r));
+          #endif
+          col = mix(col, mix(horizon, body, day.a * (1.0 - 0.35 * exp2(-up * 26.0))), heap * smoothstep(0.004, 0.03, up));
         }
         // under the horizon: the haze the land ends in
         col = mix(haze, col, smoothstep(-0.006, 0.035, y));
-        if (sun.y > 0.0) col = mix(col, vec3(1.0), smoothstep(0.99990, 0.99995, s) * (1.0 - clouds.z));
+        if (sun.y > 0.0) col = mix(col, vec3(1.0), smoothstep(0.99990, 0.99995, s) * (1.0 - clouds.z) * (1.0 - heap));
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
         // half a step of noise: no bands in the gradient
@@ -67354,10 +67556,16 @@ function createSky(T, ground) {
   mesh.name = 'sky';
   mesh.renderOrder = LAYER.sky;
   mesh.frustumCulled = false;
-  mesh.onBeforeRender = () => { uniforms.time.value = performance.now() / 1000; };
+  // 6 m/s where the heaps are, 1200 m up; after a quarter of an hour they come to rest, or the picture of them would be pulled long
+  let since = 0;
+  mesh.onBeforeRender = () => {
+    const t = uniforms.time.value = performance.now() / 1000, s = 0.9 * (1 - Math.exp(-Math.max(0, t - since) / 260)); uniforms.drift.value.set(WIND_DIR[0] * s, WIND_DIR[1] * s);
+  };
   return {
-    mesh,
-    set(L, toSun) {
+    mesh, clouds: panorama,
+    set(L, toSun, sky) {
+      if (sky !== panorama.sky) { since = performance.now() / 1000; uniforms.own.value.set(sky.at[0], sky.at[1]); }
+      panorama.set(sky, toSun);
       const c = L.clouds, m = L.masts;
       if (!m !== !('NIGHT' in material.defines)) { if (m) material.defines.NIGHT = ''; else delete material.defines.NIGHT; material.needsUpdate = true; }
       if (m) uniforms.after.value.set(m.stars, m.halo, m.glow);
@@ -67372,6 +67580,91 @@ function createSky(T, ground) {
 }
 
 return { createSky };
+})();
+
+const __mod_heat = (() => {
+
+// js/heat.js - hot air over the asphalt: on a hot, dry day in the sun the far end of a straight trembles a little.
+//
+//   howHot(L, weather) -> 0..1         L = the light now (js/track3d.js), weather = that of js/weather.js, or null (the warm, dry standard)
+//   createHeat(T, scene) -> { mesh, set(heat, quality, calm), lost(), dispose() }
+//
+// Meant to be missed by whoever is not told of it: nothing nearer than NEAR metres moves at all, and far away it is about one pixel.
+// What has been drawn of the narrow band between the ground there and the horizon is copied, and an upright pane NEAR metres ahead shows it
+// again, pushed aside a little. Whatever stands before the pane (karts, hands, kerbs near by) hides it, so its outline is
+// never touched. No band to be seen, no heat: nothing is copied and nothing drawn.
+
+const NEAR = 42, FULL = 110, OVER = 0.55;      // metres: where it begins, where it is all there, how high over the eye the pane reaches
+
+function howHot(L, w) {
+  if (!L || L.masts) return 0;
+  const [x, y, z] = L.sun[2], high = Math.min(1, Math.max(0, (y / Math.hypot(x, y, z) - 0.42) / 0.2)), bright = Math.min(1, Math.max(0, (L.sun[1] - 1.8) / 1.2)), sun = high * bright;
+  if (!w) return 0.7 * sun;
+  const now = w.now, dry = Math.max(0, 1 - 8 * (now.rain + now.film + (now.wetness || 0)));
+  return sun * dry * Math.min(1, Math.max(0, (now.trackTemp - 34) / 20));
+}
+
+function createHeat(T, scene) {
+  let copy = null, heat = 0;
+  const corner = new T.Vector2(), way = new T.Vector3(), across = new T.Vector3(), tall = new T.Vector3(), at = new T.Vector3(), view = new T.Vector4(), uniforms = {
+    seen: { value: null }, band: { value: new T.Vector4() }, time: { value: 0 }, heat: { value: 0 }, perPixel: { value: 0 },
+  };
+  const material = new T.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, toneMapped: false, fog: false, side: T.DoubleSide,
+    vertexShader: 'varying vec3 at; void main() { at = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.0); }',
+    fragmentShader: `
+      varying vec3 at; uniform sampler2D seen; uniform vec4 band; uniform float time, heat, perPixel;
+      float soft(vec2 p) { vec2 c = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(c + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(c + 1.0, vec2(127.1, 311.7)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y) - 0.5; }
+      void main() {
+        // how far away the ground is that one sees through this place: that far the look goes through hot air. Over the horizon it thins out
+        vec3 d = at - cameraPosition; float flat_ = length(d.xz), slope = d.y / flat_, far = slope < -0.0001 ? min(400.0, cameraPosition.y / -slope) : 400.0;
+        float much = heat * smoothstep(${NEAR.toFixed(1)}, ${FULL.toFixed(1)}, far) * (1.0 - smoothstep(0.2, 1.0, (at.y - cameraPosition.y) / ${OVER.toFixed(2)}));
+        if (much < 0.01) discard;
+        // waves that lie flat and rise, a quick small one on a slow broad one; in angles, so that they are as large in every picture
+        float turn = atan(d.z, d.x); vec2 p = vec2(turn * 70.0, slope * 900.0);
+        vec2 push = vec2(soft(p * vec2(1.0, 0.55) - vec2(0.3 * time, 1.7 * time)) + 0.6 * soft(p * vec2(2.7, 1.3) + vec2(0.5 * time, -3.9 * time)),
+          soft(p * vec2(0.8, 0.5) + vec2(7.7, -1.5 * time)) + 0.6 * soft(p * vec2(2.2, 1.2) + vec2(3.1, -3.3 * time)));
+        // (0.024 degrees at most: 0.5 pixels at 1080 rows, 0.7 at 1440)
+        vec2 q = gl_FragCoord.xy + push * vec2(1.0, 0.7) * (0.00075 / perPixel) * much;
+        gl_FragColor = texture2D(seen, clamp((q - band.xy) / band.zw, vec2(0.001), vec2(0.999)));
+      }`,
+  });
+  const mesh = new T.Mesh(new T.PlaneGeometry(1, 1), material);
+  mesh.name = 'heat'; mesh.frustumCulled = false; mesh.visible = false; mesh.renderOrder = 60; mesh.layers.set(2);      // (after everything else; not in the mirror of a wet road)
+  mesh.onBeforeRender = (renderer, _, camera) => {
+    const e = camera.matrixWorld.elements, P = camera.projectionMatrix.elements; way.set(-e[8], 0, -e[10]).normalize();
+    const eye = e[13], high = eye + OVER, wide = 2.4 * NEAR / P[0] + 8;
+    uniforms.heat.value = 0;
+    if (eye > 6 || eye < 0.2) return;
+    // the pane stands on the ground across the way the camera looks
+    mesh.matrixWorld.makeBasis(across.set(-way.z, 0, way.x).multiplyScalar(wide), tall.set(0, high, 0), way).setPosition(e[12] + way.x * NEAR, high / 2, e[14] + way.z * NEAR);
+    renderer.getCurrentViewport(view);
+    // the rows of the picture that it covers
+    const w = view.z, h = view.w; let y0 = 1, y1 = -1;
+    for (const s of [-0.4, 0.4]) for (const t of [0, high]) {
+      at.set(e[12] + way.x * NEAR - way.z * wide * s, t, e[14] + way.z * NEAR + way.x * wide * s).applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+      y0 = Math.min(y0, at.y); y1 = Math.max(y1, at.y);
+    }
+    const a = Math.max(0, Math.floor((y0 * 0.5 + 0.5) * h) - 3), b = Math.min(h, Math.ceil((y1 * 0.5 + 0.5) * h) + 3), rows = b - a;
+    if (rows < 4) return;
+    if (!copy || copy.image.width !== w || copy.image.height < rows) { if (copy) copy.dispose(); copy = new T.FramebufferTexture(w, Math.min(h, Math.ceil(rows / 32) * 32 + 32)); copy.minFilter = copy.magFilter = T.LinearFilter; copy.generateMipmaps = false; uniforms.seen.value = copy; }
+    corner.set(view.x, Math.max(0, Math.min(view.y + a, view.y + h - copy.image.height)));
+    renderer.copyFramebufferToTexture(corner, copy);
+    uniforms.band.value.set(corner.x, corner.y, copy.image.width, copy.image.height);
+    uniforms.heat.value = heat; uniforms.time.value = performance.now() / 1000 % 1000; uniforms.perPixel.value = 2 / P[5] / h;
+  };
+  scene.add(mesh);
+  return {
+    mesh,
+    /** calm: less motion is wished for */
+    set(value, quality, calm) { heat = quality > 0 && !calm ? value : 0; mesh.visible = heat > 0.02; },
+    /** After a lost graphics device: the copy went with it. */
+    lost() { copy = uniforms.seen.value = null; },
+    dispose() { scene.remove(mesh); if (copy) copy.dispose(); mesh.geometry.dispose(); material.dispose(); },
+  };
+}
+
+return { howHot, createHeat };
 })();
 
 const __mod_tone = (() => {
@@ -71616,7 +71909,8 @@ const { WIND_GLSL, windTime } = __mod_wind;
 // the bark and one for the far trees. LOD without popping: the clusters of a plant are ranked; with distance the
 // last ranks shrink to nothing while the others grow to fill their place, and beyond that its own portrait, whose colours
 // and normals are rendered from the full model, comes up inside the crown, and then the clusters go. All of this takes
-// seconds at racing speed. The portrait faces the eye and blends between six views; from high above it is four cards.
+// seconds at racing speed. (The more leaves are left where that happens, the less of it is seen: High keeps half of them out to 52 m, and
+// the portrait is painted from just that many, view.baked.) The portrait faces the eye and blends between six views; from high above it is four cards.
 //
 // Light: one sun, one sky. A cluster takes the normal of the crown's surface, so that a crown is lit as a body; the shadow
 // of the site (js/sitelight.js) is read per card corner, just outside the leaf, which gives soft shade inside crowns.
@@ -71626,7 +71920,7 @@ const { WIND_GLSL, windTime } = __mod_wind;
 
 
 
-const ATLAS = 1024, COLS = 4, ROWS = 2;
+const ATLAS = 1024, COLS = 4, ROWS = 2, LINE = 1024;      // (LINE: clusters in a row of the textures that hold them)
 const PORTRAITS = 3072, PER_ROW = 12, TILE = Math.floor(PORTRAITS / PER_ROW), SIDES = 6, VIEWS = SIDES + 1;      // (views: half way round, and from above)
 
 /** Twigs in the atlas. len: of a leaf (1 = width of the card); wide: its width / length; gap: between leaves; top: sRGB */
@@ -71660,7 +71954,7 @@ function takeTurns(T, make, use) {
 
 const mix = (a, b, t) => a + (b - a) * t;
 /** Clusters of the crown's skin against what a species asks for: how many more, how much smaller each. (LEVELS thins them out again with the distance.) */
-const FINE = { more: 1.7, size: 0.78 };
+const FINE = { more: 2.3, size: 0.68 };
 
 /**
  * growPlant(spec, seed) -> { clusters, bark, H, R, size }: one variant of a species, foot at 0, 0, 0.
@@ -71799,6 +72093,12 @@ vec3 skyLight(float up) {
   #endif
 }
 `;
+/** The wind in a crown: how far a place in it is pushed (metres), and how much lighter the leaves are when a gust turns them. */
+const SWAY = `
+${WIND_GLSL}
+vec3 bend(float g, float high, float phase) { float k = min(high, 16.0) / 16.0; k *= k; return vec3(WIND_DIR.x, -0.12, WIND_DIR.y) * k * (0.30 * g * g + 0.05 * (0.3 + g) * sin(time * 1.1 + phase)); }
+float turned(float g) { return 1.0 + 0.16 * (g - 0.45); }
+`;
 const SUN_AT = `
 #include <packing>
 #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
@@ -71827,8 +72127,9 @@ const LEAF_LIGHT = `
 // nl: facing the sun (-1..1), sun: how much of it arrives, up: facing the sky (-1..1), against: looking into the sun (0..1)
 vec3 leafLight(vec3 c, float nl, float sun, float up, float against, float ao) {
   float front = 1.12 * clamp((nl + 0.22) / 1.22, 0.0, 1.0), through = 0.44 * clamp(0.25 - nl, 0.0, 1.0) + 0.60 * against;
-  vec3 lit = c * front + c * vec3(1.50, 1.65, 0.55) * through;
-  return RECIPROCAL_PI * (sunColour() * sun * lit * min(1.0, 0.07 + 1.16 * ao) + skyLight(0.20 + 0.70 * up) * c * (0.25 + 0.75 * ao));
+  // (some of the sun gets through a crown to its far side: seen against the light its outer leaves glow, its depth stays dark)
+  vec3 lit = c * front * sun + c * vec3(1.50, 1.65, 0.55) * through * max(sun, 0.34 * ao);
+  return RECIPROCAL_PI * (sunColour() * lit * min(1.0, 0.07 + 1.16 * ao) + skyLight(0.20 + 0.70 * up) * c * (0.25 + 0.75 * ao));
 }
 `;
 const LEAF_EDGE = `
@@ -71849,18 +72150,26 @@ float stays(float f, float rank) { return clamp((f * 1.4 - rank) / (0.4 * sqrt(f
 
 const CLUSTER_VERTEX = `
 attribute vec4 card;                      // azimuth, tilt, length, 1 = only near by
-attribute vec4 aPlace, aAxis, aTone, aSort;
+#ifdef LISTED                             // every cluster lies in two textures for good; an instance only says which it is
+  attribute float aWhich; uniform highp sampler2D allPlaces, allBits; vec4 aPlace, aAxis, aTone, aSort;
+#else
+  attribute vec4 aPlace, aAxis, aTone, aSort;
+#endif
 varying vec2 vUv, vSun; varying vec3 vLight, vBump; varying float vSoft;
 #ifdef BAKE
   varying vec4 vShade; varying vec3 vTint;
 #endif
 ${LIGHT}${SUN_AT}${LEAF_LIGHT}${LEVELS}
-uniform float time, zoom, pixel; uniform vec3 eye;
+uniform float time, zoom, pixel, baked; uniform vec3 eye;
 #if !defined(CAST) && !defined(BAKE)
-${WIND_GLSL}
+${SWAY}
 #endif
 #include <fog_pars_vertex>
 void main() {
+  #ifdef LISTED
+    int which = int(aWhich + 0.5); ivec2 k = ivec2(which % ${LINE}, which / ${LINE}), q = ivec2(3 * k.x, k.y);
+    aPlace = texelFetch(allPlaces, k, 0); aAxis = texelFetch(allBits, q, 0); aTone = texelFetch(allBits, q + ivec2(1, 0), 0); aSort = texelFetch(allBits, q + ivec2(2, 0), 0);
+  #endif
   vec3 n = normalize(aAxis.xyz * 2.0 - 1.0), place = aPlace.xyz; float roll = aAxis.w * 6.2832, size = aPlace.w;
   vec3 away = place - eye; float d = length(away) * zoom, cell = floor(aSort.x * 255.0 + 0.5), last = swap.y;
   if (cell > 127.5) { cell -= 128.0; last *= SHRUBS; }
@@ -71868,7 +72177,7 @@ void main() {
     float close = 0.0;
   #elif defined(BAKE)                      // (the very clusters that are left where the portrait takes over, or the crown would change its outline there)
     away = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
-    float f = 0.31, close = 0.0, keep = stays(f, aSort.y) * mix(1.0, smoothstep(-0.50, -0.10, -dot(n, away)), step(0.5, aSort.w));
+    float f = baked, close = 0.0, keep = stays(f, aSort.y) * mix(1.0, smoothstep(-0.50, -0.10, -dot(n, away)), step(0.5, aSort.w));
     size *= pow(f, -0.32) * keep;
   #else
     float f = share(d), keep = stays(f, aSort.y), close = 1.0 - smoothstep(0.4, 1.0, d / swap.z);
@@ -71892,10 +72201,14 @@ void main() {
     float w = dot(place, vec3(0.61, 0.23, 0.47)) ; vec3 sway = vec3(sin(time * 1.3 + w), 0.4 * sin(time * 1.9 + w * 1.7), sin(time * 1.1 + w * 1.3));
     #ifndef CAST
       // (too small to see beyond some 40 m)
-      if (d < 40.0) { float g = gust(place.x, place.z, time); p += (sway * (0.018 + 0.035 * y * y) * (0.3 + 1.1 * g) + vec3(WIND_DIR.x, -0.15, WIND_DIR.y) * 0.07 * g * g * y + 0.016 * g * y * sin(time * 5.0 + w * 9.0 + card.x * 3.0)) * (1.0 - smoothstep(25.0, 40.0, d)); }
+      float g = gust(place.x, place.z, time);
+      if (d < 40.0) p += (sway * (0.018 + 0.035 * y * y) * (0.3 + 1.1 * g) + vec3(WIND_DIR.x, -0.15, WIND_DIR.y) * 0.07 * g * g * y + 0.016 * g * y * sin(time * 5.0 + w * 9.0 + card.x * 3.0)) * (1.0 - smoothstep(25.0, 40.0, d));
     #endif
   #endif
   vec3 world = place + p * size;
+  #if !defined(CAST) && !defined(BAKE)
+    if (last < 1.5 * swap.y) world += bend(g, place.y, dot(place.xz, vec2(0.11, 0.07)));
+  #endif
   vUv = (vec2(mod(cell, ${COLS}.0), floor(cell / ${COLS}.0)) + vec2(0.5 + 0.97 * position.x, 0.008 + 0.984 * position.y)) / vec2(${COLS}.0, ${ROWS}.0);
   vec3 tint = aTone.rgb * 2.0;
   vec3 body = normalize(n + 0.55 * normalize(p + 0.001));
@@ -71917,7 +72230,7 @@ void main() {
       L = vec3(dot(X, most), dot(C, most), dot(Z, most));
       vBump = lamp * dot(e, most) * smoothstep(-0.5, 0.2, dot(facing, most)) * 0.28 * (1.0 - smoothstep(0.8, 1.7, d / swap.z));
     #endif
-    vSun = vec2(dot(L, across), dot(L, along));
+    vLight *= turned(g); vSun = vec2(dot(L, across), dot(L, along));
     // texels per pixel, as a mip level
     vSoft = smoothstep(1.2, 3.0, log2(max(1.0, ${(ATLAS / COLS / 0.52).toFixed(1)} / size * pixel * length(world - eye))));
     vec4 mvPosition = viewMatrix * vec4(world, 1.0);
@@ -71935,7 +72248,7 @@ varying vec2 vUv, vSun; varying vec3 vLight, vBump; varying float vSoft;
   void main() {
     vec4 c = texture2D(leafMap, vUv); if (c.a < 0.40) discard;
     if (normals > 0.5) { vec3 n = normalize((viewMatrix * vec4(normalize(vShade.xyz), 0.0)).xyz); gl_FragColor = vec4(n * 0.5 + 0.5, 1.0); }
-    else gl_FragColor = vec4(c.rgb / c.a * vTint * mix(0.28, 1.0, vShade.w), 1.0);
+    else gl_FragColor = vec4(c.rgb / c.a * vTint * mix(0.20, 1.04, vShade.w), 1.0);
   }
 #else
   ${LEAF_EDGE}
@@ -71963,7 +72276,8 @@ ${LIGHT}${SUN_AT}
 #if NUM_DIR_LIGHTS == 0
   varying vec4 vNight; varying vec3 vNightP;
 #endif
-uniform vec3 eye, swap; uniform float zoom;
+uniform vec3 eye, swap; uniform float zoom, time;
+${SWAY}
 #include <fog_pars_vertex>
 vec2 tileAt(float view, vec2 at) { float tile = floor(aTurn.z) * ${VIEWS}.0 + view; return (vec2(mod(tile, ${PER_ROW}.0), floor(tile / ${PER_ROW}.0)) + 0.5 + 0.96 * at) * ${(TILE / PORTRAITS).toFixed(6)}; }
 void main() {
@@ -71992,8 +72306,8 @@ void main() {
   if (card > 3.5) world.y += 0.12 * aPlace.w + 4.0 * fract(aTurn.z);
   // the light falls on the crown's round front, not on the flat picture
   if (card < 0.5) { vec2 q = position.xy * 2.0; out_ = f * (0.45 * aTone.a * aPlace.w * sqrt(max(0.0, 1.0 - dot(q, q)))); }
-  vec3 V = normalize(world - eye), L = sunWay();
-  vTint = aTone.rgb * 2.0; vRight = r; vUp = u; vFace = f;
+  { float g = gust(world.x, world.z, time); if (card < 3.5) world += bend(g, world.y, dot(world.xz, vec2(0.11, 0.07))); vTint = aTone.rgb * 2.0 * turned(g); }
+  vec3 V = normalize(world - eye), L = sunWay(); vRight = r; vUp = u; vFace = f;
   #if NUM_DIR_LIGHTS == 0
     { vec4 X, Z, C, e = nightAll(world, X, Z, C); vNight = nightSeen(world, X, Z, C, e, 0.55 * aPlace.w); vNightP = world; }
   #endif
@@ -72080,8 +72394,8 @@ function createPlants(ctx) {
     return Object.assign(u, view, nightUniforms(), more);
   };
   const view = {
-    eye: { value: new T.Vector3() }, zoom: { value: 1 }, pixel: { value: 0.001 }, time: { value: 0 },
-    levels: { value: new T.Vector4(13, 60, 0.31, 1) }, swap: { value: new T.Vector3(38, 73, 18) },
+    eye: { value: new T.Vector3() }, zoom: { value: 1 }, pixel: { value: 0.001 }, time: { value: 0 }, baked: { value: 0.31 },
+    levels: { value: new T.Vector4(16, 90, 0.50, 1) }, swap: { value: new T.Vector3(52, 96, 26) },
   };
   const target = (srgb, size = ATLAS) => new T.WebGLRenderTarget(size, size, {
     colorSpace: srgb ? T.SRGBColorSpace : T.NoColorSpace, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, anisotropy: 4, depthBuffer: false,
@@ -72218,12 +72532,14 @@ function createPlants(ctx) {
     junk.forEach((o) => o.dispose());
   }
 
+  let painted = false;
   function paint(renderer) {
+    painted = true; const before = renderer.getRenderTarget();
     const stage = new T.Scene(), auto = renderer.autoClear, old = new T.Color(), alpha = renderer.getClearAlpha(); renderer.getClearColor(old);
     renderer.autoClear = false; renderer.setClearColor(0x000000, 0);
     drawLeaves(renderer, stage, new T.Camera());
     drawPortraits(renderer, stage);
-    renderer.autoClear = auto; renderer.setClearColor(old, alpha);
+    renderer.autoClear = auto; renderer.setClearColor(old, alpha); renderer.setRenderTarget(before);
   }
 
   /** After the last add(): the meshes, and what keeps them up to date. */
@@ -72260,7 +72576,7 @@ function createPlants(ctx) {
     const wood = new T.BufferGeometry();
     wood.setAttribute('position', new T.BufferAttribute(pos, 3)); wood.setAttribute('normal', new T.BufferAttribute(nor, 4, true));
     wood.setAttribute('uv', new T.BufferAttribute(uv, 2)); wood.setAttribute('color', new T.BufferAttribute(col, 4, true));
-    const seen = takeTurns(T, () => new T.BufferAttribute(new Uint32Array(Math.min(ni, 240000)), 1), (b) => wood.setIndex(b)); wood.setDrawRange(0, 0);
+    const seen = takeTurns(T, () => new T.BufferAttribute(new Uint32Array(Math.min(ni, 420000)), 1), (b) => wood.setIndex(b)); wood.setDrawRange(0, 0);
     const trunks = add(new T.Mesh(wood, barkMaterial)); trunks.name = 'trunks'; trunks.frustumCulled = false; trunks.renderOrder = 6;      // after the leaves, which hide most of it
 
     // what throws the shadows: everything, complete, but never drawn for the eye (its own material is switched off)
@@ -72276,15 +72592,19 @@ function createPlants(ctx) {
     const still = new T.BufferGeometry(); for (const n of ['position', 'normal']) still.setAttribute(n, wood.attributes[n]); still.setIndex(new T.BufferAttribute(all, 1));
     const poles = add(new T.Mesh(still, hidden()), true); poles.name = 'trunkShadows'; poles.frustumCulled = false;
 
-    const leaves = material(CLUSTER_VERTEX, CLUSTER_FRAGMENT, { CUT: '0.12' }, uniforms(maps), { lights: true, fog: true, alphaToCoverage: true });
+    // Where the clusters are and how they look stays on the graphics card. What changes from frame to frame is only a list of their numbers: 4 bytes
+    // for each that is seen (all of them sent anew, 28 bytes each, was a hitch of up to 15 ms when a row of trees came near)
+    const rows_ = Math.ceil(total / LINE), store = (data, width, type) => { const t = new T.DataTexture(data, width, rows_, T.RGBAFormat, type); t.needsUpdate = true; targets.push(t); return { value: t }; };
+    const FT = new Float32Array(4 * LINE * rows_), BT = new Uint8Array(STRIDE * LINE * rows_); FT.set(F); BT.set(B);
+    const all_ = { allPlaces: store(FT, LINE, T.FloatType), allBits: store(BT, 3 * LINE, T.UnsignedByteType) };
+    const leaves = material(CLUSTER_VERTEX, CLUSTER_FRAGMENT, { CUT: '0.12', LISTED: '' }, uniforms({ ...maps, ...all_ }), { lights: true, fog: true, alphaToCoverage: true });
     const make = (near, room) => {
       const g = cards(near), mesh = add(new T.Mesh(g, leaves));
-      const place = takeTurns(T, () => new T.InstancedBufferAttribute(new Float32Array(4 * room), 4), (b) => g.setAttribute('aPlace', b));
-      const bits = takeTurns(T, () => new T.InstancedInterleavedBuffer(new Uint8Array(STRIDE * room), STRIDE), (b) => dressBits(g, b));
+      const which = takeTurns(T, () => new T.InstancedBufferAttribute(new Float32Array(room), 1), (b) => g.setAttribute('aWhich', b));
       g.instanceCount = 0; mesh.name = near ? 'leavesNear' : 'leaves'; mesh.frustumCulled = false; mesh.renderOrder = 5;
-      return { g, place, bits, room, n: 0, mesh };
+      return { g, which, room, n: 0, mesh };
     };
-    const lists = [make(true, 14000), make(false, 38000)];
+    const lists = [make(true, 26000), make(false, 80000)];
     const trees = places.filter((p) => !p.shape.small).length, far = new T.InstancedBufferGeometry();
     {
       const ps = [], cs = [], idx = [];
@@ -72305,13 +72625,14 @@ function createPlants(ctx) {
     // What the lists hold of each plant: 0 nothing, else 1 + 4 step + 2 lod + face. The vertex shader folds up what is too much, so a
     // list with a little in reserve is good for many frames: it is written anew only when a plant in sight needs more than it has.
     const states = new Uint8Array(places.length), needs = new Uint8Array(places.length), STEPS = 20;
-    let fresh = true, reserve = 1, room = 3;      // (steps; metres beside the picture. A small graphics chip would pay more for them than they save)
+    let fresh = true, warm = 5, repaint = false, reserve = 1, room = 3;      // (steps; metres beside the picture. A small graphics chip would pay more for them than they save)
     ctx.onFrame((camera, seconds, renderer) => {
+      if (repaint) { repaint = false; paint(renderer); }      // (another level: the portraits have other leaves)
       const eye = view.eye.value.setFromMatrixPosition(camera.matrixWorld), zoom = camera.isPerspectiveCamera ? Math.min(1.25, Math.tan(camera.fov * Math.PI / 360) / 0.7265) : 1;
       view.zoom.value = zoom; view.pixel.value = 2 / camera.projectionMatrix.elements[5] / Math.max(1, renderer.getDrawingBufferSize(size).y);      // one metre away
       view.time.value = windTime(seconds);
       frustum.setFromProjectionMatrix(M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      let changed = fresh;
+      let changed = fresh || warm > 0;
       fresh = false;
       for (let i = 0; i < places.length; i++) {
         const p = places[i], has = states[i] - 1;
@@ -72339,14 +72660,15 @@ function createPlants(ctx) {
         show.push([Math.hypot(p.cx - eye.x, p.cy - eye.y, p.cz - eye.z), p, step, (k >> 1) & 1, k & 1]);
       }
       show.sort((a, b) => a[0] - b[0]);
-      for (const l of lists) { l.n = 0; l.f = l.place.next(); l.b = l.bits.next(); }
+      for (const l of lists) { l.n = 0; l.w = l.which.next(); }
       const index = seen.next(), A = farPlace.next(), C = farTone.next();
       let ends = 0, nf = 0;
       for (const [d, p, step, lod, face] of show) {
         if (step) {
           const l = lists[lod ? 0 : 1], n = Math.min(Math.ceil(p.n * step / STEPS), l.room - l.n);
           if (n > 0) {
-            l.f.set(F.subarray(4 * p.from, 4 * (p.from + n)), 4 * l.n); l.b.set(B.subarray(STRIDE * p.from, STRIDE * (p.from + n)), STRIDE * l.n); l.n += n;
+            for (let j = 0, w = l.w, o = l.n, from = p.from; j < n; j++) w[o + j] = from + j;
+            l.n += n;
           }
           const bark = p.shape.bark, m = d * zoom < sw.z ? bark.index.length : d * zoom < sw.y && !p.shape.small ? bark.coarse : 0;
           if (m && ends + m <= index.length) { index.set(all.subarray(p.i0, p.i0 + m), ends); ends += m; }
@@ -72357,13 +72679,16 @@ function createPlants(ctx) {
           C.set([127.5 * t[0], 127.5 * t[1], 127.5 * t[2], 255 * s.wide], 4 * nf); nf++;
         }
       }
-      for (const l of lists) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; if (l.n) { l.place.send(4 * l.n); l.bits.send(STRIDE * l.n); } }
+      // (the first pictures of a scene, still behind the note, use every buffer that takes turns once: the graphics card makes room for each only then)
+      if (warm > 0) { warm--; for (const l of lists) if (!l.n) { l.w[0] = 0; l.n = 1; } if (!ends) { index.fill(0, 0, 3); ends = 3; } }
+      for (const l of lists) { l.g.instanceCount = l.n; l.mesh.visible = l.n > 0; if (l.n) l.which.send(l.n); }
       wood.setDrawRange(0, ends); trunks.visible = ends > 0; if (ends) seen.send(ends);
       far.instanceCount = nf; portraits.visible = nf > 0; if (nf) { farPlace.send(8 * nf); farTone.send(4 * nf); }
     });
     ctx.onQuality((level) => {
-      q.set(...[[8, 32, 0.40, 0.22], [9, 36, 0.40, 0.31], [13, 60, 0.31, 1]][level]);
-      sw.set(...[[20, 40, 5], [30, 56, 10], [38, 73, 18]][level]); fresh = true; [reserve, room] = level > 1 ? [1, 3] : [0, 0.7];
+      q.set(...[[8, 32, 0.40, 0.165], [9, 36, 0.50, 0.21], [16, 90, 0.50, 1]][level]);
+      sw.set(...[[20, 40, 5], [26, 56, 10], [52, 96, 26]][level]); fresh = true; const share = level ? q.z * q.w : 0.23; if (share !== view.baked.value) { view.baked.value = share; repaint = painted; }
+      [reserve, room] = level > 1 ? [1, 3] : [0, 0.7];
       // smooth leaf edges cost a third of the leaves on a small graphics chip
       for (const m of [leaves, portraits.material]) if (m.alphaToCoverage !== level > 1) { m.alphaToCoverage = level > 1; m.defines.CUT = level > 1 ? '0.12' : '0.5'; m.needsUpdate = true; }
     });
@@ -75046,8 +75371,10 @@ const { createNightLight, installNightLight } = __mod_nightlight;
 const { createKit } = __mod_solids;
 const { createTerrain, buildBank } = __mod_terrain;
 const { createSky } = __mod_sky;
+const { skyLightOf, skyOf } = __mod_skyclouds;
+const { createHeat, howHot } = __mod_heat;
 const { shadeLight } = __mod_tone;
-const { weatherLight } = __mod_weatherlight;
+const { mixColour, weatherLight } = __mod_weatherlight;
 const { nightSkylight } = __mod_skylight;
 const { createWetMap } = __mod_wetground;
 const { gullies, buildGroundMarks } = __mod_groundmarks;
@@ -75066,6 +75393,8 @@ const { pavedAreas, isTraced, isWrong, entryPaint, pitLines } = __mod_paving;
 // three.js r160 core only. The THREE namespace is passed in by the caller.
 // Coordinates: track data (x, y) metres -> three.js (X = x, Z = y), Y up, ground at Y = 0.
 // Station normal: T = normalize(c[i+1] - c[i-1]), N = (-T.y, T.x); offset n > 0 is along N (driver's right).
+
+
 
 
 
@@ -75665,19 +75994,19 @@ const DAYLIGHT = {
   afternoon: {
     label: 'Afternoon', sun: [0xffefd6, 3.4, [-43, 58.7, 55.3]], hemi: [0xb9d3ff, 0x555c3c, 1.15],
     sky: [0x9ebeec, 0x235aa0, [10.5, 3.5, 2]], fog: [0xa3b8d4, 90, 3000], glow: [0xd0effd, 0.92],
-    clouds: { heaps: 0.80, wisps: 0.18, cover: 0, lit: 0xf6f8fb, shade: 0xa9bdd8 },
+    clouds: { heaps: 1, wisps: 0.9, cover: 0, lit: 0xf6f8fb, shade: 0xa9bdd8 },
   },
   // low sun in the east, cool air, haze over the fields
   morning: {
     label: 'Morning', sun: [0xffe3c0, 3.9, [80, 34, 28]], hemi: [0xc8dcf8, 0x55603f, 1.2],
     sky: [0xdbe0e4, 0x4a82c6, [9, 7, 5]], fog: [0xd6d9da, 15, 1050], glow: [0xfff0d4, 0.95],
-    clouds: { heaps: 0.4, wisps: 0.5, cover: 0, lit: 0xfff1dc, shade: 0xb4bccb },
+    clouds: { heaps: 0.95, wisps: 0.85, cover: 0, lit: 0xfff1dc, shade: 0xb4bccb },
   },
   // the last hour of sun: long shadows from the west
   evening: {
     label: 'Evening', sun: [0xffd2a0, 5.1, [-81, 29, 28]], hemi: [0xbccbec, 0x5a5640, 1.2],
     sky: [0xe8cbb4, 0x4672b4, [9.5, 6.5, 6]], fog: [0xd3bda9, 60, 2000], glow: [0xffcd8c, 0.95],
-    clouds: { heaps: 0.9, wisps: 0.85, cover: 0, lit: 0xffdcb4, shade: 0x9b8ea3 },
+    clouds: { heaps: 1, wisps: 0.95, cover: 0, lit: 0xffdcb4, shade: 0x9b8ea3 },
   },
   // a closed cloud cover: soft light from everywhere, hardly any shadow
   overcast: {
@@ -75689,7 +76018,7 @@ const DAYLIGHT = {
   dusk: {
     label: 'Dusk', sun: [0xffffff, 0, [-81, -7, -40]], hemi: [0x7488b4, 0x585a50, 1.45],
     sky: [0x7d7f9c, 0x1a2f5e, [6, 4.5, 3.2]], fog: [0x565d78, 60, 2200], glow: [0xe59a62, 0.80],
-    clouds: { heaps: 0.35, wisps: 0.7, cover: 0, lit: 0xb06a5e, shade: 0x3a4263 },
+    clouds: { heaps: 0.85, wisps: 0.75, cover: 0, lit: 0xb06a5e, shade: 0x3a4263 },
     masts: { level: 1.10, colour: [1, 0.955, 0.86], stars: 0, halo: 0.30, glow: 5.5,
       mirrored: [[0.20, 0.17, 0.22], [0.030, 0.060, 0.150], [0.075, 0.076, 0.072], [0.012, 0.018, 0.014], [0.055, 0.056, 0.053], [0.085, 0.105, 0.170]] },
   },
@@ -75697,7 +76026,7 @@ const DAYLIGHT = {
   night: {
     label: 'Night', sun: [0xffffff, 0, [60, -8, 80]], hemi: [0x343b50, 0x6b6a52, 0.60],
     sky: [0x0d0f15, 0x040509, [6, 6, 6]], fog: [0x0c0d12, 60, 2600], glow: [0x3a2d22, 0.45],
-    clouds: { heaps: 0, wisps: 0.10, cover: 0, lit: 0x1a1a1c, shade: 0x0a0c11 },
+    clouds: { heaps: 0.6, wisps: 0.25, cover: 0, lit: 0x1a1a1c, shade: 0x0a0c11 },
     masts: { level: 1.30, colour: [1, 0.955, 0.86], stars: 0.6, halo: 0, glow: 13,
       mirrored: [[0.016, 0.015, 0.018], [0.003, 0.004, 0.008], [0.066, 0.065, 0.056], [0.010, 0.012, 0.007], [0.044, 0.043, 0.037], [0.009, 0.010, 0.014]] },
   },
@@ -75790,7 +76119,7 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
   scene.fog = myFog;
   scene.background = myBg;
 
-  let daylight = null, onDaylight = () => {}, weather = null, light = DAYLIGHT.afternoon, nightLight = null;
+  let daylight = null, onDaylight = () => {}, weather = null, light = DAYLIGHT.afternoon, nightLight = null, air = skyOf(null);
   /** Draw the circuit in a DAYLIGHT (id); can change at any time. Returns the id now in use. */
   function setDaylight(id) {
     id = daylightId(id);
@@ -75807,7 +76136,7 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
   }
   /** The light now: the time of day under the weather's clouds. */
   function shine() {
-    const L = light = shadeLight(weather ? weatherLight(DAYLIGHT[daylight], weather.cloud, weather.rain) : DAYLIGHT[daylight]);
+    const fair = skyLightOf(DAYLIGHT[daylight], air, mixColour), L = light = shadeLight(weather ? weatherLight(fair, weather.cloud, weather.rain) : fair);
     sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
     sunOffset.fromArray(L.sun[2]);
     sun.visible = !L.masts;                // (without a sun three.js compiles the lit materials for the floodlights: js/nightlight.js)
@@ -75815,9 +76144,17 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
     nightSkylight(L.masts ? L.masts.mirrored : null, nightLight ? nightLight.gain() : 1);
     myFog.color.set(L.fog[0]); myFog.near = L.fog[1]; myFog.far = L.fog[2];
     myBg.set(L.sky[0]);
-    sky.set(L, sunOffset.clone().normalize());
+    sky.set(L, sunOffset.clone().normalize(), air);
     followSun(sunAt[0], sunAt[1]);
   }
+  /** Which sky it is: the seed of the run and its weather (js/skyclouds.js). Looks only. */
+  function setAir(seed, mode, kind) {
+    air = skyOf(seed, { mode, kind });
+    shine();
+    onDaylight(false);
+  }
+  /** Once a frame: w = the weather that is shown, or null; calm = less motion is wished for (js/heat.js) */
+  const setHeat = (w, calm) => hotAir.set(howHot(light, w), quality, calm);
   /** Cloud and rain (0..1 each) over the time of day, or null: the daylight as it is. Small steps, so it fades. */
   function setWeather(cloud, rain) {
     if (cloud == null) { if (!weather) return; weather = null; } else {
@@ -76275,6 +76612,7 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
   const people = buildPeople(ctx);
   buildOutside(ctx);
   buildBirds(ctx);
+  const hotAir = createHeat(THREE, group);
 
   seenBlocks(THREE, group);
 
@@ -76294,6 +76632,7 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
   scene.onBeforeRender = (renderer, _, camera) => {
     compile(renderer, camera);
     ground.prepare(renderer);
+    sky.clouds.draw(renderer);
     siteLight.update(renderer);
     nightLight.prepare(renderer, camera);
     const t = performance.now() / 1000;
@@ -76306,7 +76645,7 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
     for (const f of daylightHooks) f(light, daylight);
   };
   const wetMap = createWetMap(THREE, { track: tr, bounds, shared: ground.shared });
-  function setQuality(q) { quality = q; ground.setQuality(q); wetMap.level(q); for (const f of qualityHooks) f(q); siteLight.dirty(); nightLight.quality(q); }
+  function setQuality(q) { quality = q; ground.setQuality(q); wetMap.level(q); sky.clouds.level(q); for (const f of qualityHooks) f(q); siteLight.dirty(); nightLight.quality(q); }
 
   scene.add(group);
 
@@ -76332,18 +76671,18 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
     texs.forEach((t) => t.dispose());
     if (typeof sun.dispose === 'function') sun.dispose();
     if (typeof hemi.dispose === 'function') hemi.dispose();
-    ground.dispose(); nightLight.dispose(); siteLight.dispose(); wetMap.dispose();
+    ground.dispose(); sky.clouds.dispose(); hotAir.dispose(); nightLight.dispose(); siteLight.dispose(); wetMap.dispose();
     scene.onBeforeRender = prevHook;
     if (scene.fog === myFog) scene.fog = prevFog;
     if (scene.background === myBg) scene.background = prevBg;
   }
 
   /** After a lost graphics device: draw again what only the graphics card held. */
-  function restore() { ground.restore(); siteLight.dirty(); nightLight.lost(); wetMap.lost(); compiled = false; }
+  function restore() { ground.restore(); sky.clouds.restore(); hotAir.lost(); siteLight.dirty(); nightLight.lost(); wetMap.lost(); compiled = false; }
   /** The ground can be wet (js/wetground.js), or is never: then nothing of it is left in the materials. */
   function setWet(on) { ground.setWet(on); compiled = false; }
 
-  return { group, ground, people, siteLight, nightLight, setNight, get quality() { return quality; }, lineMesh, sun, sunOffset, followSun, setDaylight, setWeather, setWet, wetMap, wetness: ground.shared, get light() { return light; }, setQuality, lookup, colliders, kerbField, compile, restore, dispose };
+  return { group, ground, people, siteLight, nightLight, setNight, get quality() { return quality; }, lineMesh, sun, sunOffset, followSun, setDaylight, setAir, setHeat, get air() { return air; }, setWeather, setWet, wetMap, wetness: ground.shared, get light() { return light; }, setQuality, lookup, colliders, kerbField, compile, restore, dispose };
 }
 
 return { makeSurfaceLookup, DAYLIGHT, daylightId, buildTrackScene, buildKartMesh: __mod_kartmesh.buildKartMesh };
@@ -78453,7 +78792,7 @@ function createStore({ TRACKS, keep = null } = {}) {
         hr: 5,   // hidden-lap retention rule of Phase 5 applies (see applyRetention)
         tyre: TYRE_SET_IDS.includes(entry.tyre) ? entry.tyre : tyre,
       };
-      // the weather: a standard dry lap is written as it always was. sky, wseed and wtime (js/weather.js mode, seed and the
+      // the weather: a standard dry lap has none. sky, wseed and wtime (js/weather.js mode, seed and the
       // weather's clock at the start of the lap) make the same weather again
       const weather = LAP_CONDITION_IDS.includes(entry.cond) ? entry.cond : cond;
       if (weather !== DEFAULT_WEATHER) {
@@ -78461,6 +78800,7 @@ function createStore({ TRACKS, keep = null } = {}) {
         if (typeof entry.sky === 'string') e.sky = entry.sky;
         for (const k of ['wseed', 'wtime', 'airT', 'trackT']) if (fin(entry[k])) e[k] = entry[k];
       }
+      if (fin(entry.air)) e.air = entry.air >>> 0;      // which sky it was (js/skyclouds.js), for the replay
       // driven in a race, a challenge, a 1v1, a race night (js/racelaps.js), and with how many others; a solo lap has neither
       if (typeof entry.in === 'string' && entry.in && entry.in.length <= 20) { e.in = entry.in; if (entry.with > 0) e.with = entry.with | 0; }
       if (typeof entry.look === 'string' && entry.look && entry.look.length <= 300) e.look = entry.look;      // what he wore (js/gear/gearlist.js packLook)
@@ -78910,6 +79250,7 @@ function createWeatherPlay({ settings, saveSettings, kart, store, hud, hudEl, ge
   const api = {
     get current() { return sky; },
     get tyres() { return tyres; },
+    seed: 0,              // of this run: also in the standard weather, for its sky
     grip: 1,
     begin(seed, from = 0) {
       const t = getTrack(), mode = weatherModeId(settings.weather);
@@ -78921,7 +79262,8 @@ function createWeatherPlay({ settings, saveSettings, kart, store, hud, hudEl, ge
         sky.fit(kart); tyres = sky.createTyres(); raining = sky.now.rain > 0.1;
       } else { unfit(kart); tyres = null; }
       store.setCond(sky ? sky.lapCondition() : DEFAULT_WEATHER);
-      if (onBegin) onBegin(sky);                          // (the picture: js/weatherview.js)
+      api.seed = s;
+      if (onBegin) onBegin(sky, s, mode);                 // (the picture: js/weatherview.js; which sky it is: js/skyclouds.js)
       return sky;
     },
     /** Another set of tyres is fitted: cold. */
@@ -78948,7 +79290,7 @@ function createWeatherPlay({ settings, saveSettings, kart, store, hud, hudEl, ge
     },
     lapStart() { if (sky && sky.lapCondition() !== store.cond) { store.setCond(sky.lapCondition()); onCondition(); } },
     lapEntry(entry, ago) {
-      entry.cond = store.cond;
+      entry.cond = store.cond; entry.air = api.seed;
       if (!sky) return;
       entry.sky = sky.mode; entry.wseed = sky.seed; entry.wtime = Math.round((sky.now.time - ago) * 1000) / 1000;
       entry.airT = Math.round(sky.now.airTemp * 10) / 10; entry.trackT = Math.round(sky.now.trackTemp * 10) / 10;
@@ -91178,7 +91520,7 @@ function createRaceRecorder(info = {}, most = TAPE_MOST) {
       return { K, samples, head: {
         v: RACE_TAPE_VERSION, hz: RACE_HZ, n, t0: tFirst - start, len: session.frame.length,
         info: JSON.parse(JSON.stringify({ ...info, seed: info.seed ?? null, laps: session.config.raceLaps, qualifying: session.config.qualifyingSeconds, over: S.phase === 'RACE_FINISH' })),
-        racers: racers.map((r) => ({ id: r.id, isPlayer: r.isPlayer, tierId: r.tierId, name: r.name, short: r.short, number: r.number, colour: r.colour, ...(r.rank ? { rank: r.rank } : null), ...(r.zone >= 0 && r.zone != null ? { zone: r.zone } : null), gridPos: r.qualiRank })),
+        racers: racers.map((r) => ({ id: r.id, isPlayer: r.isPlayer, tierId: r.tierId, ...(r.guise ? { guise: r.guise } : null), name: r.name, short: r.short, number: r.number, colour: r.colour, ...(r.rank ? { rank: r.rank } : null), ...(r.zone >= 0 && r.zone != null ? { zone: r.zone } : null), gridPos: r.qualiRank })),
         results: S.results ? plain(S.results, ctx) : null,
         // (of the time before the tape only where the marshal was and what the lamps showed)
         events: events.filter((e) => e.t >= tFirst - 0.05 || e.type === 'post' || e.type === 'lamps').map((e) => { const { data, ...rest } = e; return plain({ ...(data && typeof data === 'object' ? data : {}), ...rest }, ctx); }),
@@ -94824,6 +95166,7 @@ const { lapDelta, wrapLap } = __mod_referenceLine;
 const { BOUNCE } = __mod_launchBounce;
 const { GESTURES, gestureSeconds, lasts } = __mod_gestures;
 const { HABITS, LOOK, mannerOf, packed, timeline, turnSeconds } = __mod_manner;
+const { RACE_SESSION } = __mod_raceConfig;
 // js/race/driverMind.js - what the bot drivers look at and the signs they give, and why. Looks only: it reads the race and never changes it, and
 // its chance comes from its own random streams, not from the session's. No scene and no DOM, so tests/race_awareness.mjs
 // can count the looks of a whole race.
@@ -94845,6 +95188,7 @@ const { HABITS, LOOK, mannerOf, packed, timeline, turnSeconds } = __mod_manner;
 // The look follows the kart itself while it lasts. ATTENTION says how much of all this a driver notices; how he does it, how quick, how far,
 // how long, once or twice, is his own (js/race/manner.js), drawn from a stream of its own.
 // On a surprise grid nobody gives himself away: he looks round like the strength he is dressed as, Verstappen too.
+
 
 
 
@@ -94989,14 +95333,20 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
     if (onGesture) onGesture({ t: now, racer: r, kind, by: at });
   }
   /** A small thing he does while he waits, or nothing: true if he begins. */
+  let lampAt = Infinity, lampWas = '';        // when the fourth red lamp comes on: by then all hands are back
+  function lamps(now) {
+    const is = state.phase + state.lit, L = RACE_SESSION;
+    if (is === lampWas) return;
+    lampWas = is; lampAt = state.phase !== 'START_SEQUENCE' ? Infinity : now + (state.lit ? 4 - state.lit : L.lightsDelay / L.lights.interval + 3) * L.lights.interval;
+  }
   function fidget(r, m, now) {
     const kind = HABITS[m.manner.habit];
     if (!m.waits) { m.waits = true; m.habits = 0; m.habitAt = now + WAIT.first[0] + (WAIT.first[1] - WAIT.first[0]) * m.own(); }
-    if (!kind || now < m.habitAt || (r.kart.speed || 0) > WAIT.still) return false;
+    if (!kind || now < m.habitAt || (r.kart.speed || 0) > WAIT.still || lampAt - now < GESTURES[kind].seconds) return false;
     if (stirring(r, now, 1.2)) { m.habitAt = now + 0.5 + m.own(); return false; }
     for (const [o, q] of minds) if (o !== r && q.manner.habit === m.manner.habit && now - q.habitT < WAIT.alike && Math.hypot(o.kart.x - r.kart.x, o.kart.z - r.kart.z) < WAIT.near) { m.habitAt = now + 3 + 3 * m.own(); return false; }
     m.habits++; m.habitT = m.began = now; m.habitAt = now + (WAIT.every[0] + (WAIT.every[1] - WAIT.every[0]) * m.own()) * (1 + 0.5 * m.habits) * (1.4 - 0.8 * m.manner.restless);
-    m.gesture = timed(m, { kind, hand: GESTURES[kind].hands === 2 ? 'B' : m.manner.hand > 0 ? 'R' : 'L', t: 0, at: null }, next(r, m));        // (a number of its own for every movement: no two alike, and the replay finds it again)
+    m.gesture = timed(m, { kind, hand: GESTURES[kind].hands === 2 ? 'B' : m.manner.hand > 0 ? 'R' : 'L', t: 0, at: null }, next(r, m), lampAt < Infinity ? lampAt - now : undefined);        // (a number of its own for every movement: no two alike, and the replay finds it again)
     return true;
   }
   /** What he would like to say (temperament.js), and whether it comes to a sign. */
@@ -95083,6 +95433,7 @@ function createDriverMinds(session, { onLook = null, onGesture = null } = {}) {
 
   function update(dt) {
     const now = state.clock;
+    lamps(now);
     for (const [r, u] of was) { const k = r.kart, c = Math.cos(k.psi), s = Math.sin(k.psi); u[0] = k.u * c - k.v * s; u[1] = k.u * s + k.v * c; }
     for (const [r, m] of minds) {
       const k = r.kart, a = m.a, v = Math.max(2, r.speedAlong || 0), ay = Math.abs(k.ay || 0);
@@ -99355,24 +99706,42 @@ function createStartingLights(T, ctx) {
   const frame = new T.Object3D();
   frame.rotation.y = Math.atan2(normal[0], normal[2]);
   const metal = new T.MeshStandardMaterial({ color: 0x262b35, roughness: .58, metalness: .25, side: T.DoubleSide });
-  function batch(name, geometry, material, depth, paired = false) {
-    const mesh = new T.InstancedMesh(geometry, material, paired ? 5 : 10);
+  const at = (i, depth, down = 0) => {
+    frame.position.fromArray(lamps[i]);
+    frame.position.y -= down;
+    frame.translateZ(depth);
+    frame.updateMatrix();
+    return frame.matrix;
+  };
+  function batch(name, geometry, material, depth) {
+    const mesh = new T.InstancedMesh(geometry, material, 10);
     mesh.name = name;
-    for (let i = 0; i < mesh.count; i++) {
-      frame.position.fromArray(lamps[i]);
-      if (paired) frame.position.y -= .15;
-      frame.translateZ(depth);
-      frame.updateMatrix();
-      mesh.setMatrixAt(i, frame.matrix);
-    }
+    for (let i = 0; i < mesh.count; i++) mesh.setMatrixAt(i, at(i, depth));
     object.add(mesh);
     return mesh;
   }
-  batch('pod', new T.BoxGeometry(.381, .641, .078), metal, .038, true);
-  batch('rim', new T.TorusGeometry(r + .012, .015, 5, 24), metal, .086);
+  // backs, rims and visors never move: one mesh, one draw call
+  const pos = [], nor = [], idx = [];
+  function still(geometry, count, depth, down) {
+    for (let i = 0; i < count; i++) {
+      const g = geometry.clone().applyMatrix4(at(i, depth, down)), from = pos.length / 3;
+      for (const v of g.attributes.position.array) pos.push(v);
+      for (const v of g.attributes.normal.array) nor.push(v);
+      for (const k of g.index.array) idx.push(from + k);
+    }
+  }
+  still(new T.BoxGeometry(.381, .641, .078), 5, .038, .15);
+  still(new T.TorusGeometry(r + .012, .015, 5, 24), 10, .086);
   const visor = new T.CylinderGeometry(r + .027, r + .027, .175, 16, 1, true, -.54*Math.PI, 1.08*Math.PI);
   visor.rotateX(-Math.PI / 2);
-  batch('visor', visor, metal, .164);
+  still(visor, 10, .164);
+  const housing = new T.BufferGeometry();
+  housing.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  housing.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+  housing.setIndex(idx);
+  const pods = new T.Mesh(housing, metal);
+  pods.name = 'pods';
+  object.add(pods);
   const lens = batch('lens', new T.CircleGeometry(r, 24), new T.MeshBasicMaterial({ toneMapped: false }), .094);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 64;
@@ -99402,7 +99771,7 @@ function createStartingLights(T, ctx) {
     dispose() {
       for (const mesh of object.children) {
         mesh.geometry.dispose();
-        mesh.dispose();
+        if (mesh.dispose) mesh.dispose();
       }
       metal.dispose();
       lens.material.dispose();
@@ -101014,7 +101383,7 @@ function createRaceMode(env) {
       const characters = cast ? cast.characters : own || bots || given != null || overrides.seed != null ? null : ui.characters();
       lottery = dealt || (own ? null : drawKarts(seed, [null, ...tiers], sameKarts));
       if (lottery) { fitted = true; env.playerKart.fit(paramsOf(KART, lottery.karts[0].fault)); }       // (put back by end(), on every way out)
-      const tapeInfo = { seed, ...(day != null ? { day } : {}), ...(env.getTapeInfo ? env.getTapeInfo() : {}), ...(lottery ? { lottery: { ...lottery } } : {}), ...(options.limits === false ? { limits: false } : {}) };
+      const tapeInfo = { seed, ...(day != null ? { day } : {}), ...(sky && sky.seed != null ? { air: sky.seed } : {}), ...(env.getTapeInfo ? env.getTapeInfo() : {}), ...(lottery ? { lottery: { ...lottery } } : {}), ...(options.limits === false ? { limits: false } : {}) };
       drawnOnTape = tapeInfo.lottery || null;
       tape = createRaceRecorder(tapeInfo); kept = false;
       session = (opts.session || createRaceSession)({
@@ -101098,14 +101467,16 @@ function createRaceMode(env) {
       handed = input;
       // whoever presses a pedal while the kart drives by itself is told so; nobody else has to read it
       gas = input.throttle || 0;
-      const foot = Math.max(gas, input.brake || 0), taken = session.applyPlayerControl(input);
+      own = input.brake || 0;
+      const foot = Math.max(gas, own), taken = session.applyPlayerControl(input);
       if (foot < 0.05) lifted = true;
       else if (foot > 0.3 && lifted) { lifted = false; if (taken && session.state.playerAutopilot && !session.state.lapping) signUntil = time + SIGN; }
       return taken;
     },
     step(dt) {
-      const up = session.state.runUp > 0;
+      const up = session.state.runUp > 0, held = session.player.ctl === 'grid';
       session.step(dt); tape.step();
+      if (held && session.player.ctl === 'player' && handed) handed.brake = own;      // (the brake is let go inside a picture: from the next step on, not from the next picture)
       if (up && !(session.state.runUp > 0) && handed) session.applyPlayerControl(handed);      // (the run-up ends inside a picture: the steps that are left of it have the start's input, not the one from before)
       if (watching.length && session.state.step % 4 === 0) tell('step', session, 4 * dt);
     },
@@ -101247,7 +101618,7 @@ function createRaceMode(env) {
 
   /** A start later than the others': what stands under the lights. */
   function lateCue(S, P) {
-    const left = P.leaveAt != null ? P.leaveAt - S.clock : options.waits[0];
+    const left = P.leaveAt != null ? Math.min(options.waits[0], P.leaveAt - S.clock) : options.waits[0];       // (the moment his foot takes is not counted)
     if (!(left > 0)) return view.cue;
     return S.raceStart == null ? '+' + Math.round(left) + ' s' : String(Math.ceil(left));
   }
@@ -101363,6 +101734,7 @@ function createRaceMode(env) {
   }
 
   const finishes = [];      // when each kart took the flag, for the marshals
+  let own = 0;                            // the brake as the player has it, whatever the grid makes of it
   let gas = 0, revved = false;            // the throttle as the player has it; he has held it under the lights once since the page was opened
   let signUntil = 0, lifted = true;       // 'Autopilot' is shown until then; the player's foot was up
   let wentAt = Infinity, hint = '';       // when he could go (-1: he has gone); the line with a key that is on now
@@ -101372,7 +101744,7 @@ function createRaceMode(env) {
     if (watching.length) tell('event', type, d);
   }
   function show(type, d) {
-    if (type === 'start') bestWas = null;
+    if (type === 'start' || (type === 'lap' && d.racer.isPlayer && d.session === 'qualifying' && d.lap === 1)) bestWas = null;       // (online the next qualifying begins without a start)
     if (type === 'start' && drawnOnTape) drawnOnTape.laps = session.racers.map((r) => r.qualiLaps);       // (the quirks get quieter with the laps: also in the replay)
     if (type === 'finish') finishes.push({ t: session.state.clock });
     if (type === 'release' && visuals.marshal.release) visuals.marshal.release(d.racers.map((r) => r.kart));
@@ -102591,7 +102963,7 @@ function createRaceReplay(env) {
         const late = e.kind === 'ok' ? Math.max(0, recoveredAt(data.impacts.filter((h) => h.racer === e.racer && h.t <= e.t)) + ALL_RIGHT.dazed - e.t) : 0;
         return late > 0 ? { ...e, t: e.t + late, until: e.until == null ? e.until : e.until + late } : e;
       };
-      const tierOf = (k) => (SKILL_TIERS[k.tierId] ? k.tierId : 'average_consistent');
+      const tierOf = (k) => (SKILL_TIERS[k.guise] ? k.guise : SKILL_TIERS[k.tierId] ? k.tierId : 'average_consistent');       // (on a surprise grid he sits as he was dressed, as in the race)
       // the clothes of the race; for a race stored before they were kept, those its seed gives
       R.visuals.dress(data.info.seed, data.karts.filter((k, i) => i !== own).map((k) => ({ id: k.id, tierId: tierOf(k), name: k.name })), data.info.clothes);
       data.karts.forEach((k, i) => {
@@ -102601,7 +102973,7 @@ function createRaceReplay(env) {
         R.bots.push({ i, visual: R.visuals.createBotKart({ ...k, tierId: tierOf(k), ...(duel && k.id > 0 ? (data.info.friends ? data.info.friends[k.id - 1] : k.id === 1 ? data.info.friend : null) : null) }), pose: { mind, win: -1 }, mind, head: null,
           hits: data.impacts.filter((e) => e.racer === k.id), launch: of('launch')[0], walk: (of('parked').find((e) => e.walk) || {}).walk || null, gestures: of('gesture').map(sober).map((e) => (mind.manner && e.nth != null && GESTURES[e.kind] ? { ...e, line: timeline(mind.manner, GESTURES[e.kind], e.nth, e.most ?? undefined, e.heat || 0) } : e)), win: win ? win.t : null });
       });
-      select.replaceChildren(...data.karts.map((k) => { const o = el('option', '', String(k.name)); o.value = String(k.id); return o; }));
+      select.replaceChildren(...data.karts.map((k) => { const o = el('option', '', String(nameOf(k))); o.value = String(k.id); return o; }));
       select.value = String(data.karts[own].id);
       if (R.men.length && R.visuals.crew) R.visuals.crew(R.men);
       const left = data.events.find((e) => e.type === 'parked' && e.walk && e.racer === data.karts[own].id);
@@ -102876,7 +103248,7 @@ function createRaceReplay(env) {
     }
     const sel = el('select');
     sel.title = 'Kart'; sel.setAttribute('aria-label', 'Highlights with this kart');
-    for (const [id, name] of [[-1, 'All karts'], ...R.data.karts.map((k) => [k.id, String(k.name)])]) { const o = el('option', '', name); o.value = String(id); sel.append(o); }
+    for (const [id, name] of [[-1, 'All karts'], ...R.data.karts.map((k) => [k.id, String(nameOf(k))])]) { const o = el('option', '', name); o.value = String(id); sel.append(o); }
     sel.value = String(R.only);
     sel.addEventListener('change', () => { R.only = +sel.value; sel.blur(); redo(); });
     filters.replaceChildren(...out, sel);
@@ -102932,7 +103304,7 @@ function lapAsRace(rec, entry) {
   const one = { id: 0, isPlayer: !entry.who, tierId: null, name: entry.who || 'You', short: entry.who ? '' : 'YOU', number: 7, colour: 0xff4f00, gridPos: 1 };
   return {
     v: 1, hz: rec.hz, n, t0: rec.t0, len: rec.len, end: last,
-    info: { lap: true, seed: 1, laps: 1, qualifying: 0, over: true, tyreSet: entry.tyre, look: entry.look || '', title: '' },
+    info: { lap: true, seed: 1, laps: 1, qualifying: 0, over: true, tyreSet: entry.tyre, look: entry.look || '', title: '', ...(entry.air != null ? { air: entry.air } : {}) },
     racers: [one], results: null, events: entry.complete ? [{ type: 'lap', t, racer: 0, time: t, valid: !!entry.valid, best: true, session: 'race', lap: 1 }] : [],
     incidents: [], impacts: [], crew: [], marshals: [], conditions: w ? [{ t: 0, mode: w.mode, seed: w.seed, time: w.from }] : [],
     karts: [{ ...one, rec: { ...rec, columns: { ...c, speed } } }],
@@ -110328,6 +110700,7 @@ function createEvening({ career, now = null, seed = 1, bestLap = null } = {}) {
   function mandi() {
     S.step = 'mandi';
     const cal = calendar(S.thursday), order = classify(S.races, ids()).order, place = order.indexOf(ME) + 1, { news } = applyEvening(base, record()), C = news.cup && cupFacts(news.cup.order), over = news.cup && news.cup.over;
+    S.news = news;                                          // (also when the evening was closed early: the sheet shows the cup)
     setFoot(press('mandi').best([over && (C.cup === 1 && news.cup.order[0].points > 0 ? [96, 'cupWon', C] : [96, 'cupOver', { ...C, gapWords: gapWords(news.cup.order, ME) }]), S.closed && [94, 'closed'],
       news.summerOver && [92, 'over'], place === 1 && order[1] === G && [56, 'eveningOver']], true),
     [{ answer: 'next', text: news.summerOver ? 'June' : 'Next Thursday' }],
@@ -110437,7 +110810,7 @@ function createEvening({ career, now = null, seed = 1, bestLap = null } = {}) {
     const again = S.run && S.run.again > 0 && ['race', 'number', 'break'].includes(S.step), lap = S.coffee && S.coffee.done && S.coffee.won && S.coffee.turn && S.paid.length && !done ? S.coffee.turn : null;
     const title = P.length === 1 ? 'VENTI GIRI' : P[k].final ? SCREEN[2] : SCREEN[k];
     const cal = calendar(S.thursday), after = S.thursday < SUMMER ? calendar(S.thursday + 1) : null;
-    const screen = !at ? { lines: ['GIOVEDÌ SERA'], corner: null } : ['name', 'mandi', 'over'].includes(S.step) ? { lines: ['MANDI', ...(after && S.step !== 'name' ? [after.short, ...(after.kind === 'back' ? [] : [KIND[after.kind].title])] : [])], corner: null } : S.step === 'after' ? { lines: ['CLASSIFICA'], corner: S.coffee?.won ? S.coffee.turn : null } : S.step === 'tin' ? { lines: [KIND[S.kind].title, ...(S.n > 1 && cal.inCup <= CUP ? ['COPPA ' + cal.inCup + '/' + CUP] : [])], corner: null } : { lines: P.length === 1 && P[0].laps === 20 ? [title] : [P.length === 1 ? SCREEN[2] : title, P[k].laps + ' GIRI', ...(again ? ['RIPETUTA'] : [])], corner: lap };
+    const screen = !at ? { lines: ['GIOVEDÌ SERA'], corner: null } : ['name', 'mandi', 'over'].includes(S.step) ? { lines: ['MANDI', ...(after && S.step !== 'name' ? [after.short, ...(after.kind === 'back' ? [] : [KIND[after.kind].title])] : [])], corner: null } : S.step === 'after' ? { lines: ['CLASSIFICA'], corner: S.coffee?.won ? S.coffee.turn : null } : S.step === 'tin' ? { lines: [...(S.kind === 'twenty' && P[0].laps !== 20 ? [SCREEN[2], P[0].laps + ' GIRI'] : [KIND[S.kind].title]), ...(S.n > 1 && cal.inCup <= CUP ? ['COPPA ' + cal.inCup + '/' + CUP] : [])], corner: null } : { lines: P.length === 1 && P[0].laps === 20 ? [title] : [P.length === 1 ? SCREEN[2] : title, P[k].laps + ' GIRI', ...(again ? ['RIPETUTA'] : [])], corner: lap };
     const above = S.n >= FROM.above && at ? nameAbove(base, p, S.table) : null, wood = (p.lines[S.table] || []).slice(-12).map(([, t, ms]) => ({ ms, date: calendar(t).short }));
     if (done && news && news.line) wood.push({ ms: news.line.ms, date: calendar(S.thursday).short });
     const edge = (p.starts[S.table] || Array(10).fill(0)).slice();
@@ -110445,7 +110818,7 @@ function createEvening({ career, now = null, seed = 1, bestLap = null } = {}) {
     return {
       row, me: order.indexOf(ME), sheet: sheet(done, lastRace, mine), screen,
       tin: S.drawn && at ? { number: S.drawn, turned: S.turned || null } : null,
-      coffee: S.coffee && !(S.coffee.done && S.coffee.won) ? { at: S.coffee.id } : S.mine || (S.coffee && S.coffee.won) ? { mine: true } : null, tray: tray(),
+      coffee: S.coffee || S.mine ? { ...(S.coffee && !(S.coffee.done && S.coffee.won) ? { at: S.coffee.id } : null), ...(S.mine || (S.coffee && S.coffee.won) ? { mine: true } : null) } : null, tray: tray(),
       edge: S.n >= FROM.edge && at ? edge : null,
       pillar: at && (wood.length || above) ? { lines: wood, above: above && !(done && news?.line && news.line.ms < above.ms) ? { name: personOf(above.id).name, ms: above.ms } : null } : null,
       foot: S.foot ? copy(S.foot) : { text: '', buttons: [] },
@@ -111656,7 +112029,7 @@ function createNightMode({ THREE, scene, camera, menu, drive, race, career, phys
     if (id === 'cup') return;
     const p = S.row.find((q) => 'p:' + q.id === id);
     if (!p) return;
-    if (p.id === 'me') { if (S.foot.buttons.some((q) => q.answer === null)) take(null); else { to('me'); if (!form.hidden) input.focus({ preventScroll: true }); } return; }
+    if (p.id === 'me') { if (!acts.hidden && S.foot.buttons.some((q) => q.answer === null)) take(null); else { to('me'); if (!form.hidden) input.focus({ preventScroll: true }); } return; }
     if (coffeeFor(p.id)) take('coffee:' + p.id); else to(id);
   }
   /** The buttons lie on the things; the nearer one is on top. They follow the camera. */
@@ -112093,7 +112466,7 @@ function createDuelSim({ karts, dirts, fresh, track, surfaceAt, colliders, refer
   }
 
   const sim = {
-    racers, frame, laps, size, on: { contact: null, wall: null }, save, load, hash: hashOf, progress,
+    racers, frame, laps, size, on: { contact: null, wall: null, lineUp: null }, save, load, hash: hashOf, progress,
     get tick() { return tick; }, get clock() { return clock; }, get over() { return overAt > 0; }, get started() { return started(); }, get winnerT() { return winnerT; }, get green() { return green; }, get qualifying() { return phase === 0; }, players, quali,
     /** s that are left of the qualifying. */
     get left() { return phase ? 0 : clamp(green + quali - clock, 0, quali); },
@@ -112164,6 +112537,7 @@ function createDuelSim({ karts, dirts, fresh, track, surfaceAt, colliders, refer
   function endQuali() {
     const here = racers.filter((r) => r.id < players && !r.gone), up = clock - green - quali;
     if (!here.length || !(here.every((r) => r.ready) || (up > 0 && (up > QLATE || racers.every((r) => r.done || r.gone) || (here.every((r) => r.done) && up > LINGER))))) return;
+    if (sim.on.lineUp) sim.on.lineUp();                     // (the last look at everybody where he is: a lap may have ended in this very tick)
     const was = grid, t = (r) => (r.quick < 0 ? Infinity : r.quick);
     phase = 1; from = tick; clock = tick * TICK; green = from * TICK + wait;
     lineUp(racers.filter((r) => !r.gone).sort((a, b) => (t(a) === t(b) ? was.indexOf(a.id) - was.indexOf(b.id) : t(a) - t(b))).map((r) => r.id));
@@ -112173,7 +112547,7 @@ function createDuelSim({ karts, dirts, fresh, track, surfaceAt, colliders, refer
   return sim;
 }
 
-return { TICK_HZ, DUEL_RULES, pack, RESET_BIT, GONE, READY, KART_STATE, createDuelSim };
+return { TICK_HZ, DUEL_RULES, pack, REACTION, RESET_BIT, GONE, READY, KART_STATE, createDuelSim };
 })();
 
 const __mod_duelbots = (() => {
@@ -112513,6 +112887,7 @@ function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, w
     const f = racers[seen(k)], K = f.kart, n = Math.sign(K.u) || 1;            // (how much, and against the way he goes: that is what is known)
     events.wall(impacts.hit(f.id, -1, 'wall', -lost * n * Math.cos(K.psi), -lost * n * Math.sin(K.psi), 0));
   };
+  sim.on.lineUp = () => { if (!deaf && watch) watch.step(sim.clock, racers[0]); };
   // the host's state was taken over (js/duelcore.js): here too, from the same tick on. What is on the tape stays: it differs by a hair
   peer.on.state = (tick, state) => {
     if (broken || film.done) return;
@@ -113462,8 +113837,8 @@ const helmetOf = (tier) => '#' + (tier === 'verstappen' ? 0x5b6df0 : SKILL_TIERS
 const tint = (e, c) => e.style.setProperty('--c', c), FIRST = 5;          // (so many bots come with the first press on a ready-made field)
 const PICTURE = { star: ['verstappen', 'average_consistent', 'complete_noob', 'slow_consistent'], hotheads: ['fast_inconsistent', 'bad_inconsistent', 'fast_inconsistent'], traffic: ['pro_consistent', 'complete_noob', 'pro_consistent', 'complete_noob'] };
 
-function createFieldSetup({ get, set, grid, people, us }) {
-  const P = us.length, me = us.indexOf('You'), root = el('div', 'gridset'), row = el('div', 'row'), ctl = el('div', 'fieldctl'), chips = el('div', 'chips tri'), seg = el('div', 'tri seg'), field = el('div', 'field');
+function createFieldSetup({ get, set, grid, people, us, me = us.indexOf('You') }) {
+  const P = us.length, root = el('div', 'gridset'), row = el('div', 'row'), ctl = el('div', 'fieldctl'), chips = el('div', 'chips tri'), seg = el('div', 'tri seg'), field = el('div', 'field');
   let preset = null, waiting = false, boxes = [];
   const put = (o) => { const c = get(); const q = { tiers: c.tiers, start: c.start, order: c.order, quali: c.quali || 0, surprise: !!c.surprise, ...o }; if (!q.tiers.length) q.surprise = false; set(q); draw(); };      // (without bots there is nobody to be a surprise)
   const isMade = (id, l) => l.length > 0 && sameField(presetTiers(id, l.length), l);
@@ -113567,7 +113942,7 @@ const { createWallResolver } = __mod_walls;
 const { createKartContacts } = __mod_kartCollisions;
 const { createImpacts } = __mod_impacts;
 const { RACE_CONTACT, RACE_TRACK_LIMITS, RACE_SESSION } = __mod_raceConfig;
-const { createDuelSim, DUEL_RULES, TICK_HZ } = __mod_duelsim;
+const { createDuelSim, DUEL_RULES, REACTION, TICK_HZ } = __mod_duelsim;
 const { createDuelPeer } = __mod_duelcore;
 const { asHost, createBotHeads, castField, castSeed, fieldFor, reseat, fieldText, gridOf, packField, readField, seedOf: whoOf, MAX_PLAYERS, PLAYER_COLOURS, QUALIS } = __mod_duelbots;
 const { tierName } = __mod_raceField;
@@ -113686,6 +114061,8 @@ function createDuelSession(o, { side, seed, who = null, grid, laps, quali = 0, r
     applyPlayerControl(input) { if (me.ctl === 'player') return false; if (me.ctl === 'grid') { input.brake = 1; return true; } Object.assign(input, { steer: me.input.steer, throttle: me.input.throttle, brake: me.input.brake }); return true; },
     takePlayerContact() { const c = loud; loud = 0; return c; },
     beforeWalls() {}, step() {}, playerReset() {}, skipToGrid: () => false, dispose() { sim.dispose(); },
+    /** Green, but the brake is not let go yet. */
+    get held() { return sim.started && !sim.qualifying && sim.clock < sim.green + REACTION; },
     get playerDriving() { return me.ctl !== 'transit'; },
     /** The end is certain: nothing that is still on its way can change it. */
     get settled() { return sim.over && peer.confirmed >= sim.overTick; },
@@ -113811,10 +114188,10 @@ function createDuel(env) {
    * C: the choice it shows and changes ({ laps, tiers, start, order, quali, light }); change(): after every change; asSet: 'as set' is offered as light; extra: more in the unfolded part;
    * id, front: the invitation and the pole (for the names and the grid); us: the names of the players by their side, 'You' among them. -> { el, draw() }
    */
-  function choice(C, change, { asSet = false, extra = [], id, front, us, who }) {
+  function choice(C, change, { asSet = false, extra = [], id, front, us, me, who }) {
     const all = el('div', 'duel-set'), line = el('div', 'duel-line'), more = el('button', 'duel-more'), part = el('div'), lapsEl = el('div', 'duel-lapsbox'), light = el('select', 'plain');
     Object.assign(C, partsOf(reseat(fieldOf(C), C.who, who)), { who });
-    const field = createFieldSetup({ us, people: (tiers) => castField({ tiers }, id), grid: (f) => gridOf(f, id, front, 0, us.length), get: () => C, set: (o) => { Object.assign(C, o); change(); draw(); } });
+    const field = createFieldSetup({ us, me, people: (tiers) => castField({ tiers }, id), grid: (f) => gridOf(f, id, front, 0, us.length), get: () => C, set: (o) => { Object.assign(C, o); change(); draw(); } });
     more.type = 'button'; more.addEventListener('click', () => { open_ = !open_; draw(); });
     const l = el('label', 'duel-field', 'Light'); light.dataset.key = 'light';
     for (const [v, text] of [...(asSet ? [['', 'As set']] : []), ...Object.entries(env.lights)]) { const q = el('option', '', text); q.value = v; light.append(q); }
@@ -113887,15 +114264,15 @@ function createDuel(env) {
   function render() {
     const parts = [], hand = handOut(), copied = isCopied();
     if (note) parts.push(p(note, 'duel-note'));
-    const setup = (extra = []) => choice(mine_, () => { keepChoice(); if (room && lead() && deal) { deal = { ...deal, ...myDeal() }; tellDeal(); } }, { asSet: true, extra, id: deal ? deal.id : planned, front: frontOf(deal ? deal.id : planned, Math.max(2, seated().length)), us: seated(), who: seats_() }).el;
+    const setup = (extra = []) => choice(mine_, () => { keepChoice(); if (room && lead() && deal) { deal = { ...deal, ...myDeal() }; tellDeal(); } }, { asSet: true, extra, id: deal ? deal.id : planned, front: frontOf(deal ? deal.id : planned, Math.max(2, seated().length)), us: seated(), me: Math.max(0, sideIn(room ? room.ids : [0])), who: seats_() }).el;
     if (state === 'idle' || state === 'failed') {
       const list = people(), free = !!list.querySelector('[data-act=invite]'), named = !!known();
       parts.push(list, ...(named ? [] : [name()]), row(button('Invite by message', () => invite(), !free)), p('Invited? Paste it here:'), pasteBox('The invitation of your friend'), setup(named ? [name()] : []), p(HONEST, 'note'));
     } else if (state === 'making' || state === 'answering') { const w = el('div', 'duel-wait'); w.setAttribute('role', 'status'); w.setAttribute('aria-label', 'One moment'); parts.push(w); }
     else if (state === 'asked') {
-      parts.push(el('h3', '', 'Race ' + (asked.name || 'a friend') + '?'), p(asked.laps + ' laps'), told(asked, 1, asked.players), ...(known() ? [] : [name()]), row(button('Join', () => join(), true), button('No, thanks', () => { asked = null; show('idle'); })), p(HONEST, 'note'));
+      parts.push(el('h3', '', 'Race ' + (asked.name || 'a friend') + '?'), p(asked.laps + ' laps'), told(asked, (asked.players || 2) - 1, asked.players), ...(known() ? [] : [name()]), row(button('Join', () => join(), true), button('No, thanks', () => { asked = null; show('idle'); })), p(HONEST, 'note'));
     } else if (state === 'answered') {
-      if (post) parts.push(el('h3', '', 'Connecting with ' + post.name), p(deal.laps + ' laps'), told(deal, 1), looking(45, post.name));
+      if (post) parts.push(el('h3', '', 'Connecting with ' + post.name), p(deal.laps + ' laps'), told(deal, deal.who.length - 1, deal.who.length), looking(45, post.name));
       else { const w = el('div', 'duel-wait'), who = asked && asked.name || 'your friend'; w.setAttribute('role', 'status'); w.setAttribute('aria-label', 'Waiting for ' + who);
         parts.push(steps([copied ? 'Copied: send it back to ' + who : 'Send this back to ' + who, 'on', copied ? null : codeBox(), row(button(copied ? 'Copy again' : 'Copy', copy, !copied))], [who + ' pastes it, and you race', copied ? 'on' : '', w]), p('Keep this page open.')); }
       parts.push(row(button('Cancel', () => hangUp())));
@@ -114304,7 +114681,7 @@ function createDuel(env) {
       // (kept as if he were the host himself)
       Object.assign(mine_, { laps: C.laps, tiers: g.tiers.slice(), start: g.start, quali: C.quali, surprise: !!C.surprise, ...asHost(g.order, ids, room.me) }); if (mine_.start === 'own' && !mine_.order) mine_.start = 'back'; keepChoice();
       pact.propose({ id: deal.id, laps: C.laps, field: g, light: C.light, who: ids });
-    }, { id: deal.id, front, us, who: ids }) };
+    }, { id: deal.id, front, us, me: ids.indexOf(room.me), who: ids }) };
     nextEl.replaceChildren(nextSet.el);
   }
   function tellCard(text = '') {
@@ -114346,7 +114723,7 @@ function createDuel(env) {
       return 'ok';
     },
     /** What an invitation says, for the small card: { laps, sign } or null. */
-    offerOf(text) { const c = findDuel(text); return c && !c.error && c.kind === 'offer' ? { laps: c.laps, bots: c.field.tiers.length, sign: () => told(c, 1, c.players), old: c.rules !== fingerprint() } : c && (c.error === 'newer' || c.error === 'older') ? { old: true } : null; },
+    offerOf(text) { const c = findDuel(text); return c && !c.error && c.kind === 'offer' ? { laps: c.laps, bots: c.field.tiers.length, sign: () => told(c, (c.players || 2) - 1, c.players), old: c.rules !== fingerprint() } : c && (c.error === 'newer' || c.error === 'older') ? { old: true } : null; },
     /** A clip is about to be made here, or is finished (js/clipmaker.js divert). */
     clipping(on) { filming = on; if (live) noteWatching(); },
     background() { noteWatching(); tellPrompt(false); },
@@ -114642,7 +115019,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 31, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 32, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -116517,10 +116894,10 @@ function createDriverPage(env) {
       const fresh = !card || card.id !== c.id || !box.isConnected || card.look !== c.look, run = ++turn;
       if (!card || card.id !== c.id) { most = SHOWN; said.hidden = true; mid.scrollTop = laps.scrollTop = 0; log = []; logOf = ''; }
       card = c; all = everybody; me = mine;
+      if (!c.log) { log = []; logOf = ''; }                 // (his last lap may have been deleted meanwhile)
       seen = 0; row(); person(fresh); fill();
       // the numbers of all laps come by themselves; the page never waits for them
       if (c.log && logOf !== c.id + c.log.sum) env.log(c).then((d) => { if (run !== turn || !d) return; log = readLog(d.lap); logOf = c.id + d.sum; fill(); }, () => { /* the best ones are there */ });
-      else if (!c.log) { log = []; logOf = ''; }
     },
     /** Who is there has changed. */
     signs() { if (card && box.isConnected) { row(); person(false); } },
@@ -116819,7 +117196,8 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     if (mine !== turn || (page !== 'friends' && page !== 'driver')) return;             // (he has gone on: nothing opens behind his back)
     for (const q of [b, ...body.querySelectorAll('.wait')]) q.classList.remove('wait');
     was_ = page === 'driver' ? whose : '';
-    if (!bad && !(what === 'watch' ? await lapsOf.watch(lap) : lapsOf.race(lap))) bad = LOST.not;
+    if (!bad && !(what === 'watch' ? await lapsOf.watch(lap, () => mine === turn) : lapsOf.race(lap))) bad = LOST.not;
+    if (bad && mine !== turn) return;                       // (he went back while his own lap beside it was being read)
     if (bad) { if (page === 'friends') people(); else if (page === 'driver') visit(whose); tell(bad); } else if (what === 'watch' && page === 'driver') { closeOne(); page = ''; }      // (the menu stays open behind the replay: nothing of the page may stay on the graphics card; back() opens it again)
   }
   function tell(text) { if (page === 'driver') { one.tell(text); return; } const p = body.querySelector('.pf-said'); if (p) { p.textContent = text; p.hidden = !text; } }
@@ -121869,7 +122247,7 @@ const weather = createWeatherPlay({
     change();
     startNewRun();
   },
-  onBegin(sky) { if (!replayActive) showWeather(sky); },
+  onBegin(sky, seed, mode) { if (!replayActive) { showAir(seed, mode); showWeather(sky); } },
 });
 /** Put the chosen tyre set (js/tyreset.js) on the kart and make its laps the ones the log answers with. */
 function fitTyres() {
@@ -123270,14 +123648,14 @@ async function openReplay(lapId, seg) {
 
 /** player-profiles: a lap that is not in the log. rec: js/recorder.js; entry: { id, who, layout, tyre, cond, t, ... }; back(): after it. Only from the
  *  main menu. -> did it open? */
-async function openFriendLap(entry, rec, back) {
+async function openFriendLap(entry, rec, back, wanted = () => true) {
   if (running || replayActive || replayOpening || contextLost || records.isOpen || !TRACKS[entry.layout] || !(rec && rec.n > 1)) return false;
   replayOpening = true;
   const was = layoutKey;
   try {
     let ref = null;
     for (const c of replayRefCandidates(entry.layout, null, entry)) { const r = await wholeRec(c).catch(() => null); if (r && r.n > 1) { ref = { id: c.id, rec: r, entry: c }; break; } }
-    if (running || replayActive || startEl.hidden) return false;
+    if (running || replayActive || startEl.hidden || !wanted()) return false;
     enterReplay(entry, rec, null, ref);
     if (replayCtx) replayCtx.back = () => { if (layoutKey !== was) { const r = document.querySelector('input[name="layout"][value="' + was + '"]'); if (r) r.checked = true; loadLayout(was); } back(); };
     return replayActive;
@@ -123472,7 +123850,7 @@ function exitReplay(quiet = false) {
   hideReplayGhosts();
   replayActive = false;
   wearThen();                        // (own-look)
-  replayWeather.close(); showWeather(weather.current);
+  replayWeather.close(); showAir(weather.seed, weather.current ? weather.current.mode : 'standard'); showWeather(weather.current);
   kart = liveKart;
   replayCtx = null;
   document.body.classList.remove('replay');
@@ -123569,6 +123947,9 @@ const replayWeather = createReplayWeather({ getTrack: () => ({ track, nearest })
 const shownWeather = () => (replayActive ? replayWeather.current : weather.current);
 const wetKarts = [];                    // what the spray needs of every kart; [0] = the one of this page
 let mainWet = null, replayWetEntry = null;
+/** Which sky it is (js/skyclouds.js): of this run, or of the one in the replay. seed null = the one of before 28 December 2026. */
+let air = [null, 'standard'];
+function showAir(seed, mode = 'standard') { air = [seed, mode]; if (trackScene && trackScene.setAir) trackScene.setAir(...air); }
 function showWeather(sky) {
   if (!!sky !== !!weatherView.on || running || replayActive) hold();
   if (weatherView.set(sky)) {   // new shaders: the driver gets them all at once behind the note, not one by one while driving
@@ -123582,6 +123963,7 @@ function openReplayWeather() {
   const run = player.race, w = run ? raceWeather(run.data.conditions) : lapWeather(mainEntry());
   const recs = run ? run.data.karts.map((k) => k.rec) : [player.rec];
   replayWetEntry = mainEntry();
+  showAir(w ? w.seed : run ? run.data.info.air ?? (run.data.info.lap ? null : run.data.info.seed ?? null) : (replayWetEntry || {}).air ?? null, w ? w.mode : 'standard');
   replayWeather.open(w && { ...w, start: run ? run.data.t0 : Math.min(0, player.rec.t0), karts: recs });
   showWeather(replayWeather.current);
 }
@@ -123595,6 +123977,7 @@ const _wetView = { karts: wetKarts, me: null, cockpit: false }, _wetStates = [];
 /** After the camera is placed: rain, spray and water for this frame. dt 0: held (paused). */
 function weatherFrame(dt, jumped) {
   const over = weatherView.on ? shownWeather() : null;
+  if (trackScene.setHeat) trackScene.setHeat(over, lessMotion.matches);
   lifeStep(replayActive ? replayRealDt : dt, over ? over.now : null);      // (birds and cars go on while a replay stands or runs backwards)
   mainWet = null;
   if (replayActive && !player.race && mainEntry() !== replayWetEntry) openReplayWeather();   // (compare: another lap is the main one)
@@ -124121,7 +124504,7 @@ function updateKartMesh(dt) {
   else if (kart.clutchEngaged) omegaR = ((kart.rpm || 0) * Math.PI) / 30 / KART.gear_ratio;
   else omegaR = u / KART.tyre_rear_radius_m;
   animateWheels(playerWheels, kart.delta || 0, omegaF, omegaR, dt, kart.dirt);
-  kartMesh.userData.posePedals(input.throttle, input.brake);
+  kartMesh.userData.posePedals(input.throttle, shownBrake(input.brake));
   // looks only: how far these tyres have rolled and how long the race has thrown dirt at it. A taped lap says neither: just out of the pits, then
   { const s = race.active && !replayActive ? race.session : null, clock = replayActive ? Math.max(0, player.time || 0) + (player.race ? 0 : 10) : s ? s.state.clock : tyreDirt.rolled[0] / 15;
     kartMesh.userData.age({ metres: 15 * clock, clock }); }
@@ -124832,6 +125215,8 @@ function wheelRho(w) {
 }
 
 const _hudSegs = [];
+/** Online the brake stays on for a moment after green (js/duelsim.js REACTION), whatever the foot does: lamp, pedal and gauge show it. */
+function shownBrake(b) { return duel.active && !replayActive && duel.live.session.held ? 1 : b; }
 function buildHudState(g) {
   const tyre = shownTyre(), target = targetTime(layoutKey, tyre);
   const pf = physFields();
@@ -124864,8 +125249,8 @@ function buildHudState(g) {
     rpm: kart.rpm || 0,
     rpmMax: KART.rpm_max,
     throttle: input.throttle,
-    brake: input.brake,
-    brakeRequest: pedalState.request,
+    brake: shownBrake(input.brake),
+    brakeRequest: shownBrake(pedalState.request),
     brakeCap: pedalState.cap,
     brakeDial: heldBrake(),
     guard: pedalState.guard,
@@ -125625,14 +126010,14 @@ if (window.__exposeGame) Object.assign(window, { __garage: garage, __ownLook: ow
     const figure = createFigure(THREE, { renderer, quality: () => GRAPHICS[settings.graphics].level });
     const lapsOf = {
       load: loadLap, version: rivals.versionOf, cards: { get: basket.cards, keep: basket.keepCards },
-      async watch(q) {
+      async watch(q, wanted) {
         const L = q.lap, own = q.own && await store.getRecording(q.own).catch(() => null), segs = [];      // (his own lap: the whole recording is here)
         let last = 0;
-        if (own) return openFriendLap(store.entry(q.own), own, () => { menu.open('profile'); panel.back(q.row.doc); });
+        if (own) return openFriendLap(store.entry(q.own), own, () => { menu.open('profile'); panel.back(q.row.doc); }, wanted);
         const rec = rivals.recording(L).rec;
         for (const t of [...rivals.splitsOf(L), L.t]) { segs.push({ t: t - last, valid: true, reason: '' }); last = t; }
         const entry = { id: 'friend-' + q.row.doc, who: q.card.name, look: q.look || q.card.look, layout: L.layout, tyre: L.tyre, cond: L.cond, complete: true, valid: true, reason: '', t: L.t, lapNo: null, date: new Date(q.row.at).toISOString(), segs, segBounds: (TRACKS[L.layout].sectors || []).slice(), ...(q.more || null) };
-        return openFriendLap(entry, watchable(rec, KART), () => { menu.open('profile'); panel.back(q.row.doc); });
+        return openFriendLap(entry, watchable(rec, KART), () => { menu.open('profile'); panel.back(q.row.doc); }, wanted);
       },
       race(q) {
         const here = rivals.list(), known = here.find((x) => x.code === q.lap.code), lap = known || (here.length < 40 ? rivals.add(q.lap).lap : rivals.lend(q.lap));
