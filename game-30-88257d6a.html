@@ -65261,6 +65261,21 @@ function footTurn(angle) {
   return Math.atan2(EDGE[1] - HEEL[1], EDGE[0] - HEEL[0]) - Math.atan2(y - HEEL[1], x - HEEL[0]);
 }
 
+/**
+ * His chest. The model has it pressed flat (source/people/player_legs.py fit_trunk), or he would see nothing else from the cockpit; from
+ * outside a man is deeper at the chest than at the belly. So the shader gives it back, 4 cm at the breastbone and nothing at the collar, the
+ * armholes and the belt, for every camera that is not where his eyes are: no other shape, no switch, right in split pictures too.
+ */
+const CHEST = `
+  float chestOut( vec3 p ) {
+    // how far from the seam of the sleeve on this side (ARMHOLE there): the sleeve hangs on it, so it stays where it is
+    vec3 q = vec3( p.xy, abs( p.z ) ) - vec3( -0.3085, 0.6215, 0.1515 ), a = vec3( 0.621, -0.421, 0.661 );
+    float along = dot( q, a ), seam = length( vec2( along, length( q - along * a ) - 0.0686 ) );
+    return 0.045 * smoothstep( 0.34, 0.58, p.y ) * ( 1.0 - smoothstep( 0.575, 0.715, p.y ) ) * ( 1.0 - smoothstep( 0.02, 0.17, abs( p.z ) ) ) * smoothstep( 0.010, 0.105, seam )
+      * smoothstep( 0.02, 0.13, p.x + 0.33 + 0.1 * ( p.y - 0.35 ) );
+  }
+  float fromOutside() { return smoothstep( 0.45, 0.9, distance( cameraPosition, ( modelMatrix * vec4( -0.2, 0.87, 0.0, 1.0 ) ).xyz ) ); }`;
+
 const STAND_IN = { map: '#2a2a2b', normalMap: '#8080ff', roughnessMap: '#ffd800' };   // until the pictures are decoded
 function finish(T, material, env) {
   for (const [key, colour] of Object.entries(STAND_IN)) {
@@ -65275,8 +65290,16 @@ function finish(T, material, env) {
   const cloth = { value: wovenGrain(T) }, scale = { value: 2 / GRAIN };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.grainMap = cloth; shader.uniforms.grainScale = scale;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 grainUv;\nvarying vec2 vGrain;\nuniform float grainScale;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGrain = grainUv * grainScale;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 grainUv;\nvarying vec2 vGrain;\nuniform float grainScale;' + CHEST)
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGrain = grainUv * grainScale;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        float chest = chestOut( position ) * fromOutside();
+        if ( chest > 0.0 ) {
+          const vec2 h = vec2( 0.004, 0.0 );
+          vec3 slope = ( vec3( chestOut( position + h.xyy ), chestOut( position + h.yxy ), chestOut( position + h.yyx ) ) - chestOut( position ) ) / h.x * fromOutside();
+          objectNormal = normalize( objectNormal - slope * objectNormal.x / ( 1.0 + slope.x ) );
+        }`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += chest;');
     // blue of the third map: 0 woven cloth, 0.5 suede, 1 smooth. Cloth and suede catch a little light at grazing angles: their fibres stand up.
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGrain;\nuniform sampler2D grainMap;')
       .replace('#include <normal_fragment_maps>', `
@@ -114504,7 +114527,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 29, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 30, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 

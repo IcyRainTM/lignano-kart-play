@@ -1,14 +1,12 @@
 {
-  "build": 29,
+  "build": 30,
   "date": "2026-12-28",
-  "title": "2.09",
+  "title": "2.10",
   "news": [
-    "+ Every driver looks around in his own way",
-    "+ After a hit they show you what they think",
-    "+ The grid is alive while you wait",
-    "+ Online: bots look around and give signs, too"
+    "+ Your driver has a real chest, seen from outside",
+    "- The dent below the collar in every suit"
   ],
-  "file": "game-29-91b358fd.html",
-  "size": 35146590,
-  "hash": "91b358fdcfef103d027bc0efa0e51a86152d6c9c6e87189db4aab4aac32a2973"
+  "file": "game-30-88257d6a.html",
+  "size": 35148364,
+  "hash": "88257d6a0a56491abe866aaf1ae3d583af3116c7f10bf38ee931ce7cb70f6ee9"
 }
