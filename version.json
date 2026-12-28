@@ -1,14 +1,17 @@
 {
-  "build": 27,
+  "build": 28,
   "date": "2026-12-28",
-  "title": "2.07",
+  "title": "2.08",
   "news": [
-    "+ Online: the circle by each name shows the rank",
-    "+ Online result: how strong each bot was",
-    "+ Surprise grid online: Again brings new drivers",
-    "- Friends called Average in every replay result"
+    "+ Your own name in the running order and results",
+    "+ Your circle shows your rank in every race",
+    "+ Friends see all your points and stars",
+    "+ One lap to go: always full throttle at the start",
+    "+ Gamepad: long lap lists scroll",
+    "- Invitations nobody could read",
+    "- Laps that opened after you went back"
   ],
-  "file": "game-27-a24e3782.html",
-  "size": 35098944,
-  "hash": "a24e37826145425957831d5543e30eedf16836977a99ddc1d6cdc9d38d0c55eb"
+  "file": "game-28-28d77d95.html",
+  "size": 35101830,
+  "hash": "28d77d9550fb97e4e2150cf425c1f884d5651e59fceb8d1334f5d2605095a0e7"
 }
