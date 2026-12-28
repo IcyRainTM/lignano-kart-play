@@ -1,12 +1,14 @@
 {
-  "build": 30,
+  "build": 31,
   "date": "2026-12-28",
-  "title": "2.10",
+  "title": "2.11",
   "news": [
-    "+ Your driver has a real chest, seen from outside",
-    "- The dent below the collar in every suit"
+    "+ Your driver has a real upper body, no more pinched chest",
+    "+ Fair start: your kart goes 0.2 s after green, like the best bots",
+    "+ Replays and clips of a surprise grid show who was who",
+    "- Your name on every driver you watched in a replay"
   ],
-  "file": "game-30-88257d6a.html",
-  "size": 35148364,
-  "hash": "88257d6a0a56491abe866aaf1ae3d583af3116c7f10bf38ee931ce7cb70f6ee9"
+  "file": "game-31-71694330.html",
+  "size": 35158671,
+  "hash": "71694330b9a04ab9e0e108860bb7839bb4e328315d177be7e1bb81ffe9cdd37f"
 }

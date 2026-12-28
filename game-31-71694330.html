@@ -65227,11 +65227,117 @@ function raceModels(T) {
 return { readModel, modelBytes, modelTable, raceModels };
 })();
 
+const __mod_chestform = (() => {
+
+// js/chestform.js - the player's chest as others see it. No scene, no DOM: it runs in Node too (tests/chest_form.mjs).
+//
+// The trunk of assets/models/player_legs.glb is pressed flat and narrow (source/people/player_legs.py fit_trunk and armholes), so that he sees his lap
+// and pedals from the cockpit. From outside he looked caved in below the collar and pinched like an hourglass under the arms. Here a ribcage
+// is put into the same cloth: every point of the front and the sides is moved to it (out at the chest, a little in at the belly), the cloth relaxes over it, and the seams of the
+// sleeves, the collar and the belt stay where they are. js/playerlegs.js shows it to every camera that is not where his own eyes are.
+//
+//   chestForm(position, normal, uv, index) -> { move, turn }      Float32Array, xyz per point: what comes on top of the place and the normal
+
+const AXIS = -0.275;                                                  // x of the upright middle of the trunk, kart's frame, metres
+/** The ribcage: height; how far it reaches from the middle to the front, at 30, 60 and 90 degrees to the side. */
+const RIBS = [
+  [0.34, 0.145, 0.165, 0.190, 0.177], [0.40, 0.131, 0.153, 0.181, 0.175], [0.46, 0.123, 0.146, 0.172, 0.171], [0.52, 0.116, 0.138, 0.163, 0.166],
+  [0.57, 0.105, 0.126, 0.150, 0.158], [0.62, 0.083, 0.101, 0.122, 0.142], [0.66, 0.061, 0.075, 0.093, 0.120], [0.70, 0.038, 0.047, 0.060, 0.080], [0.74, 0.030, 0.036, 0.042, 0.050],
+];
+const HEM = 0.040;                                                    // m: so far from the edge of the cloth (sleeves, collar) it is held
+const RELAX = 160;                                                    // rounds
+
+const step = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function reach(y, angle) {
+  let k = 1; while (k < RIBS.length - 1 && RIBS[k][0] < y) k++;
+  const a = RIBS[k - 1], b = RIBS[k], t = step(a[0], b[0], y) * 0.35 + 0.65 * Math.max(0, Math.min(1, (y - a[0]) / (b[0] - a[0])));
+  const s = Math.min(2.9999, angle / 30), i = Math.floor(s), f = step(0, 1, s - i), at = (r) => r[1 + i] + (r[2 + i] - r[1 + i]) * f;
+  return at(a) + (at(b) - at(a)) * t;
+}
+function chestForm(position, normal, uv, index) {
+  const n = position.length / 3, move = new Float32Array(3 * n), turn = new Float32Array(3 * n);
+  // points at the same place (the edges of the cut cloth) move together
+  const same = new Int32Array(n), first = new Map(); let m = 0;
+  for (let i = 0; i < n; i++) {
+    const key = Math.round(position[3 * i] * 2e4) + ',' + Math.round(position[3 * i + 1] * 2e4) + ',' + Math.round(position[3 * i + 2] * 2e4), k = first.get(key);
+    if (k === undefined) { first.set(key, m); same[i] = m++; } else same[i] = k;
+  }
+  const P = new Float32Array(3 * m); for (let i = 0; i < n; i++) P.set(position.subarray(3 * i, 3 * i + 3), 3 * same[i]);
+  // the edges of the cloth: sleeves, collar and zip hang on them, so they stay; the way from there goes over the cloth
+  const free = new Float32Array(m), hem = new Float32Array(m).fill(9), used = new Map(), piece = Int32Array.from({ length: m }, (_, k) => k), top = (k) => { while (piece[k] !== k) k = piece[k] = piece[piece[k]]; return k; };
+  const links = [];
+  for (let t = 0; t < index.length; t += 3) for (let c = 0; c < 3; c++) {
+    const a = same[index[t + c]], b = same[index[t + (c + 1) % 3]]; if (a === b) continue;
+    piece[top(a)] = top(b); if (Math.max(P[3 * a + 1], P[3 * b + 1]) < 0.30) continue;
+    const key = a < b ? a * m + b : b * m + a, k = used.get(key); if (k === undefined) { used.set(key, links.length); links.push([a, b, 1, Math.hypot(P[3 * a] - P[3 * b], P[3 * a + 1] - P[3 * b + 1], P[3 * a + 2] - P[3 * b + 2])]); } else links[k][2]++;
+  }
+  for (const [a, b, times] of links) if (times === 1) hem[a] = hem[b] = 0;
+  for (let round = 0, going = true; going && round < 200; round++) { going = false; for (const [a, b, , far] of links) { if (hem[a] + far < hem[b]) { hem[b] = hem[a] + far; going = true; } else if (hem[b] + far < hem[a]) { hem[a] = hem[b] + far; going = true; } } }
+  const low = new Float32Array(m).fill(9); for (let k = 0; k < m; k++) { const q = top(k); low[q] = Math.min(low[q], P[3 * k + 1]); }
+  for (let k = 0; k < m; k++) {
+    const x = P[3 * k], y = P[3 * k + 1], z = P[3 * k + 2], angle = Math.abs(Math.atan2(z, x - AXIS)) * 180 / Math.PI;
+    if (y < 0.34 || y > 0.73 || x > -0.06 || angle > 125 || low[top(k)] > 0.5) continue;          // (the collar is a piece of its own)
+    free[k] = step(0.35, 0.46, y) * (1 - step(85, 122, angle)) * step(0, HEM, hem[k]);
+  }
+  // The cloth is drawn over it: every free point goes on to where its neighbours want it, and out or in to the ribs. (Moved straight out, the points of
+  // the old ledge would all lie in one crease.) The neighbours count as they do in the flat pattern (uv, mean value coordinates: exact there), so what is printed on it keeps its shape.
+  const Q = P.slice(), whole = new Float32Array(m), edges = [], ties = new Map();
+  for (let t = 0; t < index.length; t += 3) {
+    const v = [index[t], index[t + 1], index[t + 2]], [a, b, c] = v.map((k) => same[k]); if (!(free[a] || free[b] || free[c])) continue;
+    edges.push(a, b, b, c, c, a);
+    for (let k = 0; k < 3; k++) {
+      const o = v[k], O = same[o]; if (!free[O]) continue;
+      const p = v[(k + 1) % 3], q = v[(k + 2) % 3], ax = uv[2 * p] - uv[2 * o], ay = uv[2 * p + 1] - uv[2 * o + 1], bx = uv[2 * q] - uv[2 * o], by = uv[2 * q + 1] - uv[2 * o + 1], la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+      if (la < 1e-7 || lb < 1e-7) continue;
+      const half = Math.tan(0.5 * Math.acos(Math.max(-0.9999, Math.min(1, (ax * bx + ay * by) / la / lb))));
+      for (const [to, l] of [[p, la], [q, lb]]) if (same[to] !== O) { const key = O * m + same[to]; ties.set(key, (ties.get(key) || 0) + half / l); }
+    }
+  }
+  // (per point: its neighbours, one after the other, in one long list)
+  const degree = new Int32Array(m + 1); for (const key of ties.keys()) degree[Math.floor(key / m) + 1]++;
+  for (let k = 0; k < m; k++) degree[k + 1] += degree[k];
+  const at = degree.slice(), next = new Int32Array(degree[m]), pull = new Float32Array(degree[m]);
+  for (const [key, w] of ties) { const a = Math.floor(key / m); next[at[a]] = key % m; pull[at[a]++] = w; whole[a] += w; }
+  /** Out or in to the ribs: straight ahead at the front, so that the print stays where it is seen from there, more and more to the side at the sides. */
+  function ribs(k, much) {
+    const dx = Q[3 * k] - AXIS, z = Q[3 * k + 2], r = Math.hypot(dx, z), angle = Math.abs(Math.atan2(z, dx)) * 180 / Math.PI, side = step(35, 75, angle);
+    const more = (reach(Q[3 * k + 1], Math.min(90, angle)) - r) * much * free[k] * (1 - step(80, 115, angle));
+    Q[3 * k] += more * (dx * side / Math.max(r, 0.02) + (1 - side) * r / Math.max(dx, 0.4 * r)); Q[3 * k + 2] += more * z * side / Math.max(r, 0.02);
+  }
+  const list = []; for (let k = 0; k < m; k++) if (free[k] && whole[k]) list.push(k);
+  for (let round = 0; round < 12; round++) for (const k of list) ribs(k, 0.5);
+  for (let round = 0; round < RELAX; round++) {
+    const over = round < RELAX - 20 ? 1.75 : 1;                       // (beyond the middle: it settles in a tenth of the rounds)
+    for (const k of list) {
+      let x = 0, y = 0, z = 0; for (let q = degree[k]; q < degree[k + 1]; q++) { const o = 3 * next[q], w = pull[q]; x += w * Q[o]; y += w * Q[o + 1]; z += w * Q[o + 2]; }
+      const f = over * free[k], w = whole[k]; Q[3 * k] += f * (x / w - Q[3 * k]); Q[3 * k + 1] += f * (y / w - Q[3 * k + 1]); Q[3 * k + 2] += f * (z / w - Q[3 * k + 2]);
+      ribs(k, 0.6);
+    }
+  }
+  // (so many rounds move even what is held a little: right at the hem nothing moves)
+  const d = Q; for (let k = 0; k < m; k++) { const f = free[k] ? step(0, HEM / 2, hem[k]) : 0; for (let c = 3 * k; c < 3 * k + 3; c++) d[c] = (d[c] - P[c]) * f; }
+  // the normals turn as the cloth does
+  const faces = (at) => { const N = new Float32Array(3 * m); for (let q = 0; q < edges.length; q += 6) { const a = 3 * edges[q], b = 3 * edges[q + 1], c = 3 * edges[q + 3];
+    const ux = at(b) - at(a), uy = at(b + 1) - at(a + 1), uz = at(b + 2) - at(a + 2), vx = at(c) - at(a), vy = at(c + 1) - at(a + 1), vz = at(c + 2) - at(a + 2), x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    for (const k of [a, b, c]) { N[k] += x; N[k + 1] += y; N[k + 2] += z; } } for (let k = 0; k < 3 * m; k += 3) { const l = Math.hypot(N[k], N[k + 1], N[k + 2]) || 1; N[k] /= l; N[k + 1] /= l; N[k + 2] /= l; } return N; };
+  const was = faces((k) => P[k]), now = faces((k) => P[k] + d[k]);
+  for (let i = 0; i < n; i++) {
+    const k = 3 * same[i]; move[3 * i] = d[k]; move[3 * i + 1] = d[k + 1]; move[3 * i + 2] = d[k + 2];
+    if (!d[k] && !d[k + 2] && was[k] === now[k]) continue;
+    for (let c = 0; c < 3; c++) turn[3 * i + c] = now[k + c] - was[k + c];
+  }
+  return { move, turn };
+}
+
+return { RIBS, chestForm };
+})();
+
 const __mod_playerlegs = (() => {
 const { raceModels } = __mod_raceGlb;
 const { OWN_GRIME, soaked } = __mod_kartwear;
 const { plainShadow } = __mod_drawfast;
 const { wovenGrain } = __mod_driverarms;
+const { chestForm } = __mod_chestform;
 // js/playerlegs.js - the player's own legs, boots and suit (assets/models/player_legs.glb, built by source/people/player_legs.py):
 // what he sees of himself from the cockpit. js/driverarms.js draws the sleeves and gloves, js/kartmesh.js the rest.
 //
@@ -65239,6 +65345,7 @@ const { wovenGrain } = __mod_driverarms;
 // straight, no pedal pressed. The boot turns about its heel, which stays where it stands, just as far as the pad's upper edge
 // pushes the sole. The ankle goes with it, and two bones of fixed length bring the knee along. Helpers that turn half as far (waist, hips,
 // knees) keep the cloth's volume. Shape, maps and material are shared by every kart in full detail and kept for the page.
+
 
 
 
@@ -65262,18 +65369,12 @@ function footTurn(angle) {
 }
 
 /**
- * His chest. The model has it pressed flat (source/people/player_legs.py fit_trunk), or he would see nothing else from the cockpit; from
- * outside a man is deeper at the chest than at the belly. So the shader gives it back, 4 cm at the breastbone and nothing at the collar, the
- * armholes and the belt, for every camera that is not where his eyes are: no other shape, no switch, right in split pictures too.
+ * His chest is flat and narrow in the model, so that he sees his lap from the cockpit; to every camera that is not where his eyes are, he has the
+ * one of js/chestform.js: `chest` comes on top of the place, `chestTurn` on top of the normal. No switch, so it is right in split pictures too.
  */
 const CHEST = `
-  float chestOut( vec3 p ) {
-    // how far from the seam of the sleeve on this side (ARMHOLE there): the sleeve hangs on it, so it stays where it is
-    vec3 q = vec3( p.xy, abs( p.z ) ) - vec3( -0.3085, 0.6215, 0.1515 ), a = vec3( 0.621, -0.421, 0.661 );
-    float along = dot( q, a ), seam = length( vec2( along, length( q - along * a ) - 0.0686 ) );
-    return 0.045 * smoothstep( 0.34, 0.58, p.y ) * ( 1.0 - smoothstep( 0.575, 0.715, p.y ) ) * ( 1.0 - smoothstep( 0.02, 0.17, abs( p.z ) ) ) * smoothstep( 0.010, 0.105, seam )
-      * smoothstep( 0.02, 0.13, p.x + 0.33 + 0.1 * ( p.y - 0.35 ) );
-  }
+  attribute vec3 chest;
+  attribute vec3 chestTurn;
   float fromOutside() { return smoothstep( 0.45, 0.9, distance( cameraPosition, ( modelMatrix * vec4( -0.2, 0.87, 0.0, 1.0 ) ).xyz ) ); }`;
 
 const STAND_IN = { map: '#2a2a2b', normalMap: '#8080ff', roughnessMap: '#ffd800' };   // until the pictures are decoded
@@ -65292,14 +65393,8 @@ function finish(T, material, env) {
     shader.uniforms.grainMap = cloth; shader.uniforms.grainScale = scale;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 grainUv;\nvarying vec2 vGrain;\nuniform float grainScale;' + CHEST)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGrain = grainUv * grainScale;')
-      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-        float chest = chestOut( position ) * fromOutside();
-        if ( chest > 0.0 ) {
-          const vec2 h = vec2( 0.004, 0.0 );
-          vec3 slope = ( vec3( chestOut( position + h.xyy ), chestOut( position + h.yxy ), chestOut( position + h.yyx ) ) - chestOut( position ) ) / h.x * fromOutside();
-          objectNormal = normalize( objectNormal - slope * objectNormal.x / ( 1.0 + slope.x ) );
-        }`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.x += chest;');
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nfloat outside = fromOutside();\nobjectNormal = normalize( objectNormal + chestTurn * outside );')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += chest * outside;');
     // blue of the third map: 0 woven cloth, 0.5 suede, 1 smooth. Cloth and suede catch a little light at grazing angles: their fibres stand up.
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vGrain;\nuniform sampler2D grainMap;')
       .replace('#include <normal_fragment_maps>', `
@@ -65318,6 +65413,9 @@ function finish(T, material, env) {
   material.needsUpdate = true;
 }
 
+/** Three numbers a point (or two), whatever the file has them packed in. */
+const plain = (a, n = 3) => { const out = new Float32Array(n * a.count); for (let i = 0; i < a.count; i++) { out[n * i] = a.getX(i); out[n * i + 1] = a.getY(i); if (n > 2) out[n * i + 2] = a.getZ(i); } return out; };
+
 let shared = null;                                         // { models, geometry, material, bones } for the page lifetime
 /** build(shape) at once if the model is in the page (offline bundle), else as soon as it has been fetched. */
 function withShape(T, env, build) {
@@ -65327,6 +65425,7 @@ function withShape(T, env, build) {
       const { geometry, material } = instance.scene.getObjectByName('playerLegs');
       geometry.setAttribute('grainUv', geometry.attributes.uv1);
       geometry.deleteAttribute('uv1');
+      { const f = chestForm(plain(geometry.attributes.position), plain(geometry.attributes.normal), plain(geometry.attributes.uv, 2), geometry.index.array); geometry.setAttribute('chest', new T.BufferAttribute(f.move, 3)); geometry.setAttribute('chestTurn', new T.BufferAttribute(f.turn, 3)); }
       geometry.userData.shared = true;                     // (dispose() of a kart leaves it alone)
       finish(T, material, env);
       Object.assign(shared, { geometry, material, rest: instance.extras.bones });
@@ -85379,6 +85478,8 @@ const RACE_SESSION = {
   lights: { count: 5, interval: 1.0, holdMin: 0.5, holdMax: 1.5, greenSeconds: 3 },
   lightsDelay: 2.5,                // s between the last kart lining up and the first red light
   finishTimeout: 150,              // s after the winner: karts still running are classified where they are
+  playerReaction: 0.2,             // s after green until the player's brake is let go. He may hold full throttle before, and nobody can jump the start: without
+                                   // this he reacted in 0 s and won a kart's length off everybody. As Verstappen on an average day
   launchBounceGain: 0.018,         // the rocking start (js/race/launchBounce.js): share of extra acceleration while the driver
                                    // throws the body forward, for the first two seconds only. Under 0.02. 0 = no gain
   resultsDelay: 4,                 // s after the player takes the flag before the results show
@@ -90853,7 +90954,7 @@ const __mod_raceRecording = (() => {
 //
 // TAPE  { v, hz, n, t0, len, info, racers, events, incidents, impacts, conditions, q, channels }
 //   Times are seconds after lights out (the grid is negative); sample k is at t0 + k / hz.
-//   racers      [{ id, isPlayer, tierId, name, short, number, colour, gridPos, rank? (a player: js/dueltape.js tierOfRank) }]
+//   racers      [{ id, isPlayer, tierId, name, short, number, colour, gridPos, rank? (a player: js/dueltape.js tierOfRank), zone? (a bot: 0 a slow one of his strength .. 2) }]
 //   events      [{ type, t, ... }] in order: every session event as it was sent, a racer being its id. Also what the scene was
 //               told: 'post' { pos, look, state, target } (the marshal), 'lamps' { lit, green }, 'launch' { racer, bounces },
 //               'gesture' { racer, kind, hand, until, nth, most, heat: his own time through it, js/race/manner.js timeline }, 'win' { racer }
@@ -91077,7 +91178,7 @@ function createRaceRecorder(info = {}, most = TAPE_MOST) {
       return { K, samples, head: {
         v: RACE_TAPE_VERSION, hz: RACE_HZ, n, t0: tFirst - start, len: session.frame.length,
         info: JSON.parse(JSON.stringify({ ...info, seed: info.seed ?? null, laps: session.config.raceLaps, qualifying: session.config.qualifyingSeconds, over: S.phase === 'RACE_FINISH' })),
-        racers: racers.map((r) => ({ id: r.id, isPlayer: r.isPlayer, tierId: r.tierId, name: r.name, short: r.short, number: r.number, colour: r.colour, ...(r.rank ? { rank: r.rank } : null), gridPos: r.qualiRank })),
+        racers: racers.map((r) => ({ id: r.id, isPlayer: r.isPlayer, tierId: r.tierId, name: r.name, short: r.short, number: r.number, colour: r.colour, ...(r.rank ? { rank: r.rank } : null), ...(r.zone >= 0 && r.zone != null ? { zone: r.zone } : null), gridPos: r.qualiRank })),
         results: S.results ? plain(S.results, ctx) : null,
         // (of the time before the tape only where the marshal was and what the lamps showed)
         events: events.filter((e) => e.t >= tFirst - 0.05 || e.type === 'post' || e.type === 'lamps').map((e) => { const { data, ...rest } = e; return plain({ ...(data && typeof data === 'object' ? data : {}), ...rest }, ctx); }),
@@ -94286,8 +94387,8 @@ function createRaceSession(opts) {
           r.crossings = 0; r.lapsDone = 0; r.far = r.pos.s; r.backCross = 0; r.raceLapStartT = S.clock; r.cp.fill(-1); r.cpMax = -1;
           r.lapValid = true; r.offences = 0; r.penalty = 0; r.skipped = false; r.skipT = 0; dropExcursion(r);
           const late = waitOf(r);
-          if (late) r.leaveAt = S.clock + late;
-          if (r.isPlayer) { if (!late) r.ctl = 'player'; }        // (late: the brake stays held, below)
+          if (late) r.leaveAt = S.clock + late + (r.isPlayer ? cfg.playerReaction || 0 : 0);
+          if (r.isPlayer) { if (!late) S.playerGo = S.clock + (cfg.playerReaction || 0); }        // (late: the brake stays held, below)
           else { r.launchAt = S.clock + (r.begin ? r.begin.react : rnd(r.tier.reaction[0], r.tier.reaction[1])) + late; r.launchT = null; r.bounces = bounceRand() < (r.tier.launchBounce || 0); }
         }
         setPhase('RACE_ACTIVE');
@@ -94296,6 +94397,7 @@ function createRaceSession(opts) {
     } else if (ph === 'RACE_ACTIVE') {
       S.raceTime = S.clock - S.raceStart;
       if (S.green && S.clock >= S.lightsOffAt) { S.green = false; lights.setState(0, false); emit('lights', { lit: 0, green: false }); }
+      if (S.playerGo != null && S.clock >= S.playerGo) { S.playerGo = null; if (!player.retired && !player.finished) player.ctl = 'player'; }
       if (opts.waits) for (const r of racers) if (r.leaveAt != null && S.clock >= r.leaveAt) { r.leaveAt = null; if (!r.retired && !r.finished) { if (r.isPlayer) r.ctl = 'player'; emit('go', { racer: r }); } }
       for (const r of racers) if (r.ctl === 'hold' && !r.finished && S.clock >= r.launchAt) { toRaceAI(r); r.launchT = S.clock; r.launchAt = Infinity; }
       // the flag comes out shortly before it is needed
@@ -100474,7 +100576,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
 
   /**
    * view = { phase, qualiRemaining, chequered, raceLaps, lap, position, count, autopilot, autopilotText, cue, lit, green,
-   *          showLights, order: [{ position, name, short, colour, isPlayer, bestLap, gap, gapLaps, finished, lapsDone, staged, penalty }] ,
+   *          showLights, order: [{ position, name, named?, short, colour, isPlayer, bestLap, gap, gapLaps, finished, lapsDone, staged, penalty }] ,
    *          isRace, qualifying, playerFinished, offences, warnings, penalty (the player's track limits) }
    */
   function update(v) {
@@ -100554,7 +100656,7 @@ function createRaceHud({ startEl, hudEl, formatTime, onRestart, onQuit, onModeCh
       row.r.hidden = false;
       row.p.textContent = String(k + 1);
       row.c.style.background = hex(r.rank ? helmetColour(r.rank) : r.colour);        // (a player online: the colour of his rank)
-      row.n.textContent = r.isPlayer ? me_ : r.name;
+      row.n.textContent = r.isPlayer && !r.named ? me_ : r.name;       // (named: in a replay the white line is whoever is watched, and everybody has his own name already)
       { const z = r.hidden ? null : zoneSign(r.zone); row.s.replaceChildren(...(z ? [z] : [])); }
       if (r.tierId) tierOf.set(r.name, r.tierId);
       row.x.textContent = r.penalty > 0 ? '+' + r.penalty + 's' : '';
@@ -102038,6 +102140,7 @@ const { createPlayerExit } = __mod_playerExit;
 const { formatTime } = __mod_hud;
 const { createRaceVisuals } = __mod_raceVisualContract;
 const { RACE_CONTACT, RACE_TRACK_LIMITS, SKILL_TIERS } = __mod_raceConfig;
+const { NOBODY } = __mod_raceField;
 const { BOUNCE } = __mod_launchBounce;
 const { signsAt, makeSigns } = __mod_kartSigns;
 const { ALL_RIGHT } = __mod_driverMind;
@@ -102069,6 +102172,7 @@ const { blowOf } = __mod_challengeproof;
 //                    rivals, tyre, daylight
 //                    view(i, v), unview(), eyes(i), hits(dt), quiet(), standing(), clips     for several pictures at once (js/clipviews.js)
 //                    ownSigns, heardSigns    what a drawn kart shows of itself (js/race/kartSigns.js): the player's, the followed one's
+
 
 
 
@@ -102179,6 +102283,15 @@ const clock = (t) => (t < 0 ? 'Grid' : formatTime(t).replace(/\.\d+$/, ''));
  *  wetOf(i) -> water under the wheels of kart i (js/weatherreplay.js) or null, motion() -> 0..1 how much a kart that shakes may move (none: 0),
  *  lines() -> [m from the start line to every sector line] } */
 function createRaceReplay(env) {
+  /** After a race on a surprise grid the secret is out: everybody has the colour of his strength, in the list, on the map and in clips; how quick a one of
+   *  them he was comes from the result in recordings that did not note it. */
+  function reveal(data) {
+    const known = new Map((Array.isArray(data.results) ? data.results : []).map((r) => [r.id, r.zone]));
+    for (const k of data.karts) {
+      if (k.zone == null && known.has(k.id)) k.zone = known.get(k.id);
+      if (k.colour === NOBODY && SKILL_TIERS[k.tierId]) k.colour = k.tierId === 'verstappen' ? 0x5b6df0 : SKILL_TIERS[k.tierId].colour;
+    }
+  }
   /** He goes by his own name here, too. */
   const nameOf = (k) => (k.isPlayer && env.myName ? env.myName() : k.name);
   const { THREE, scene, KART, rootEl, ui } = env;
@@ -102449,8 +102562,9 @@ function createRaceReplay(env) {
     /** Gets everything ready for player.open({ race }). tape: a Tape of js/race/raceRecording.js; info: { id, date }. */
     prepare(tape, info = {}) {
       race.close();
-      const data = tape.karts ? tape : openRace(tape), facts = raceFacts(data), highlights = findHighlights(data), duel = !!data.info.duel, own = Math.max(0, data.karts.findIndex((k) => k.isPlayer));
-      const order = data.karts.map((k, i) => ({ id: k.id, i, name: nameOf(k), short: k.short || '', colour: k.colour, rank: SKILL_TIERS[k.rank] ? k.rank : null, isPlayer: false, gap: 0, gapLaps: 0, lapsDone: 0, finished: false, penalty: 0 }));
+      const data = tape.karts ? tape : openRace(tape); reveal(data);
+      const facts = raceFacts(data), highlights = findHighlights(data), duel = !!data.info.duel, own = Math.max(0, data.karts.findIndex((k) => k.isPlayer));
+      const order = data.karts.map((k, i) => ({ id: k.id, i, name: nameOf(k), named: true, short: k.short || '', colour: k.colour, rank: SKILL_TIERS[k.rank] ? k.rank : null, zone: k.isPlayer ? null : k.zone, isPlayer: false, gap: 0, gapLaps: 0, lapsDone: 0, finished: false, penalty: 0 }));
       R = {
         data, facts, highlights, plan: planDirector(data, highlights), own, main: own, id: info.id || 'race', cut: false,
         title: duel ? String(data.info.title) : '', tip: new Date(info.date || Date.now()).toLocaleString(),
@@ -111739,7 +111853,7 @@ const { RACE_ZONES, RACE_SESSION, RACE_TRACK_LIMITS } = __mod_raceConfig;
 
 
 const TICK_HZ = 120;
-const DUEL_RULES = 8;
+const DUEL_RULES = 9;
 const SUB = 2, DT = 1 / 240, TICK = SUB * DT, LIM = RACE_TRACK_LIMITS, SKIP = LIM.skipMetres, OFF_MU = 0.8, LATE = 90, NEVER = -1e9, LINGER = 10, QLATE = 80, AWAY = 6;        // LINGER: s that bots may still take to the line when the players are home; QLATE: s for the last lap of the qualifying; AWAY: s until the kart of somebody who has left is taken off the track
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -111749,6 +111863,7 @@ function pack(input, reset = false) {
   const st = Math.round(clamp(+input.steer || 0, -1, 1) * 32767), th = Math.round(clamp(+input.throttle || 0, 0, 1) * 255), br = Math.round(clamp(+input.brake || 0, 0, 1) * 127);
   return (st & 0xffff) << 16 | th << 8 | br << 1 | (reset ? 1 : 0);
 }
+const REACTION = RACE_SESSION.playerReaction;
 const RESET_BIT = 1;
 const GONE = 0x80000000 | 0;
 const READY = 0x80000001 | 0;            // (a wheel at -32768: pack() never says that)
@@ -111994,7 +112109,7 @@ function createDuelSim({ karts, dirts, fresh, track, surfaceAt, colliders, refer
       for (const r of racers) {
         if (r.gone === 1 || r.gone === 2) rollAside(r);
         else if (r.done) rollOut(r);
-        else if (!go) r.input.brake = 1;                       // (held until lights out: no false start)
+        else if (!go || (phase && r.id < players && clock < green + REACTION)) r.input.brake = 1;      // (held until lights out and a moment longer: no false start, and nobody reacts in 0 s)
         else if (r.input.reset && clock - r.resetAt > 1.5) putBack(r);
       }
       for (let q = 0; q < SUB; q++) {
@@ -114527,7 +114642,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 30, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 31, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
