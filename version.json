@@ -1,11 +1,14 @@
 {
-  "build": 35,
+  "build": 36,
   "date": "2026-12-29",
-  "title": "2.15",
+  "title": "2.16",
   "news": [
-    "+ New light: karts shade themselves, finer asphalt, a lower evening sun"
+    "+ Much smoother, above all in big races: about a quarter less work per picture",
+    "+ Fewer hitches in the first lap, in the first rain and at the end of a lap",
+    "+ Best laps and sectors are kept, also when you close the game",
+    "+ 20 small bugs fixed"
   ],
-  "file": "game-35-bfff35ee.html",
-  "size": 35596382,
-  "hash": "bfff35ee4883356783fe663b571cf068736d1c8a6a0d037ef2738dab0fec1a28"
+  "file": "game-36-82c288a6.html",
+  "size": 35652746,
+  "hash": "82c288a66182d756fe9462f92ebfebb0a9a1c241d329d370be2a82e08adbd16a"
 }
