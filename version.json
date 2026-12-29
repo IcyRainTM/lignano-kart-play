@@ -1,14 +1,16 @@
 {
-  "build": 32,
-  "date": "2026-12-28",
-  "title": "2.12",
+  "build": 33,
+  "date": "2026-12-29",
+  "title": "2.13",
   "news": [
-    "+ Trees with far more leaves, light and wind in the crowns",
-    "+ A different sky every time you drive",
-    "+ On hot days the air shimmers at the end of the straight",
-    "- 16 bugs, one could cost a best lap in online qualifying"
+    "+ Real contact: tyres are soft, walls are hard, speed decides",
+    "+ The nets catch you, too fast and they go down",
+    "+ Cones, chairs and loose tyres fly",
+    "+ Race of the week: the same one for you and your friends",
+    "+ Verstappen looks back and shuts the inside of the first hairpin",
+    "+ Many small bugs fixed"
   ],
-  "file": "game-32-949c5a48.html",
-  "size": 35189095,
-  "hash": "949c5a48b72b8225b7d793f2fa333aca2eba91348a6fe56866271225f91c20ee"
+  "file": "game-33-49035bd2.html",
+  "size": 35287604,
+  "hash": "49035bd2e3fdbb368a6e6af6087f8e1fe769fe229f12b7a43f4b9e914a7a8d75"
 }
