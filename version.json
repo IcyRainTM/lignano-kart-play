@@ -1,14 +1,11 @@
 {
-  "build": 34,
+  "build": 35,
   "date": "2026-12-29",
-  "title": "2.14",
+  "title": "2.15",
   "news": [
-    "+ The line on the track (L) shows the best lap ever: 47.887",
-    "+ Best laps from races count, even after a brush or a cancelled race",
-    "+ New bests show on your profile right away",
-    "+ The game listens to the controller in your hands"
+    "+ New light: karts shade themselves, finer asphalt, a lower evening sun"
   ],
-  "file": "game-34-daa8778e.html",
-  "size": 35304968,
-  "hash": "daa8778e93ef6497a227a8547e57ef3b4162abe2d7fbb54fd4723b63b58753dd"
+  "file": "game-35-bfff35ee.html",
+  "size": 35596382,
+  "hash": "bfff35ee4883356783fe663b571cf068736d1c8a6a0d037ef2738dab0fec1a28"
 }
