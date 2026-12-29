@@ -57478,7 +57478,11 @@ const __mod_padpreset = (() => {
 // are plain buttons; asStandard() puts them in the standard places. Button order: SDL_GameControllerDB (3285:0c03, 3285:0607
 // and 11c9:55f0); axes: X, Y, Z, Rz and the hat as Chrome (0, 1, 2, 5, 9) or Firefox (0, 1, 2, 3, then the hat) number them.
 //
-//   PAD_PRESET (the value of settings.steerMode, its label), padAt(pads, preset) -> pad | null, asStandard(pad), xboxLike(pad),
+// Which pad is listened to when there are several (a real one and one that software makes, a wheel, a headset): the one that is
+// used, createPadChoice(). An idle device, a stick that drifts or a button that is held for ever never takes over.
+//
+//   PAD_PRESET (the value of settings.steerMode, its label), padAt(pads, preset, used) -> pad | null, asStandard(pad), xboxLike(pad),
+//   createPadChoice().look(pads, now, keep) -> { used: pad | null, before: [bool] | null, sure: bool }
 //   presetStick(x) -> -1..1, presetTrigger(v) -> 0..1
 
 const PAD_PRESET = { id: 'gc100', label: 'Nacon GC-100' };
@@ -57486,6 +57490,8 @@ const NEW = [2, 1, 3, 0], OLD = [0, 1, 2, 3];       // which button of the hardw
 const MODELS = [['3285', '0c03', NEW], ['3285', '0607', NEW], ['11c9', '55f0', OLD]];
 const DEAD = 0.1, CURVE = 1.7, TRIGGER = 0.04;      // stick: a cheap stick does not rest quite in the middle; finer round it
 const UP = { pressed: false, value: 0 }, DOWN = { pressed: true, value: 1 };
+
+const SCUF_PS4 = /vendor: ?2e95 product: ?7725/i;     // (the same list, for Windows; the other SCUF pads are in it for Linux only: not guessed)
 
 /** The model's entry, if this is a GC-100 that says so (its DirectInput mode). */
 function model(gp) {
@@ -57508,11 +57514,20 @@ function hat(gp) {
   }
   return n >= 6 ? [Math.round(a[n - 2]), Math.round(a[n - 1])] : [0, 0];
 }
-/** Any pad but a GC-100 in DirectInput mode comes back as it is. */
+/** The SCUF PS4 pad as Chrome shows it: X, Y, Z, the triggers from -1 to 1, Rz, the hat on 9. All axes 0: it has said nothing yet. */
+function scuf(gp) {
+  const b = (i) => gp.buttons[i] || UP, on = (v) => (v ? DOWN : UP), said = gp.axes.some((v) => v), [x, y] = said ? hat(gp) : [0, 0];
+  const pull = (i) => { const v = said ? Math.min(1, Math.max(0, (gp.axes[i] + 1) / 2)) : 0; return { pressed: v > 0.12, value: v }; };
+  return {
+    id: gp.id, index: gp.index, connected: gp.connected, mapping: 'standard', axes: [0, 1, 2, 5].map((i) => gp.axes[i] || 0),
+    buttons: [b(1), b(2), b(0), b(3), b(4), b(5), pull(3), pull(4), b(8), b(9), b(10), b(11), on(y < 0), on(y > 0), on(x < 0), on(x > 0), b(12)],
+  };
+}
+/** Any pad but a GC-100 in DirectInput mode and a SCUF PS4 comes back as it is. */
 function asStandard(gp) {
   if (gp.mapping === 'standard') return gp;
   const m = model(gp);
-  if (!m) return gp;
+  if (!m) return SCUF_PS4.test(String(gp.id || '')) && gp.axes.length >= 10 ? scuf(gp) : gp;
   const b = (i) => gp.buttons[i] || UP, [x, y] = hat(gp), on = (v) => (v ? DOWN : UP);
   return {
     id: gp.id, index: gp.index, connected: gp.connected, mapping: 'standard', plainTriggers: true,
@@ -57520,11 +57535,64 @@ function asStandard(gp) {
     buttons: [...m[2].map(b), ...[4, 5, 6, 7, 8, 9, 10, 11].map(b), on(y < 0), on(y > 0), on(x < 0), on(x > 0)],
   };
 }
-/** The pad to listen to. With the preset a GC-100 or Xbox pad goes before anything else that calls itself a gamepad. */
-function padAt(pads, preset) {
-  const list = [...pads].filter((p) => p && p.connected);
+/** Those that are there and can be read: one broken device does not take the others with it. */
+const readable = (pads) => [...pads].filter((p) => { try { return !!(p && p.connected && p.buttons && p.axes); } catch (e) { return false; } });
+/** The pad to listen to: the used one (createPadChoice), if there is one. With the preset a GC-100 or Xbox pad goes before anything else that calls itself a gamepad. */
+function padAt(pads, preset, used = null) {
+  if (used) return asStandard(used);
+  const list = readable(pads);
   const gp = (preset && (list.find(isGC100) || list.find(xboxLike))) || list.find((p) => p.buttons.length >= 8) || list[0];     // (a headset can call itself a gamepad)
   return gp ? asStandard(gp) : null;
+}
+
+const PUSH = 0.5, PULL = 0.3, FOLLOW = 0.25, SAME = 500;
+/**
+ * Which device is in somebody's hands. Each one is compared with its own resting values: a button or trigger that goes down
+ * (PULL) or a stick that moves (PUSH) counts, and the resting values follow slowly (FOLLOW a second), so that nothing that
+ * drifts, rests at -1 or is held for ever counts. look() once per frame:
+ *   keep     this pad (its index and id) is being driven with: nobody takes over
+ *   used     the pad used last, as the browser gives it; null: none was used yet, or it has gone
+ *   before   only when another pad has just taken over: its own buttons one frame ago, so that the press that did it does its thing
+ *   sure     the pad in use was really used, it is not only the first in the list
+ */
+function createPadChoice() {
+  const known = new Map();
+  let chosen = null, last = 0, chosenAt = 0;
+  const level = (b) => (b ? (b.value > 0 ? b.value : b.pressed ? 1 : 0) : 0);
+  function moved(p, key, follow) {
+    const gp = asStandard(p), values = gp.buttons.map(level), axes = [...gp.axes].map((v) => (Number.isFinite(v) ? v : 0)), down = gp.buttons.map((b) => !!(b && b.pressed));
+    const k = known.get(key);
+    if (!k || k.values.length !== values.length || k.axes.length !== axes.length) { known.set(key, { values, axes, down, before: down, mute: p.mapping !== 'standard' && axes.every((v) => !v) }); return false; }
+    let any = false;
+    values.forEach((v, i) => {
+      if (v - k.values[i] > PULL) { any = true; k.values[i] = v; } else k.values[i] = v < k.values[i] ? v : Math.min(v, k.values[i] + follow);
+    });
+    if (k.mute && axes.some((v) => v)) { k.mute = false; k.axes = axes; }      // (its first word: until then every axis was 0, also one that rests at -1)
+    axes.forEach((v, i) => {
+      const d = v - k.axes[i];
+      if (Math.abs(d) > PUSH) { any = true; k.axes[i] = v; } else k.axes[i] += Math.sign(d) * Math.min(Math.abs(d), follow);
+    });
+    k.before = k.down; k.down = down;
+    return any;
+  }
+  return {
+    look(pads, now, keep = null) {
+      const list = readable(pads), full = list.some((p) => p.buttons.length >= 8), follow = FOLLOW * Math.min(0.25, Math.max(0, now - last) / 1000), there = new Map(), hits = [];
+      last = now;
+      for (const p of list) {
+        const key = p.index + '|' + p.id;
+        try { if (moved(p, key, follow) && (!full || p.buttons.length >= 8)) hits.push(key); there.set(key, p); } catch (e) { /* a device that cannot be read is not used */ }
+      }
+      for (const key of known.keys()) if (!there.has(key)) known.delete(key);
+      if (chosen && !there.has(chosen)) chosen = null;
+      const held = keep && there.has(keep.index + '|' + keep.id);
+      let before = null;
+      if (chosen && hits.includes(chosen)) chosenAt = now;
+      // (one press can come from two devices, the real one and its double: only one of them is heard)
+      else if (hits.length && !held && !(chosen && now - chosenAt < SAME)) { chosen = hits[0]; chosenAt = now; before = known.get(chosen).before; }
+      return { used: chosen ? there.get(chosen) : null, before, sure: !!chosen };
+    },
+  };
 }
 function presetStick(x) {
   const a = Math.min(1, Math.abs(x));
@@ -57532,7 +57600,7 @@ function presetStick(x) {
 }
 const presetTrigger = (v) => Math.min(1, Math.max(0, (v - TRIGGER) / (0.97 - TRIGGER)));
 
-return { PAD_PRESET, xboxLike, isGC100, asStandard, padAt, presetStick, presetTrigger };
+return { PAD_PRESET, xboxLike, isGC100, asStandard, padAt, createPadChoice, presetStick, presetTrigger };
 })();
 
 const __mod_look = (() => {
@@ -77751,7 +77819,7 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
   // gantry, checkered line at the grid front, lattice-truss gantry with banner, start lights and screen).
 
   // ---------------- racing line ----------------
-  let lineMesh = null;
+  let lineMesh = null, setLine = () => {};
   if (tr.line && Array.isArray(tr.line.pts) && tr.line.pts.length > 2) {
     const pts = tr.line.pts, ax = tr.line.ax || [];
     const lf = stationFrames(pts, true);
@@ -77766,6 +77834,26 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
     lineMesh.name = 'racingLine';
     lineMesh.renderOrder = 2;
     group.add(lineMesh);
+    /** Another way round on the same mesh: line.pts as many points as tr.line has, line.pedal -1 brake, 1 throttle, 0 neither. It lies on the kerbs it runs over. */
+    setLine = (line) => {
+      const q = line.pts, N = q.length, f = stationFrames(q, true), P = g.attributes.position, C = g.attributes.color, e = {}, high = new Float32Array(N);
+      if (P.count !== 2 * (N + 1)) return;
+      for (let i = 0; i < N; i++) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+        const x = q[i][0] + f.T[2 * i] * a * 0.25 + f.N[2 * i] * b * 0.0875, z = q[i][1] + f.T[2 * i + 1] * a * 0.25 + f.N[2 * i + 1] * b * 0.0875, k = lookup.nearest(x, z).i;
+        kerbField.locate(k, x, z, e);
+        high[i] = Math.max(high[i], kerbField.heightAt(k, e.side, e.d, e.s));
+      }
+      for (let r = 0; r <= N; r++) {
+        const i = r % N, c = line.pedal[i] < 0 ? RED : line.pedal[i] > 0 ? GREEN : WHITE;
+        for (let j = 0; j < 2; j++) {
+          const off = -0.175 + 0.35 * j;
+          P.setXYZ(2 * r + j, q[i][0] + f.N[2 * i] * off, 0.03 + high[i], q[i][1] + f.N[2 * i + 1] * off);
+          C.setXYZ(2 * r + j, c[0], c[1], c[2]);
+        }
+      }
+      P.needsUpdate = C.needsUpdate = true;
+      g.computeBoundingSphere(); g.computeBoundingBox();
+    };
   }
 
   // ---------------- scenery placement helpers ----------------
@@ -78172,7 +78260,7 @@ function buildTrackScene(THREE, scene, layoutKey, TRACKS, SITE) {
   /** The ground can be wet (js/wetground.js), or is never: then nothing of it is left in the materials. */
   function setWet(on) { ground.setWet(on); compiled = false; }
 
-  return { group, ground, people, siteLight, nightLight, setNight, get quality() { return quality; }, lineMesh, sun, sunOffset, followSun, setDaylight, setAir, setHeat, get air() { return air; }, setWeather, setWet, wetMap, wetness: ground.shared, get light() { return light; }, setQuality, lookup, colliders, kerbField, compile, restore, dispose, nets, moved };
+  return { group, ground, people, siteLight, nightLight, setNight, get quality() { return quality; }, lineMesh, setLine, sun, sunOffset, followSun, setDaylight, setAir, setHeat, get air() { return air; }, setWeather, setWet, wetMap, wetness: ground.shared, get light() { return light; }, setQuality, lookup, colliders, kerbField, compile, restore, dispose, nets, moved };
 }
 
 return { makeSurfaceLookup, DAYLIGHT, daylightId, buildTrackScene, buildKartMesh: __mod_kartmesh.buildKartMesh };
@@ -87259,6 +87347,23 @@ function tryField(id, n) {
   return { v: 1, strength: 'try', karts: Array.from({ length: n }, (_, k) => (k === 0 || (QUIRKS[id] && k % 2) ? one() : healthyKart())) };
 }
 
+/**
+ * What a unit of each difference is worth in every sector of the short layout: [least, most] seconds over two clean drivers and grips of 0.65, 0.853 and
+ * 0.93 (regression over 6 to 11 sizes of each; `most` of front also covers the perfect driver of COST). Nothing else of a drawn kart differs: its brake is the same.
+ */
+const SECTOR_COST = {
+  power: [[1.0, 2.45], [1.35, 2.3], [1.4, 2.15]], rpmMax: [[0.0006, 0.0015], [0, 0.0005], [0.0002, 0.001]],
+  front: [[0.9, 9.5], [2.1, 11.1], [0.95, 5.4]], mass: [[0.0026, 0.0097], [0.0054, 0.0083], [0.0041, 0.0069]],
+};
+const NO_QUICKER = 0.005;      // s in a sector: closer than any driver repeats one
+/** The most (s) that a kart with this fault can win in a sector: what helps it counts with the most it was ever worth, what holds it back with the least. */
+function sectorGain(f = {}) {
+  const d = { power: (f.power || 1) - 1, rpmMax: f.rpmMax || 0, front: (f.front || 1) - 1, mass: -(f.mass || 0) };
+  return Math.max(...[0, 1, 2].map((s) => Object.keys(d).reduce((a, k) => a + d[k] * SECTOR_COST[k][s][d[k] > 0 ? 1 : 0], 0)));
+}
+/** May a lap in it be a best, beside those in the healthy kart? Not if it is quicker, over the lap or in any one sector. */
+const nowhereQuicker = (f) => !f || !Object.keys(f).length || (costOf(f) >= 0 && sectorGain(f) <= NO_QUICKER);
+
 /** The data of a kart with this fault, for new Kart() and Kart.fit(). Without a fault KART itself. */
 function paramsOf(KART, fault) {
   if (!fault || !Object.keys(fault).length) return KART;
@@ -87292,7 +87397,7 @@ function truth(kart, whose = 'Your kart') {
   return quirks.length ? first + ' The ' + quirks.join(' and the ') + (quirks.length > 1 ? ' were' : ' was') + ' harmless.' : first;
 }
 
-return { KART_FIELDS, COST, PACE, QUIRKS, costOf, healthyKart, drawField, SIGNS_TO_TRY, tryField, paramsOf, SIGN_NAMES, drawLine, truth };
+return { KART_FIELDS, COST, PACE, QUIRKS, costOf, healthyKart, drawField, SIGNS_TO_TRY, tryField, NO_QUICKER, sectorGain, nowhereQuicker, paramsOf, SIGN_NAMES, drawLine, truth };
 })();
 
 const __mod_kartSigns = (() => {
@@ -88018,6 +88123,7 @@ const { getReferenceLap } = __mod_referencelap;
 // (the optimiser's laps are the reference laps of the tyre sets, js/referencelap.js)
 //   Damp, Wet and Soaked are the same road in every session: the optimiser's laps, 53.845, 60.688 and 66.341 s. The record in the
 //   Wet (60.247 s) is no lap to race on: it runs out on the edge of the last straight, where no next lap begins
+//   The line on the road (key L, drawnLine below) is the lap in the right column, for the player too
 //   any other weather: VERSTAPPEN_REFERENCE, which the wet lines are measured from (js/race/data/wet_lines.js)
 
 
@@ -88137,7 +88243,47 @@ function referenceFor(grip = 1, weather = null, tier = null) {
   return id === 'rental' && follows ? lapOfSet(id, TYRES.cleanRental, 'clean') : lapOfSet(id, TYRES[id]);
 }
 
-return { exact, referenceFor };
+const drawn = new Map(), EXACT = { apexMiss: 0 }, JOIN = 80;     // m
+/**
+ * The line on the road (key L): the way the best lap on these tyres really went, as `count` points at even steps round it.
+ * pts: [x, z]; pedal: -1 on the brake, 1 on the throttle, 0 neither. Damp, Wet and Soaked have their own laps; in every other weather
+ * it is the lap of the tyres. A lap that ends elsewhere than it began (its next one would be another) goes over to its start on the last straight.
+ */
+function drawnLine(grip, mode, count) {
+  const lap = referenceFor(grip, WEATHERS[mode] ? { mode } : null, EXACT), key = lap.lap_s + '|' + count;
+  if (drawn.has(key)) return drawn.get(key);
+  const q = lap.samples, n = q.length, X = lap.columns.indexOf('x'), Z = X + 1, V = lap.columns.indexOf('speed'), THR = lap.columns.indexOf('throttle'), BRK = THR + 1;
+  // where he is as the lap ends: on from the last sample
+  const last = q[n - 1], before = q[n - 2], u = Math.max(0, lap.lap_s - last[1]) * last[V] / Math.hypot(last[X] - before[X], last[Z] - before[Z]);
+  const x = q.map((r) => r[X]), z = q.map((r) => r[Z]);
+  const dx = x[0] - (last[X] + (last[X] - before[X]) * u), dz = z[0] - (last[Z] + (last[Z] - before[Z]) * u);
+  if (Math.hypot(dx, dz) > 0.1) {
+    const d = new Float64Array(n);                     // m to the end
+    for (let k = n - 2; k >= 0; k--) d[k] = d[k + 1] + Math.hypot(q[k + 1][X] - q[k][X], q[k + 1][Z] - q[k][Z]);
+    for (let k = 0; k < n; k++) if (d[k] < JOIN) { const w = 1 - d[k] / JOIN, e = w * w * (3 - 2 * w); x[k] += dx * e; z[k] += dz * e; }
+  }
+  x.push(x[0]); z.push(z[0]);
+  // the pedals, without dabs shorter than a metre: they would only be specks
+  const raw = q.map((r) => (r[BRK] > 0.05 ? -1 : r[THR] > 0.5 ? 1 : 0)), at = new Float64Array(n + 1);
+  for (let k = 1; k <= n; k++) at[k] = at[k - 1] + Math.hypot(x[k] - x[k - 1], z[k] - z[k - 1]);
+  const most = (k) => {
+    let b = 0, t = 0, all = 0;
+    for (let j = k - 6; j <= k + 6; j++) { const i = (j + n) % n; if (Math.abs(((at[i] - at[k]) % at[n] + 1.5 * at[n]) % at[n] - at[n] / 2) > 1.05) continue; all++; if (raw[i] < 0) b++; else if (raw[i] > 0) t++; }
+    return 2 * b > all ? -1 : 2 * t > all ? 1 : 0;
+  };
+  const pts = [], pedal = [];
+  for (let i = 0, k = 0; i < count; i++) {
+    const s = at[n] * i / count;
+    while (at[k + 1] <= s) k++;
+    const f = (s - at[k]) / (at[k + 1] - at[k]);
+    pts.push([x[k] + (x[k + 1] - x[k]) * f, z[k] + (z[k + 1] - z[k]) * f]); pedal.push(most(f < 0.5 ? k : (k + 1) % n));
+  }
+  const line = { lap_s: lap.lap_s, pts, pedal };
+  drawn.set(key, line);
+  return line;
+}
+
+return { exact, referenceFor, drawnLine };
 })();
 
 const __mod_referenceLine = (() => {
@@ -95965,7 +96111,7 @@ function createRaceSession(opts) {
     if (closing > 0.6 && blow) touched(i, j, closing);
     if (racers[i].retired) recovery.bumped(racers[i], closing);
     if (racers[j].retired) recovery.bumped(racers[j], closing);
-    if (opts.onContact) opts.onContact(racers[i], racers[j], closing, S, blow);
+    if (opts.onContact) opts.onContact(racers[i], racers[j], closing, S, blow, push);
     if (closing > contactPeak) contactPeak = closing;
     if (closing > racers[i].hit) racers[i].hit = closing;     // largest hit since the consumer last cleared it
     if (closing > racers[j].hit) racers[j].hit = closing;
@@ -102185,7 +102331,7 @@ const { lapDelta } = __mod_referenceLine;
 const { createRaceRecorder } = __mod_raceRecording;
 const { referenceFor } = __mod_references;
 const { wornBy } = __mod_wardrobe;
-const { drawField, tryField, paramsOf, drawLine } = __mod_kartLottery;
+const { drawField, tryField, paramsOf, drawLine, nowhereQuicker } = __mod_kartLottery;
 const { signsAt, makeSigns } = __mod_kartSigns;
 // js/race/raceMode.js - Race Mode's glue to the game: owns one session (js/race/raceSession.js), its visuals
 // (js/race/raceVisualContract.js) and its HUD (js/race/raceHud.js), and is driven by a handful of calls from
@@ -102310,10 +102456,10 @@ function createRaceMode(env) {
   const observers = [];                 // race.observe()
   let watching = [];                    // those of them that saw this race begin
   /** Something for the observers. One that fails is switched off: it may never disturb the race. */
-  function tell(what, a, b, c) {
+  function tell(what, a, b, c, d) {
     for (const o of watching.slice()) {
       if (!o[what]) continue;
-      try { o[what](a, b, c); } catch (e) { console.error('race observer failed (' + what + '): it is off now', e); forget(o); }
+      try { o[what](a, b, c, d); } catch (e) { console.error('race observer failed (' + what + '): it is off now', e); forget(o); }
     }
   }
   function forget(o) { for (const list of [observers, watching]) { const k = list.indexOf(o); if (k >= 0) list.splice(k, 1); } }
@@ -102336,13 +102482,14 @@ function createRaceMode(env) {
     get opts() { return options; },
     /**
      * Watch every race from now on without touching it. o has any of: begin(session, opts) when everything is there;
-     * step(session, dt) 60 times a second, after contacts and tracking; contact(a, b, closing) with racers; event(type, data) as
+     * step(session, dt) 60 times a second, after contacts and tracking; contact(a, b, closing, push) with racers, push: what it did to
+     * the speed of both (js/race/kartCollisions.js; read it at once, it is used again); event(type, data) as
      * hooks.onEvent, after the race's own handling; end(session, opts) before it is gone, on every way out. It only reads. Returns stop().
      */
     observe(o) { observers.push(o); return () => forget(o); },
     get session() { return session; },
-    /** Is the player's kart the one of the solo laps? (A drawn one can be quicker or slower: js/race/kartLottery.js.) */
-    get sameKart() { const P = lottery ? paramsOf(KART, lottery.karts[0].fault) : KART; return Object.keys(KART).every((k) => P[k] === KART[k]); },
+    /** May the player's laps be bests? Not in a drawn kart that is quicker than the one of the solo laps (js/race/kartLottery.js). */
+    get fairKart() { return !lottery || nowhereQuicker(lottery.karts[0].fault); },
     get visuals() { return visuals; },
     /** The other karts for the sound: [{ x, z, vx, vz, rpm, throttle, slide }], updated by frame(). */
     rivals,
@@ -102415,7 +102562,7 @@ function createRaceMode(env) {
         weather: env.beginWeather ? env.beginWeather(sky && sky.seed != null ? sky.seed : seed, sky ? sky.from : undefined) : null,
         hooks: tape.hooks({ marshal: visuals.marshal, startingLights: visuals.startingLights, onEvent }),
         info: tapeInfo,
-        onContact: (a, b, closing, _, blow) => { if (minds && blow !== false) minds.contact(a, b, closing); if (watching.length) tell('contact', a, b, closing); },
+        onContact: (a, b, closing, _, blow, push) => { if (minds && blow !== false) minds.contact(a, b, closing); if (watching.length) tell('contact', a, b, closing, push); },
       });
       minds = opts.session ? session.minds || { update() {}, contact() {}, of: () => null } : createDriverMinds(session);       // what the bots look at, and why (looks only: nothing goes back into the race)
       if (minds.manners) tapeInfo.manners = minds.manners();             // (how each of them moves, for the replay)
@@ -102800,7 +102947,7 @@ const __mod_racelaps = (() => {
 // It only watches: nothing of the race is changed. Pure: no DOM, no three.js.
 //
 //   const laps = createRaceLaps({ track, layout, nearest(x, z) -> { i }, surfaceAt, recorder (js/recorder.js), store,
-//     tyre() -> set, cond() -> condition, wetter(a, b), entry(e, ago) (adds look and weather), sameKart(), auto() (nobody drives), pedal() (the pedals for the recording),
+//     tyre() -> set, cond() -> condition, wetter(a, b), entry(e, ago) (adds look and weather), fairKart(), auto() (nobody drives), pedal() (the pedals for the recording),
 //     told(news), uncounted() (a lap of the race that is not in the log) })
 //   race.observe(laps.observer)                 js/race/raceMode.js
 //   laps.duel                                   the same for the certain race of a 1v1 (js/dueltape.js): { begin, step, contact, event, end }
@@ -102812,27 +102959,59 @@ const __mod_racelaps = (() => {
 //   - only what he drove himself: the autopilot, the way to the grid and a hold end the lap without a trace
 //   - a kart that came rolling holds its line or its speed until he takes both (state.kept of js/race/raceSession.js): what that reaches into does not
 //     count, the sectors after it do. Taken over before the line it is a lap like any other: a solo run starts at speed before the line as well
-//   - no touch with another kart, whoever was at fault: from behind it pushes, in front it brakes. It also spoils what begins within CARRY s
-//   - not in a drawn kart that is quicker or slower than the solo kart; not with more than PAUSES pauses in the lap
+//   - not pushed by another kart. Every physics step of a touch is measured: how much faster it made him along his way, and how much of it shoved him to
+//     the inside of a corner (INWARD of that counts). More than HELP m/s together spoil the lap, and the sector if they fell into it. What slows him gives
+//     nothing back but within the same touch; what he won just before a line fades with FADE s and goes on into what begins there. A brush, a hit from
+//     the side or into somebody that costs him speed: the lap counts
+//     (HELP: 1 m/s is worth 0.01 s at top speed and at most 0.2 s out of the slowest corner, a shove to the inside at most 0.05 s: what may be
+//     left in a best is 0.04 s at the very worst and mostly 0.01 s)
+//   - not in a drawn kart that is quicker than the solo kart, over the lap or in any sector (js/race/kartLottery.js nowhereQuicker); a slower one counts; not with more than PAUSES pauses in the lap
 // A sector needs only itself to be clean. A tow (js/race/slipstream.js) counts; `with` in the entry says that others were there.
 //
 // WHAT IS KEPT of it: a lap that is among the KEEP fastest of its kind (tyres and weather), or has a best sector. Everything else is only counted,
 // so hours of racing add a few dozen laps to the log and not thousands. Entries carry `in`: 'race' | 'challenge' | 'duel' | 'night', and `with`: how many others.
 //
-//   news: { type: 'lap' | 'sector', k, t, was, best: true } a new best         { type: 'unfair', t, was, why } it would have been one
-const KEEP = 10, CARRY = 1, PAUSES = 2;
+//   news: { type: 'lap' | 'sector', k, t, was, best: true } a new best         { type: 'unfair', t, was, why: 'Contact' | 'Kart' } it would have been one
+const KEEP = 10, PAUSES = 2, HELP = 0.2, INWARD = 0.25, FADE = 3;
+const APART = 0.25, BEND = 1 / 60, TURNS = 0.5;                                             // s without touching: the next touch is a new one; 1/m: more is a corner; rad/s: he turns in already, or still
 const JUMP = 30, JUMP_S = 0.75, OFF_MU = 0.8, OFF_S = 0.1, LEAST = 0.75, PREROLL = 3, POSTROLL = 1, HZ = 60;       // (the numbers of js/main.js)
 const fin = Number.isFinite;
 
 function createRaceLaps(env) {
   const { track, layout, nearest, recorder, store } = env, C = track.center, N = C.length, lines = track.sectors || [], nSeg = lines.length + 1;
   const wetter = env.wetter || ((a, b) => b);
-  let resets = 0, on = null, L = null, clock = 0, was = null, prev = 0, rejected = 0, offT = 0, touched = -1e9, bests = null, logged = -1e9, owed = -1e9, logs = 0;
+  let resets = 0, on = null, L = null, clock = 0, was = null, prev = 0, rejected = 0, offT = 0, bests = null, logged = -1e9, owed = -1e9, logs = 0;
+  let won = 0, wonAt = 0, touch = null;                  // m/s that others have given him, fading; the touch that goes on: { at, along, most, inn, mostIn }
   const flags = { offNow: false, lapValid: true, segValid: true };
 
   // ------------------------------------------------------------------ the lines
   function side(i, x, z) { const a = C[(i - 1 + N) % N], b = C[(i + 1) % N], h = Math.atan2(b[1] - a[1], b[0] - a[0]); return (x - C[i][0]) * Math.cos(h) + (z - C[i][1]) * Math.sin(h); }
   function crossed(i, x, z) { const d0 = side(i, was.x, was.z), d1 = side(i, x, z), f = d1 !== d0 ? Math.min(1, Math.max(0, -d0 / (d1 - d0))) : 1; return was.t + (clock - was.t) * f; }
+
+  // ------------------------------------------------------------------ what a touch gives him
+  const heading = (i) => { const a = C[(i - 3 + N) % N], b = C[(i + 3) % N]; return Math.atan2(b[1] - a[1], b[0] - a[0]); };
+  /** 1: the track bends to the right here, -1: to the left, 0: straight. */
+  function bend(i) { const d = heading((i + 4) % N) - heading((i - 4 + N) % N), k = Math.atan2(Math.sin(d), Math.cos(d)) / (8 * track.length_m / N); return Math.abs(k) < BEND ? 0 : Math.sign(k); }
+  const left = (t) => won * Math.exp(-Math.max(0, t - wonAt) / FADE);
+  function helped(g) {
+    won = left(clock) + g; wonAt = clock;
+    if (!L) return;
+    L.help += g; L.segHelp += g;
+    if (L.segHelp > HELP) spoil('Contact'); else if (L.help > HELP && L.valid) { L.valid = false; L.reason = 'Contact'; }
+  }
+  /** One physics step of a touch: (dx, dz) is what it did to the speed of his kart (m/s, world axes), which has it already. Not known: it is taken for a push. */
+  function contact(kart, dx, dz) {
+    if (!on) return;
+    if (!Number.isFinite(dx + dz)) { helped(1); return; }
+    const c = Math.cos(kart.psi), s = Math.sin(kart.psi), vx = kart.u * c - kart.v * s, vz = kart.u * s + kart.v * c, i = nearest(kart.x, kart.z).i, h = heading(i);
+    if (!touch || clock - touch.at > APART) touch = { along: 0, most: 0, inn: 0, mostIn: 0 };
+    touch.at = clock;
+    touch.along = Math.max(0, touch.along + Math.hypot(vx, vz) - Math.hypot(vx - dx, vz - dz));
+    touch.inn = Math.max(0, touch.inn + (bend(i) || (Math.abs(kart.r) > TURNS ? Math.sign(kart.r) : 0)) * (dz * Math.cos(h) - dx * Math.sin(h)));
+    const g = Math.max(0, touch.along - touch.most) + INWARD * Math.max(0, touch.inn - touch.mostIn);
+    touch.most = Math.max(touch.most, touch.along); touch.mostIn = Math.max(touch.mostIn, touch.inn);
+    if (g > 0) helped(g);
+  }
 
   // ------------------------------------------------------------------ a lap
   const kind = () => [layout, on.tyre, L.cond];
@@ -102841,24 +103020,29 @@ function createRaceLaps(env) {
     bests = { cond: L.cond, lap: lap ? lap.t : null, segs: Array.from({ length: nSeg }, (_, k) => (segs[k] && fin(segs[k].t) ? segs[k].t : null)) };
   }
   function start(t) {
-    L = { start: t, valid: true, reason: '', segs: [], ends: [], segValid: true, segReason: '', maxI: 0, pauses: 0, cond: env.cond(), gain: false };
+    L = { start: t, valid: true, reason: '', segs: [], ends: [], segValid: true, segReason: '', maxI: 0, pauses: 0, cond: env.cond(), gain: false, help: 0, segHelp: 0 };
     readBests();
-    if (t - touched < CARRY) spoil('Contact');
+    if (!on.fair) { spoil('Kart'); return; }
+    L.help = L.segHelp = left(t); touch = null;
+    if (L.help > HELP) spoil('Contact');
   }
   /** Sector and lap are no longer clean. */
   function spoil(why) {
     if (!L) return;
-    if (L.segValid) { L.segValid = false; L.segReason = why; }
-    if (L.valid) { L.valid = false; L.reason = why; }
+    const mild = (r) => r === 'Contact' || r === 'Kart', over = (r) => mild(r) && !mild(why);        // (he is only told of a lost best if nothing else was wrong)
+    if (L.segValid || over(L.segReason)) { L.segValid = false; L.segReason = why; }
+    if (L.valid || over(L.reason)) { L.valid = false; L.reason = why; }
   }
   function sector(k, t) {
     const at = L.start + L.segs.reduce((a, s) => a + s.t, 0), s = { t: t - at, valid: L.segValid, reason: L.segValid ? '' : L.segReason };
     L.segs[k] = s; L.ends[k] = t; L.segValid = true; L.segReason = '';
+    if (!on.fair) { L.segValid = false; L.segReason = 'Kart'; }
     // (weather that has changed since: another kind, other bests)
     if (bests.cond !== L.cond) readBests();
     const old = bests.segs[k], better = s.valid && (old == null || s.t < old);
     if (better) { bests.segs[k] = s.t; L.gain = true; }
-    if (k < nSeg - 1 && t - touched < CARRY) spoil('Contact');
+    L.segHelp = left(t); touch = null;                    // (a touch that goes on is measured anew: what it gave before is in there)
+    if (k < nSeg - 1 && L.segHelp > HELP) spoil('Contact');
     return better && old != null ? { type: 'sector', k, t: s.t, was: old, best: true } : null;
   }
   function log(entry, to) {
@@ -102877,13 +103061,15 @@ function createRaceLaps(env) {
     if (L.segs.length === nSeg - 1 && !L.segs.includes(undefined)) news = sector(nSeg - 1, t);
     const time = t - L.start, whole = L.segs.length === nSeg, segs = Array.from({ length: nSeg }, (_, k) => L.segs[k] || { t: null, valid: false, reason: '' }), valid = L.valid && whole && segs.every((s) => s.valid), old = bests.lap;
     if (valid && (old == null || time < old)) news = { type: 'lap', t: time, was: old, best: true };
-    else if (!valid && L.reason === 'Contact' && old != null && time < old && segs.every((s) => s.valid || s.reason === 'Contact')) news = { type: 'unfair', t: time, was: old, why: L.reason };
+    else if (!valid && whole && (L.reason === 'Contact' || L.reason === 'Kart') && old != null && time < old && segs.every((s) => s.valid || s.reason === L.reason)) news = { type: 'unfair', t: time, was: old, why: L.reason };
     if ((valid && store.faster(...kind(), time) < KEEP) || L.gain) {
       if (log({ complete: true, t: time, valid, reason: valid ? '' : L.reason || 'Missed a segment', segs }, t + 1 / HZ)) { logged = clock; owed = -1e9; }
     }
     on.lap++;
-    if (news && env.told) env.told(news);
+    tell(news);
   }
+  /** (An observer that fails is switched off for good: a message that cannot be shown must not cost him his next laps.) */
+  function tell(news) { if (news && env.told) try { env.told(news); } catch (e) { console.error('a lap in a race: not told', e); } }
   /** It ends without reaching the line: its finished sectors, if one of them is a best. */
   function abandon() {
     if (!L) return;
@@ -102913,7 +103099,7 @@ function createRaceLaps(env) {
         if (L.segs[k] || (k && !L.segs[k - 1]) || !(prev < lines[k] && i >= lines[k])) continue;
         if (side(lines[k], x, z) < 0) return;
         const news = sector(k, crossed(lines[k], x, z));
-        if (news && env.told) env.told(news);
+        tell(news);
       }
       if (i > L.maxI) L.maxI = i;
     }
@@ -102931,14 +103117,14 @@ function createRaceLaps(env) {
   function begin(info) {
     end();
     on = { ...info, tyre: info.tyre || env.tyre(), lap: 1 };
-    L = null; was = null; clock = 0; rejected = offT = 0; touched = logged = owed = -1e9; logs = 0; flags.offNow = false;
+    L = null; was = null; clock = 0; rejected = offT = 0; logged = owed = -1e9; logs = 0; won = wonAt = 0; touch = null; flags.offNow = false;
     if (recorder) recorder.clear();
   }
   function step(t, kart, mine, dt = 1 / HZ, pedal = null) {
-    if (!on || !on.fair) { if (on) { clock = t; settle(); } return; }
+    if (!on) return;
     clock = t;
     flags.lapValid = !L || L.valid; flags.segValid = !L || L.segValid;
-    if (recorder && recorder.enabled) try { recorder.sample(t, kart, null, pedal, flags); } catch (e) { recorder.enabled = false; console.error('recorder failed (switched off)', e); }
+    if (on.fair && recorder && recorder.enabled) try { recorder.sample(t, kart, null, pedal, flags); } catch (e) { recorder.enabled = false; console.error('recorder failed (switched off)', e); }
     if (!was) { was = { x: kart.x, z: kart.z, t }; prev = nearest(kart.x, kart.z).i; }
     else {
       if (L) L.cond = wetter(L.cond, env.cond());
@@ -102950,7 +103136,6 @@ function createRaceLaps(env) {
   }
   /** Every lap the race has seen is counted once: as an entry of the log, or here. */
   function settle(now = false) { if (owed > -1e8 && (now || clock - owed > 0.2)) { owed = -1e9; if (env.uncounted) env.uncounted(); } }
-  function contact() { touched = clock; spoil('Contact'); }
   function event(type, mine) {
     if (!on) return;
     if (type === 'reset') { spoil('Reset'); return; }
@@ -102965,9 +103150,9 @@ function createRaceLaps(env) {
     closing() { settle(true); },
     paused() { if (L && ++L.pauses > PAUSES) spoil('Paused'); },
     observer: {
-      begin(s, o) { begin({ in: where(o), with: s.racers.length - 1, fair: env.sameKart ? env.sameKart() : true }); resets = s.player.resets; },
+      begin(s, o) { begin({ in: where(o), with: s.racers.length - 1, fair: env.fairKart ? env.fairKart() : true }); resets = s.player.resets; },
       step(s, dt) { if (s.player.resets !== resets) { resets = s.player.resets; spoil('Reset'); } step(s.state.clock, s.player.kart, s.player.ctl === 'player' && !s.player.finished && !s.player.retired, dt, env.pedal ? env.pedal() : null); if (s.state.kept) spoil('Rolling start'); },
-      contact(a, b) { if (on && (a.isPlayer || b.isPlayer)) contact(); },
+      contact(a, b, closing, push) { if (a.isPlayer) contact(a.kart, push && push.ax, push && push.az); else if (b.isPlayer) contact(b.kart, push && push.bx, push && push.bz); },
       event(type, d) { if (d && d.racer && d.racer.isPlayer && !(type === 'lap' && env.auto && env.auto())) event(type, true); },
       end,
     },
@@ -102978,7 +103163,7 @@ function createRaceLaps(env) {
       end,
     },
     /** For tests. */
-    state: () => ({ on: on && { ...on }, lap: L && { ...L, segs: L.segs.map((s) => ({ ...s })) }, touched, bests }),
+    state: () => ({ on: on && { ...on }, lap: L && { ...L, segs: L.segs.map((s) => ({ ...s })) }, bests }),
   };
 }
 
@@ -106618,7 +106803,7 @@ const { CONES, KART2, POSTS, SPOTS, WET_LOSS, colliders, inside, paved, waterAt 
 const { waterGrip } = __mod_weather;
 const { createSpray } = __mod_spray;
 const { bindName, LOOK_ACTIONS } = __mod_look;
-const { PAD_PRESET, isGC100 } = __mod_padpreset;
+const { PAD_PRESET, asStandard } = __mod_padpreset;
 const { createRaceVisuals } = __mod_raceVisualContract;
 const { createWallResolver } = __mod_walls;
 const { createKartContacts } = __mod_kartCollisions;
@@ -106700,7 +106885,7 @@ function createPractice(env) {
   function save() { try { window.localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* private mode */ } }
 
   // ------------------------------------------------------------------ ways of steering
-  const padHere = () => { try { return [...(navigator.getGamepads() || [])].some((p) => p && p.connected && (p.mapping === 'standard' || isGC100(p))); } catch (e) { return false; } };
+  const padHere = () => { try { return [...(navigator.getGamepads() || [])].some((p) => p && p.connected && asStandard(p).mapping === 'standard'); } catch (e) { return false; } };
   let padWay = false;             // the gamepad was chosen (the game's own setting for it is the keyboard's)
   const way = () => (settings.steerMode === PAD_PRESET.id ? 'pad' : settings.steerMode === 'keyboard' && padWay && padHere() ? 'pad' : settings.steerMode);
   const pedalWay = () => (settings.pedalMode === 'analog' ? 'analog' : settings.mousePedals ? 'buttons' : 'keys');
@@ -109186,7 +109371,7 @@ function scoreFilm(ctx, out, t0, slips = []) {
 // ------------------------------------------------------------------------------------------------ the film
 function createEntrance(env) {
   const { THREE: T, renderer, audio, camera, scene } = env;
-  let S = null, el = null, state = '', t = 0, end = null, plate = 33, tries = 0, since = 0, still = 0, quit = null, holds = -1, wasDown = [], shotNow = null, staged = false;
+  let S = null, el = null, state = '', t = 0, end = null, plate = 33, tries = 0, since = 0, still = 0, quit = null, holds = null, wasDown = new Map(), shotNow = null, staged = false;
   const V = () => new T.Vector3(), eye = V(), to = V(), v1 = V(), q1 = new T.Quaternion(), now = {}, then = {}, bob = {}, mine = {};
 
   // ------------------------------------------------------------------ he and his kart, as the race builds them
@@ -109363,7 +109548,7 @@ function createEntrance(env) {
     get on() { return !!state; }, get state() { return state; }, get time() { return t; }, get kit() { return S; },
     play({ end: f = null, number = 33 } = {}) {
       if (state) return false;
-      dress(); end = f; t = 0; state = 'waits'; tries = 0; plate = number; shotNow = null; since = performance.now(); still = env.reduced() ? 2 : 0; holds = -1; wasDown = [];
+      dress(); end = f; t = 0; state = 'waits'; tries = 0; plate = number; shotNow = null; since = performance.now(); still = env.reduced() ? 2 : 0; holds = null; wasDown = new Map();
       el.hidden = false; dark(0); document.body.classList.add('film-waits');
       return true;
     },
@@ -109401,12 +109586,14 @@ function createEntrance(env) {
     },
     /** The gamepad belongs to the film: a button skips it, and does nothing else until it is let go. */
     takesPad() {
-      if (!state && holds < 0) return false;
-      const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [], down = pads.flatMap((p) => p.buttons.map((b) => b.pressed));
-      if (!state) { if (!down[holds]) holds = -1; return holds >= 0; }
-      const k = down.findIndex((d, i) => d && wasDown.length && !wasDown[i]);
+      if (!state && !holds) return false;
+      const down = new Map();              // by device: one that comes or goes does not change the others
+      for (const p of navigator.getGamepads ? navigator.getGamepads() : []) if (p && p.connected !== false && p.buttons) down.set(p.index + '|' + p.id, p.buttons.map((b) => b.pressed));
+      if (!state) { const d = down.get(holds.key); if (!d || !d[holds.k]) holds = null; return !!holds; }
+      let hit = null;
+      for (const [key, d] of down) { const was = wasDown.get(key), k = was && !hit ? d.findIndex((v, i) => v && !was[i]) : -1; if (k >= 0) hit = { key, k }; }
       wasDown = down;
-      if (k >= 0) { holds = k % 17 === 6 || k % 17 === 7 ? -1 : k; over(); }
+      if (hit) { holds = hit.k === 6 || hit.k === 7 ? null : hit; over(); }
       return true;
     },
   };
@@ -114106,7 +114293,7 @@ function createDuelTape({ peer, sim, side, grid, laps, him, people = [], info, w
     if (deaf) return;
     S.clock = sim.clock; S.contacts++;
     const i = seen(p), j = seen(q);
-    if (watch && (i === 0 || j === 0)) watch.contact();
+    if (watch && (i === 0 || j === 0)) watch.contact(racers[0].kart, i ? push.bx : push.ax, i ? push.bz : push.az);
     if (feel) feel(() => minds.feel.contact(i, j, closing));
     if (sim.qualifying) return;                         // (the tape begins on the grid of the race)
     const kind = events.contact(Math.min(i, j), Math.max(i, j), closing).kind;
@@ -115789,6 +115976,7 @@ function createDuel(env) {
   /** The same race with the same players once more. */
   function again_(front, at) {
     keepFilm(false);                                   // (a race that was not finished is not kept)
+    lastLaps();
     if (env.replaying()) env.leaveReplay();
     noteWatching();
     live.front = front; settledT = 0; awayT = 0; for (const f of pals.values()) f.film = '';
@@ -115810,6 +115998,11 @@ function createDuel(env) {
     if (!film.worth || !(film.over || left)) return;
     live.kept = film;
     try { const r = film.recording(); if (r) env.keep(r.tape, r.summary); } catch (e) { console.error('online: the recording is lost', e); }
+  }
+  /** This race is over for me: nobody's inputs are waited for any more, so that a lap I finished a moment ago is in the log too (js/racelaps.js). */
+  function lastLaps() {
+    if (!live) return;
+    try { const { peer, film } = live.session; peer.on.dropped = null; live.seats.forEach((id, k) => peer.cut(k)); film.finish(); } catch (e) { console.error('online: the last lap is lost', e); }
   }
   /** Tells the others when a replay or a clip begins and ends here. (The page stands still while a clip is made: they must know before.) */
   function noteWatching() {
@@ -115946,7 +116139,7 @@ function createDuel(env) {
 
   document.addEventListener('visibilitychange', () => { hiddenAt = now(); if (room) room.all({ t: 'away', on: document.hidden }); });
   window.addEventListener('pointerdown', () => { if (live) live.hand = true; }, true);
-  window.addEventListener('pagehide', () => { if (room) room.all({ t: 'bye' }); });
+  window.addEventListener('pagehide', () => { lastLaps(); if (room) room.all({ t: 'bye' }); });
   render();
 
   return {
@@ -115981,7 +116174,7 @@ function createDuel(env) {
       start: launch,
       restart: want,                                                   // (R, B on a gamepad, the pause screen: not without the others)
       /** Left in any way: the others are told, and the lines are closed. */
-      stop() { keepFilm(true); if (live && env.laps) env.laps.end(); live = null; watching = ''; said = ''; hideCard(); ping.hidden = true; hud.prompt(null); hangUp(); },
+      stop() { keepFilm(true); lastLaps(); if (live && env.laps) env.laps.end(); live = null; watching = ''; said = ''; hideCard(); ping.hidden = true; hud.prompt(null); hangUp(); },
       panel: () => (panel.hidden ? null : panel),
       /** X on a gamepad: without the bot it stands on. */
       more: () => takeOut(), out: () => takeOut(),
@@ -116264,7 +116457,7 @@ const { SPACE } = __mod_profilespace;
 
 
 
-const RELEASE = {"build": 33, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
+const RELEASE = {"build": 34, "page": "https://icyraintm.github.io/lignano-kart-play/"};        // (tools/bundle_html.py puts data/release.json here)
 const BUILD = RELEASE.build;
 const EVERY = 15 * 60000, AGAIN = 60000, LOOK = 1000, WELL = 5000, ASKED = 'lignanoKartSim.movedAsked';
 
@@ -117364,7 +117557,7 @@ const { STATE_KEY, prefixOf } = __mod_profilespace;
 //     disk, space   js/profilespace.js            idle()   true in the menu and in the pause: only then anything is done
 //   sync.me -> { id, name } | null       sync.state: 'out' 'ok' 'busy' 'offline' 'again' (log in again) 'trouble' 'update'
 //   await sync.enter(name, password, isNew) -> 'in' | { ask: 'yours' | 'other', owner }: then sync.answer(true: these scores are mine | false: a place of his own) or sync.cancel()
-//   sync.leave(), sync.friends(), sync.changed(), sync.now(), sync.on(fn), sync.check() (another window has written), sync.undo()
+//   sync.leave(), sync.friends(), sync.changed(), sync.now(), sync.hurry(), sync.on(fn), sync.check() (another window has written), sync.undo()
 //
 // Stored under 'lkProfiles', beside the spaces: { v, active, spaces: { [space]: { id, name, ticket, joined, copy, applied: { key: sum }, card } } }.
 // The owner of a space is never forgotten, not by logging out and not by an error: the next one who logs in is somebody else until he says so.
@@ -117682,6 +117875,8 @@ function createSync({ cloud: makeCloud, parts: given, laps = null, stats = null,
     lap: (id, doc) => { if (!cloud) return Promise.reject(Object.assign(new Error('out'), { why: 'login' })); return cloud.lap(id, doc); },
     changed() { if (cloud && !due) due = now() + WAIT; },
     now: () => run(true),
+    /** He looks at his profile: what is still waiting to go online (a best of a moment ago) goes now. Nothing is asked if nothing has changed. */
+    hurry() { if (!cloud || ended || running || tries || !idle()) return; const p = look(); if (due || (print !== null && p !== print)) { print = p; run(!known); } },
     get idleRound() { return running; },
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** The scores in this browser as they were before the first join, and online whatever nobody else has touched since. Kept: how the kart is
@@ -118527,7 +118722,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
     body.replaceChildren(el('div', 'pf-me', sign(s.title, 78, starsOf(s.title, s.points)), el('b', '', me.name), el('span', 'pf-under', titleOf(s.title), st), el('span', 'pf-mine')), own, tabs, said, ul);
     foot.replaceChildren(button('Another driver', '', () => { want = 'other'; typed = ''; form(); }), button('Log out', '', () => { list = null; asking++; sync.leave(); show(); }));
     if (sync.canUndo) { const u = button('Undo the first login', 'pf-undo', undo); u.title = 'These scores were not yours after all'; foot.append(u); }
-    state(); people(); ask_(); online.refresh();
+    state(); people(); ask_(); online.refresh(); sync.hurry();
   }
   async function ask_() {
     if (list && Math.abs(Date.now() - listAt) < 60000) return;
@@ -118548,6 +118743,7 @@ function createProfilePanel({ sync, lapsOf, standing, best, names, badge = null,
   sync.on(() => {
     corner();
     const now = (sync.me ? sync.me.id : '') + !!(sync.me && sync.me.in);
+    if (sync.state === 'ok') listAt = 0;                 // (his own card may be a new one: the list anew, also when the page is opened later)
     if (box.hidden) { was = now; return; }
     if (page === 'driver') { if (now !== was) { closeOne(); show(); } else if (sync.state === 'ok') { listAt = 0; ask_(); } } else if (page === 'friends') { if (now !== was) show(); else { state(); if (sync.state === 'ok') { listAt = 0; ask_(); } } }
     was = now;
@@ -122636,7 +122832,7 @@ const { DEFAULT_WEATHER, weatherModeId, lapConditionId, lapConditionLabel } = __
 const { createWeatherPlay, wetter } = __mod_weatherplay;
 const { createWeatherView } = __mod_weatherview;
 const { createReplayWeather, raceWeather, lapWeather } = __mod_weatherreplay;
-const { PAD_PRESET, padAt, asStandard, isGC100, xboxLike, presetStick, presetTrigger } = __mod_padpreset;
+const { PAD_PRESET, createPadChoice, padAt, asStandard, isGC100, xboxLike, presetStick, presetTrigger } = __mod_padpreset;
 const { createTyreDirt, TYRE_DIRT_DEFAULTS } = __mod_tyredirt;
 const { installTone } = __mod_tone;
 const { buildTrackScene, buildKartMesh, makeSurfaceLookup, DAYLIGHT, daylightId } = __mod_track3d;
@@ -122665,6 +122861,7 @@ const { createReplayCams, tvCamPlaces } = __mod_replaycam;
 const { createTrails, TRAIL_MODES } = __mod_trails;
 const { LAP_COLOUR_HEX, MAX_COMPARE } = __mod_lapcolours;
 const { createRaceMode } = __mod_raceMode;
+const { drawnLine } = __mod_references;
 const { createWallResolver } = __mod_walls;
 const { CONTACT } = __mod_contact;
 const { createRaceVisuals } = __mod_raceVisualContract;
@@ -122751,6 +122948,7 @@ if (window.__exposeGame && window.__sectorsOverride) {
     if (TRACKS[k] && Array.isArray(window.__sectorsOverride[k])) TRACKS[k].sectors = window.__sectorsOverride[k].slice();
   }
 }
+
 
 
 
@@ -123442,7 +123640,19 @@ function reconcileLights() {
   if (otherFill) hemi.visible = false;
 }
 
+/** The line on the road is the best lap on the tyres and in the weather on screen (js/race/references.js). The long layout keeps its computed one. */
+let lineShown = null;
+function fitLine() {
+  if (!lineOn || layoutKey !== 'd2' || !trackScene || !trackScene.setLine) return;
+  try {
+    const sky = shownWeather(), line = drawnLine(tyreGripOf(shownTyre()), sky ? sky.mode : DEFAULT_WEATHER, track.line.pts.length);
+    if (lineShown && lineShown.line === line && lineShown.scene === trackScene) return;
+    trackScene.setLine(line);
+    lineShown = { line, scene: trackScene };
+  } catch (e) { console.error('the line failed', e); }
+}
 function applyToggles() {
+  fitLine();
   if (trackScene && trackScene.lineMesh) trackScene.lineMesh.visible = lineOn;
   if (trackScene && trackScene.ghostTrailMesh) trackScene.ghostTrailMesh.visible = ghostOn;
 }
@@ -123997,7 +124207,8 @@ const keys = new Set();
 const he = new AnalogKeyboardInput(settings, saveSettings);
 const heDriveKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']);
 const touch = { left: false, right: false, throttle: false, brake: false };
-const pad = { active: false, throttle: 0, brake: 0, steer: 0, prev: [], seen: [], gas: false, stop: false, left: false, right: false };   // (the last four: the preset only)
+const pad = { active: false, throttle: 0, brake: 0, steer: 0, prev: [], seen: [], gas: false, stop: false, left: false, right: false, steady: 0, heldAt: 0, stamp: null, stampAt: 0 };   // (gas to right: the preset only)
+const padChoice = createPadChoice();       // several devices: which one is used
 const input = { throttle: 0, brake: 0, steer: 0 };
 let steerCmd = 0;
 // vx: virtual wheel position (px from centre) while captured; vy: analog pedal position (px, forward = negative)
@@ -124239,9 +124450,9 @@ const PAD_ASKED = 'lignanoKartSim.padAsked';
  * A button was pressed on an Xbox-like controller or a GC-100 while the mouse is set to steer. A new player gets the preset at
  * once; somebody with settings of their own is asked, once, on the main menu. True: the press was for this.
  */
-function offerPadPreset(pads) {
+function offerPadPreset(pads, used) {
   if (settings.steerMode !== 'mouse') return false;
-  const gp = padAt(pads, true);                              // (whatever else calls itself a gamepad: some headsets do)
+  const gp = padAt(pads, true, used);                        // (whatever else calls itself a gamepad: some headsets do)
   if (!gp || !(xboxLike(gp) || isGC100(gp))) return false;
   const before = pad.seen, now = pad.seen = gp.buttons.map((b) => b.pressed);
   if (![0, 1, 2, 3, 8, 9, 12, 13, 14, 15].some((i) => now[i] && !before[i])) return false;
@@ -124287,10 +124498,18 @@ function pollGamepad() {
     pad.brake = sample.brake;
     return;
   }
-  if (!share.open && offerPadPreset(pads)) { pad.prev = pad.seen; return; }
+  // whoever drives with one keeps it: a pedal is down or the stick has moved within 3 s (a stick that only drifts is nobody driving)
+  // (a browser can hold on to a dead one, frozen with the pedal down: no word from it for 10 s, and another one that is used gets its turn)
+  const mine = pad.own && [...pads].find((p) => p && p.connected && p.index === pad.own.index && p.id === pad.own.id), stamp = mine ? mine.timestamp : null;
+  if (typeof stamp !== 'number' || stamp !== pad.stamp) { pad.stamp = stamp; pad.stampAt = performance.now(); }
+  const drives = running && !paused && !raceOverlay && !replayActive && pad.own && pad.sure && performance.now() - pad.heldAt < 3000 && performance.now() - pad.stampAt < 10000;
+  const choice = padChoice.look(pads, performance.now(), drives ? pad.own : null);
+  pad.sure = choice.sure;
+  if (choice.before) { pad.prev = pad.seen = choice.before; if (mine) { pad.own = null; pad.usedAt = 0; } }      // (one that has gone: the pause below comes first)
+  if (!share.open && offerPadPreset(pads, choice.used)) { pad.prev = pad.seen; return; }
   const preset = settings.steerMode === PAD_PRESET.id, driving = pad.usedAt && performance.now() - pad.usedAt < 3000, own = pad.own && [...pads].find((p) => p && p.connected && p.index === pad.own.index && p.id === pad.own.id);
-  // (whoever drives with one of two keeps it; the other one gets its turn when this one rests, or after the pause)
-  const gp = driving && pad.own ? (own ? asStandard(own) : null) : padAt(pads, preset);
+  // (whoever drives with one of two keeps it; the other one gets its turn when it is used while this one rests, or in a pause)
+  const gp = driving && pad.own ? (own ? asStandard(own) : null) : padAt(pads, preset, choice.used);
   // The controller he drives with is gone (battery, cable): the kart waits for him. In a 1v1 nothing can wait.
   if (!gp) {
     if (pad.usedAt && performance.now() - pad.usedAt < 3000 && handAt < pad.usedAt && !keys.size && !usesVirtualWheel() && running && !paused && !replayActive && !raceOverlay) { hud.toast('Controller disconnected', 4000); if (!duel.active) setPaused(true); }
@@ -124315,6 +124534,7 @@ function pollGamepad() {
   }
 
   if (pad.throttle > 0.1 || pad.brake > 0.1 || pad.gas || pad.stop || Math.abs(pad.steer) > 0.1) { pad.usedAt = performance.now(); pad.own = { index: gp.index, id: gp.id }; }
+  if (pad.throttle > 0.1 || pad.brake > 0.1 || pad.gas || pad.stop || pad.left || pad.right || Math.abs(sx - pad.steady) > 0.05) { pad.heldAt = performance.now(); pad.steady = sx; }
   // edge-triggered buttons
   const now = [];
   for (let i = 0; i < gp.buttons.length; i++) now[i] = pressed(i);
@@ -125261,6 +125481,7 @@ function showWeather(sky) {
   if (weatherView.set(sky)) {   // new shaders: the driver gets them all at once behind the note, not one by one while driving
     prepareAgain(newPictures);
   }
+  fitLine();
 }
 /** The log's entry of the lap that a lap replay follows. */
 function mainEntry() { const l = player.laps.find((q) => q.id === player.lapId); return l ? l.entry : null; }
@@ -126137,6 +126358,7 @@ function addTyreSelect(sel) {
 }
 /** The selects, and the times on the start screen, for the fitted set. The set is locked while a race is on. */
 function syncTyreUI() {
+  fitLine();
   weather.sync();
   for (const sel of lightSelects) { sel.value = settings.daylight; sel.disabled = loan.on; }
   const locked = race.active || loan.on;
@@ -126874,12 +127096,12 @@ raceReplay.setPlayer(player);
 let raceStats = null;                  // (counts the laps that are not in the log: js/profilestats.js)
 const raceLaps = createRaceLaps({
   track: TRACKS[race.layout], layout: race.layout, nearest: (x, z) => nearest(x, z), surfaceAt: (x, z) => surfaceAt(x, z), recorder, store,
-  tyre: () => settings.tyreSet, cond: () => (weather.current ? weather.current.lapCondition() : 'standard'), wetter, sameKart: () => race.sameKart, auto: () => race.autopilot, pedal: () => pedalState,
+  tyre: () => settings.tyreSet, cond: () => (weather.current ? weather.current.lapCondition() : 'standard'), wetter, fairKart: () => race.fairKart, auto: () => race.autopilot, pedal: () => pedalState,
   entry(e, ago) { e.look = ownLook.packed; weather.lapEntry(e, ago); },
   uncounted() { if (raceStats) raceStats.race(); },
   /** A best shows as it does alone: the tile at the line in its colour. */
   told(n) {
-    if (n.type === 'unfair') { hud.toast(formatTime(n.t) + '  touched: no best', 3500); return; }
+    if (n.type === 'unfair') { hud.toast(formatTime(n.t) + (n.why === 'Kart' ? '  quick kart: no best' : '  pushed: no best'), 3500); return; }
     const name = n.type === 'lap' ? 'Best lap' : 'S' + (n.k + 1);
     if (!hud.moment(name, n.t, n.was, 'best') && n.type === 'lap') hud.flash('Best lap  ' + formatTime(n.t), 'best', 3500);
   },

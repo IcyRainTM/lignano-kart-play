@@ -1,16 +1,14 @@
 {
-  "build": 33,
+  "build": 34,
   "date": "2026-12-29",
-  "title": "2.13",
+  "title": "2.14",
   "news": [
-    "+ Real contact: tyres are soft, walls are hard, speed decides",
-    "+ The nets catch you, too fast and they go down",
-    "+ Cones, chairs and loose tyres fly",
-    "+ Race of the week: the same one for you and your friends",
-    "+ Verstappen looks back and shuts the inside of the first hairpin",
-    "+ Many small bugs fixed"
+    "+ The line on the track (L) shows the best lap ever: 47.887",
+    "+ Best laps from races count, even after a brush or a cancelled race",
+    "+ New bests show on your profile right away",
+    "+ The game listens to the controller in your hands"
   ],
-  "file": "game-33-49035bd2.html",
-  "size": 35287604,
-  "hash": "49035bd2e3fdbb368a6e6af6087f8e1fe769fe229f12b7a43f4b9e914a7a8d75"
+  "file": "game-34-daa8778e.html",
+  "size": 35304968,
+  "hash": "daa8778e93ef6497a227a8547e57ef3b4162abe2d7fbb54fd4723b63b58753dd"
 }
